@@ -51,3 +51,6 @@ embedded = true
 url = "https://app.justconsignin.com/proxy/sell"
 subpath = "sell"
 prefix = "apps"
+
+[network_access]
+allowed_sources = []
