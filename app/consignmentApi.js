@@ -190,3 +190,16 @@ export function recordConsignorPayout(payout) {
 export function importConsignmentData(kind, rows) {
   return request('POST', { operation: 'importData', kind, rows });
 }
+
+// Sellers who post their own items on the store ("Sell with us").
+export function setSellerStatus(consignorId, status) {
+  return request('POST', { operation: 'setSellerStatus', consignorId, status });
+}
+
+export function approveSellerItem(itemId, item) {
+  return request('POST', { operation: 'approveSubmission', itemId, item });
+}
+
+export function declineSellerItem(itemId, reason) {
+  return request('POST', { operation: 'declineSubmission', itemId, reason });
+}

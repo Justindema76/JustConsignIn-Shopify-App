@@ -683,6 +683,7 @@ export default function ShopifyProductPanel({
   tier2Enabled = true,
   direct = false,
   embedded = false,
+  hideActions = false,
 }) {
   const [categorySearch, setCategorySearch] = useState(
     shopifyForm.shopifyCategoryName || '',
@@ -1038,7 +1039,7 @@ export default function ShopifyProductPanel({
                 />
               </div>
             </details>
-            <div className="consignment-shopify-product-actions">
+            {!hideActions && <div className="consignment-shopify-product-actions">
               {linkedProductId && (
                 <span className="consignment-shopify-product-linked">
                   <Check size={14} />
@@ -1081,7 +1082,7 @@ export default function ShopifyProductPanel({
                 )}
                 {linkedProductId ? 'Save to Shopify' : 'Create Shopify product'}
               </button>
-            </div>
+            </div>}
           </div>
         </div>
 

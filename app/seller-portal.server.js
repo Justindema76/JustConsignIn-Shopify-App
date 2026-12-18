@@ -1,0 +1,656 @@
+// The seller page on the merchant's storefront ("Sell with us").
+//
+// Shopify forwards yourstore.com/apps/sell to this app (an app proxy) and
+// signs every request, including which customer is signed in. Sellers use
+// the store's normal customer login; this app never handles passwords.
+//
+// Everything a seller does is checked here against the signed-in customer:
+// a seller only ever sees and changes their own record and items.
+
+import { ensureMetaobjectsInstalled } from './metaobjects.server.js';
+import { parseSellerProgram, sellerRules } from './seller-program.server.js';
+import {
+  DECLINED,
+  PARCEL_TYPES,
+  parcelProblem,
+  toProfileLink,
+  SUBMITTED,
+  cleanSellerApplication,
+  consignorDetails,
+  itemDetails,
+  parseConsignorDetails,
+  parseItemDetails,
+  ITEM_SPECIFICS,
+  MIN_PHOTOS,
+  PHOTO_HINTS,
+  SIZED_KINDS,
+  cleanSpecifics,
+} from './lib/recordDetails.js';
+import { CARRIERS, cleanTracking, fulfillItem, itemShipping, loadOrders } from './seller-orders.server.js';
+import { catchUpSales } from './order-sync.server.js';
+
+const MAX_PHOTOS = 12;
+const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
+const CONDITIONS = ['New with tags', 'New without tags', 'Like new', 'Good', 'Fair'];
+const MIN_DESCRIPTION = 30;
+
+const PORTAL_QUERY = `#graphql
+  query SellerPortal {
+    shop {
+      name
+      currencyCode
+      weightUnit
+      sellerProgramSetting: metafield(namespace: "justconsignin", key: "seller_program") { value }
+    }
+    consignors: metaobjects(type: "consignor", first: 250) {
+      nodes { id handle fields { key jsonValue } }
+    }
+    items: metaobjects(type: "consignment_item", first: 250) {
+      nodes {
+        id
+        handle
+        fields {
+          key
+          jsonValue
+          reference {
+            ... on MediaImage { id image { url } }
+            ... on Product { id status handle }
+          }
+        }
+      }
+    }
+  }
+`;
+
+const UPSERT_MUTATION = `#graphql
+  mutation UpsertSellerRecord($handle: MetaobjectHandleInput!, $metaobject: MetaobjectUpsertInput!) {
+    metaobjectUpsert(handle: $handle, metaobject: $metaobject) {
+      metaobject { id handle }
+      userErrors { field message }
+    }
+  }
+`;
+
+const DELETE_MUTATION = `#graphql
+  mutation DeleteSellerItem($id: ID!) {
+    metaobjectDelete(id: $id) {
+      deletedId
+      userErrors { field message }
+    }
+  }
+`;
+
+const STAGED_UPLOAD_MUTATION = `#graphql
+  mutation PrepareSellerPhoto($input: [StagedUploadInput!]!) {
+    stagedUploadsCreate(input: $input) {
+      stagedTargets { url resourceUrl parameters { name value } }
+      userErrors { field message }
+    }
+  }
+`;
+
+const FILE_CREATE_MUTATION = `#graphql
+  mutation SaveSellerPhoto($files: [FileCreateInput!]!) {
+    fileCreate(files: $files) {
+      files { id }
+      userErrors { field message }
+    }
+  }
+`;
+
+export class SellerError extends Error {
+  constructor(message, status = 400) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function graphql(admin, query, variables = {}) {
+  const response = await admin.graphql(query, { variables });
+  const payload = await response.json();
+  if (payload.errors?.length) {
+    throw new Error(payload.errors.map((error) => error.message).join(', '));
+  }
+  return payload.data;
+}
+
+function assertNoErrors(result, operation) {
+  const errors = result?.userErrors || [];
+  if (errors.length) {
+    throw new Error(`${operation}: ${errors.map((error) => error.message).join(', ')}`);
+  }
+}
+
+function values(node) {
+  return Object.fromEntries(node.fields.map((entry) => [entry.key, entry.jsonValue]));
+}
+
+function references(node) {
+  return Object.fromEntries(
+    node.fields.filter((entry) => entry.reference).map((entry) => [entry.key, entry.reference]),
+  );
+}
+
+function today() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function text(value, max = 200) {
+  return String(value ?? '').trim().slice(0, max);
+}
+
+function safeHandle(value) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 40);
+}
+
+function field(key, value) {
+  if (value === undefined || value === null || value === '') return null;
+  return { key, value: String(value) };
+}
+
+async function upsert(admin, type, handle, fields) {
+  const data = await graphql(admin, UPSERT_MUTATION, {
+    handle: { type, handle },
+    metaobject: { fields: fields.filter(Boolean) },
+  });
+  assertNoErrors(data.metaobjectUpsert, 'Could not save');
+  return data.metaobjectUpsert.metaobject;
+}
+
+function mapConsignor(node) {
+  const value = values(node);
+  const details = parseConsignorDetails(value.notes);
+  return {
+    id: node.id,
+    handle: node.handle,
+    number: Number(value.number) || 0,
+    firstName: value.first_name || '',
+    lastName: value.last_name || '',
+    phone: value.phone || '',
+    email: value.email || '',
+    dateJoined: value.date_joined || '',
+    commissionPct: Number(value.commission_pct ?? 50),
+    details,
+  };
+}
+
+function mapItem(node) {
+  const value = values(node);
+  const reference = references(node);
+  const details = parseItemDetails(value.notes);
+  const product = reference.shopify_product;
+  return {
+    id: node.id,
+    handle: node.handle,
+    itemNumber: value.item_number || node.handle,
+    consignorId: value.consignor || '',
+    title: value.shopify_title || value.description || '',
+    brand: value.brand || details.brand || '',
+    size: value.size || '',
+    condition: value.condition || '',
+    price: Number(value.shopify_price ?? value.price ?? 0),
+    commissionPct: Number(value.commission_pct ?? 50),
+    status: value.status || 'Draft',
+    photo: reference.photo?.image?.url || null,
+    productHandle: product?.handle || '',
+    productActive: product?.status === 'ACTIVE',
+    salePrice: value.sale_price == null ? null : Number(value.sale_price),
+    dateSold: value.date_sold || '',
+    orderId: value.order_id || '',
+    orderName: value.order_name || '',
+    paidOut: value.paid_out === true || value.paid_out === 'true',
+    details,
+  };
+}
+
+// What the seller sees for each item: plain words, no internal statuses.
+function sellerStage(item) {
+  if (item.status === SUBMITTED) return 'waiting';
+  if (item.status === DECLINED) return 'declined';
+  if (item.paidOut) return 'paid';
+  if (item.status === 'Sold' || item.status === 'Paid' || item.dateSold) return 'sold';
+  if (item.productActive) return 'live';
+  return 'other';
+}
+
+function forSeller(item) {
+  const stage = sellerStage(item);
+  const sold = stage === 'sold' || stage === 'paid';
+  const salePrice = sold ? Number(item.salePrice ?? item.price) : null;
+  return {
+    id: item.handle,
+    itemNumber: item.itemNumber,
+    title: item.title,
+    brand: item.brand,
+    size: item.size,
+    condition: item.condition,
+    price: item.price,
+    photo: item.photo,
+    stage,
+    declineReason: stage === 'declined' ? item.details.declineReason || '' : '',
+    submittedAt: item.details.submittedAt || '',
+    productUrl: stage === 'live' && item.productHandle ? `/products/${item.productHandle}` : '',
+    dateSold: sold ? item.dateSold : '',
+    salePrice,
+    earnings: sold ? Math.round(salePrice * item.commissionPct) / 100 : null,
+    shipping: item.shipping || null,
+  };
+}
+
+// Seller items that sold and are not paid out yet: the ones that may still
+// need shipping. Adds where each stands from its Shopify order.
+async function withShipping(admin, items, program) {
+  const needs = items.filter((item) =>
+    item.details.source === 'seller'
+    && item.orderId
+    && !item.paidOut
+    && (item.status === 'Sold' || item.dateSold));
+  if (!needs.length) return { addressAllowed: true };
+  let loaded = { orders: new Map(), addressAllowed: true };
+  try {
+    loaded = await loadOrders(admin, needs.map((item) => item.orderId));
+  } catch (error) {
+    console.error('Could not load seller orders', error);
+  }
+  for (const item of needs) {
+    item.shipping = itemShipping(item, loaded.orders.get(item.orderId), {
+      shipWithinDays: program.shipWithinDays,
+      addressAllowed: loaded.addressAllowed,
+    });
+    item.order = loaded.orders.get(item.orderId) || null;
+  }
+  return { addressAllowed: loaded.addressAllowed };
+}
+
+async function loadPortal(admin) {
+  const data = await graphql(admin, PORTAL_QUERY);
+  return {
+    shop: data.shop,
+    program: parseSellerProgram(data.shop.sellerProgramSetting?.value),
+    consignors: data.consignors.nodes.map(mapConsignor),
+    items: data.items.nodes.map(mapItem),
+  };
+}
+
+function findSeller(portal, customerId) {
+  if (!customerId) return null;
+  return portal.consignors.find((entry) => entry.details.customerId === String(customerId)) || null;
+}
+
+export async function getSellerState(admin, customerId) {
+  let portal = await loadPortal(admin);
+  let seller = findSeller(portal, customerId);
+  if (seller && (seller.details.sellerStatus || 'approved') === 'approved') {
+    const mine = portal.items.filter((item) => item.consignorId === seller.id && item.productActive);
+    if (mine.length && await catchUpSales(admin, mine)) {
+      portal = await loadPortal(admin);
+      seller = findSeller(portal, customerId);
+    }
+  }
+  const base = {
+    shopName: portal.shop.name,
+    currencyCode: portal.shop.currencyCode,
+    // Sellers start in the units the store uses; they can switch.
+    imperial: ['POUNDS', 'OUNCES'].includes(portal.shop.weightUnit),
+    enabled: portal.program.enabled,
+    signedIn: Boolean(customerId),
+    sellerShare: portal.program.sellerShare,
+    shipWithinDays: portal.program.shipWithinDays,
+    terms: sellerRules(portal.program),
+    returnDays: portal.program.returnDays,
+    categories: portal.program.categories.map((entry) => entry.name),
+    parcelTypes: PARCEL_TYPES,
+    conditions: CONDITIONS,
+    itemCategories: portal.program.categories,
+    specifics: ITEM_SPECIFICS,
+    sizedKinds: SIZED_KINDS,
+    photoHints: PHOTO_HINTS,
+    minPhotos: MIN_PHOTOS,
+    minDescription: MIN_DESCRIPTION,
+    maxPhotos: MAX_PHOTOS,
+    carriers: CARRIERS,
+  };
+  if (!seller) return { ...base, seller: null };
+
+  const status = seller.details.sellerStatus || 'approved';
+  const own = status === 'approved' ? portal.items.filter((item) => item.consignorId === seller.id) : [];
+  await withShipping(admin, own, portal.program);
+  const items = status === 'approved'
+    ? own
+      .map(forSeller)
+      .filter((item) => item.stage !== 'other')
+      .sort((a, b) => String(b.submittedAt || b.dateSold).localeCompare(String(a.submittedAt || a.dateSold)))
+    : [];
+  const owed = items
+    .filter((item) => item.stage === 'sold')
+    .reduce((sum, item) => sum + (item.earnings || 0), 0);
+  const paid = items
+    .filter((item) => item.stage === 'paid')
+    .reduce((sum, item) => sum + (item.earnings || 0), 0);
+
+  return {
+    ...base,
+    seller: {
+      firstName: seller.firstName,
+      status,
+      sellerShare: seller.commissionPct,
+    },
+    items,
+    totals: {
+      owed: Math.round(owed * 100) / 100,
+      paid: Math.round(paid * 100) / 100,
+      live: items.filter((item) => item.stage === 'live').length,
+      waiting: items.filter((item) => item.stage === 'waiting').length,
+      sold: items.filter((item) => item.stage === 'sold' || item.stage === 'paid').length,
+      toShip: items.filter((item) => ['to_ship', 'late'].includes(item.shipping?.status)).length,
+    },
+  };
+}
+
+// The seller enters the carrier and tracking; the item is marked shipped in
+// Shopify (the buyer gets the tracking email) and saved on the item.
+export async function shipItem(admin, customerId, input) {
+  if (!customerId) throw new SellerError('Sign in first.', 401);
+  const tracking = cleanTracking(input);
+  if (tracking.problem) throw new SellerError(tracking.problem);
+  const portal = await loadPortal(admin);
+  const seller = findSeller(portal, customerId);
+  const item = seller && (seller.details.sellerStatus || 'approved') === 'approved' && portal.items.find(
+    (entry) => entry.handle === String(input.itemId || '') && entry.consignorId === seller.id,
+  );
+  if (!item || !item.orderId) throw new SellerError('That item is not waiting to ship.', 404);
+  await withShipping(admin, [item], portal.program);
+  if (!['to_ship', 'late'].includes(item.shipping?.status)) {
+    throw new SellerError(item.shipping?.status === 'shipped'
+      ? 'This item is already marked shipped.'
+      : 'That item is not waiting to ship. Contact the store.', 409);
+  }
+  let shipment;
+  try {
+    shipment = await fulfillItem(admin, item, item.order, tracking);
+  } catch (error) {
+    if (error.code) throw new SellerError(error.message, 409);
+    console.error('Could not mark seller item shipped', error);
+    throw new SellerError('Shopify did not accept that. Check the tracking number and try again.', 502);
+  }
+  const saved = await graphql(admin, UPSERT_MUTATION, {
+    handle: { type: 'consignment_item', handle: item.handle },
+    metaobject: { fields: [field('notes', itemDetails({ ...item.details, shipment }))] },
+  });
+  assertNoErrors(saved.metaobjectUpsert, 'Shipped, but could not save the tracking on the item');
+  return shipment;
+}
+
+// Every seller item that sold and still needs shipping or payout, for the
+// store owner's "Seller orders" screen.
+export async function getSellerOrders(admin) {
+  let portal = await loadPortal(admin);
+  if (await catchUpSales(admin, portal.items)) portal = await loadPortal(admin);
+  const { addressAllowed } = await withShipping(admin, portal.items, portal.program);
+  const sellers = new Map(portal.consignors.map((entry) => [entry.id, entry]));
+  const rows = portal.items
+    .filter((item) => item.shipping)
+    .map((item) => {
+      const seller = sellers.get(item.consignorId);
+      return {
+        handle: item.handle,
+        itemNumber: item.itemNumber,
+        title: item.title,
+        photo: item.photo,
+        seller: seller ? `#${seller.number} ${[seller.firstName, seller.lastName].filter(Boolean).join(' ')}`.trim() : '',
+        sellerEmail: seller?.email || '',
+        sellerPhone: seller?.phone || '',
+        orderId: item.orderId,
+        orderName: item.orderName,
+        dateSold: item.dateSold,
+        salePrice: item.salePrice,
+        ...item.shipping,
+      };
+    });
+  const order = { late: 0, to_ship: 1, unknown: 2, shipped: 3, cancelled: 4 };
+  rows.sort((a, b) => (order[a.status] - order[b.status]) || String(a.shipBy).localeCompare(String(b.shipBy)));
+  return { rows, addressAllowed, shipWithinDays: portal.program.shipWithinDays };
+}
+
+export async function applyToSell(admin, customerId, input) {
+  if (!customerId) throw new SellerError('Sign in first.', 401);
+  const portal = await loadPortal(admin);
+  if (!portal.program.enabled) throw new SellerError('This store is not taking new sellers right now.', 403);
+  if (findSeller(portal, customerId)) throw new SellerError('You have already signed up.');
+
+  const firstName = text(input.firstName, 80);
+  const lastName = text(input.lastName, 80);
+  const email = text(input.email, 200);
+  const phone = text(input.phone, 40);
+  const address = text(input.address, 200);
+  const city = text(input.city, 100);
+  const province = text(input.province, 100);
+  const postalCode = text(input.postalCode, 20).toUpperCase();
+  const country = text(input.country, 60);
+  const application = cleanSellerApplication({
+    payoutEmail: input.payoutEmail,
+    categories: input.categories,
+    categoryNote: input.categoryNote,
+    instagram: input.instagram,
+    facebook: input.facebook,
+    otherSites: String(input.otherSites || '').split(/[\n,]+/),
+    agreedAt: new Date().toISOString(),
+  });
+  const isEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+
+  if (!firstName || !lastName) throw new SellerError('Enter your first and last name.');
+  if (!isEmail(email)) throw new SellerError('Enter a valid email address.');
+  if (phone.replace(/\D/g, '').length < 10) throw new SellerError('Enter a phone number we can reach you at, with area code.');
+  if (!address || !city || !province || !postalCode || !country) {
+    throw new SellerError('Enter your full address: street, city, province or state, postal code and country.');
+  }
+  if (!isEmail(application.payoutEmail)) throw new SellerError('Enter the email you want your e-Transfer payouts sent to.');
+  const allowed = portal.program.categories.map((entry) => entry.name);
+  application.categories = application.categories.filter((entry) => allowed.includes(entry));
+  if (application.categories.length === 0) throw new SellerError('Tick at least one thing you sell.');
+  // Social profiles so the store can look into who is applying.
+  if (!application.instagram && !application.facebook) {
+    throw new SellerError('Enter your Instagram or Facebook, so we can see who we are working with.');
+  }
+  if (application.instagram) {
+    application.instagram = toProfileLink('instagram', application.instagram);
+    if (!application.instagram) throw new SellerError('Check your Instagram: enter your username or the link to your profile.');
+  }
+  if (application.facebook) {
+    application.facebook = toProfileLink('facebook', application.facebook);
+    if (!application.facebook) throw new SellerError('Check your Facebook: enter the link to your profile or page.');
+  }
+  application.otherSites = application.otherSites.map((entry) => {
+    const link = toProfileLink('', entry);
+    if (!link) throw new SellerError(`Check this link to where you sell: ${entry}`);
+    return link;
+  });
+  if (input.agree !== true && input.agree !== 'true') throw new SellerError('Please read and agree to the seller rules.');
+
+  const setup = await ensureMetaobjectsInstalled(admin);
+  if (!setup.ok) throw new Error(setup.errors.map((error) => error.message).join(', '));
+
+  const number = Math.max(0, ...portal.consignors.map((entry) => entry.number)) + 1;
+  await upsert(admin, 'consignor', `consignor-${number}-${safeHandle(`${firstName}-${lastName}`)}`, [
+    field('number', number),
+    field('first_name', firstName),
+    field('last_name', lastName),
+    field('phone', phone),
+    field('email', email),
+    field('date_joined', today()),
+    field('commission_pct', portal.program.sellerShare),
+    field('notes', consignorDetails({
+      address,
+      city,
+      province,
+      postalCode,
+      country,
+      customerId: String(customerId),
+      sellerStatus: 'pending',
+      sellerAppliedAt: new Date().toISOString(),
+      sellerApplication: application,
+    })),
+  ]);
+}
+
+async function uploadPhoto(admin, file, alt) {
+  const filename = `${safeHandle(alt) || 'seller-item'}-${Date.now()}.jpg`;
+  const staged = await graphql(admin, STAGED_UPLOAD_MUTATION, {
+    input: [{
+      resource: 'IMAGE',
+      filename,
+      mimeType: file.type || 'image/jpeg',
+      httpMethod: 'POST',
+    }],
+  });
+  assertNoErrors(staged.stagedUploadsCreate, 'Could not prepare the photo upload');
+  const target = staged.stagedUploadsCreate.stagedTargets?.[0];
+  if (!target) throw new Error('Shopify did not return a photo upload target.');
+
+  const body = new FormData();
+  for (const parameter of target.parameters) body.append(parameter.name, parameter.value);
+  body.append('file', file, filename);
+  const upload = await fetch(target.url, { method: 'POST', body });
+  if (!upload.ok) throw new Error(`Photo upload failed (${upload.status}).`);
+
+  const created = await graphql(admin, FILE_CREATE_MUTATION, {
+    files: [{
+      originalSource: target.resourceUrl,
+      contentType: 'IMAGE',
+      filename,
+      alt: alt.slice(0, 512),
+      duplicateResolutionMode: 'APPEND_UUID',
+    }],
+  });
+  assertNoErrors(created.fileCreate, 'Could not save the photo');
+  const id = created.fileCreate.files?.[0]?.id;
+  if (!id) throw new Error('Shopify did not return the saved photo.');
+  return id;
+}
+
+export async function submitItem(admin, customerId, form) {
+  if (!customerId) throw new SellerError('Sign in first.', 401);
+  const portal = await loadPortal(admin);
+  if (!portal.program.enabled) throw new SellerError('This store is not taking new items right now.', 403);
+  const seller = findSeller(portal, customerId);
+  if (!seller || (seller.details.sellerStatus || 'approved') !== 'approved') {
+    throw new SellerError('Your seller account is not active.', 403);
+  }
+
+  const mine = portal.items.filter((item) => item.consignorId === seller.id);
+  if (mine.filter((item) => item.status === SUBMITTED).length >= portal.program.maxWaiting) {
+    throw new SellerError(`You have ${portal.program.maxWaiting} items waiting for approval. Please wait until some are reviewed.`);
+  }
+
+  const title = text(form.get('title'), 120);
+  const brand = text(form.get('brand'), 80);
+  const size = text(form.get('size'), 40);
+  const condition = CONDITIONS.includes(form.get('condition')) ? form.get('condition') : '';
+  const description = text(form.get('description'), 2000);
+  const chosen = portal.program.categories.find((entry) => entry.name === form.get('category'));
+  if (!chosen) throw new SellerError('Choose a category.');
+  const category = chosen.name;
+  const shipsFrom = [seller.details.city, seller.details.province].filter(Boolean).join(', ');
+  const price = Math.round(Number(form.get('price')) * 100) / 100;
+  if (!title) throw new SellerError('Enter a title.');
+  if (!brand) throw new SellerError('Enter the brand or maker. Write "Unbranded" if there is none.');
+  if (SIZED_KINDS.includes(chosen.kind) && !size) throw new SellerError('Enter the size.');
+  if (!condition) throw new SellerError('Choose the condition.');
+  if (description.length < MIN_DESCRIPTION) {
+    throw new SellerError(`Describe the item in a bit more detail (at least ${MIN_DESCRIPTION} characters).`);
+  }
+  if (!Number.isFinite(price) || price <= 0) throw new SellerError('Enter a price greater than $0.00.');
+
+  // The extra questions for this kind of item.
+  const answers = cleanSpecifics(
+    chosen.kind,
+    (key) => (key === 'colours' ? form.getAll('colours') : form.get(key)),
+    condition,
+  );
+  if (answers.problem) throw new SellerError(answers.problem);
+  const specifics = { ...answers.specifics, measureUnit: form.get('units') === 'imperial' ? 'in' : 'cm' };
+
+  // Package size and weight, in the seller's units; stored in cm and grams.
+  const imperial = form.get('units') === 'imperial';
+  const toCm = (value) => Number(value) * (imperial ? 2.54 : 1);
+  const parcel = {
+    type: text(form.get('parcelType'), 20),
+    lengthCm: toCm(form.get('length')),
+    widthCm: toCm(form.get('width')),
+    heightCm: toCm(form.get('height')),
+    weightG: Number(form.get('weight')) * (imperial ? 453.59237 : 1000),
+  };
+  if (!PARCEL_TYPES.some((entry) => entry.id === parcel.type)) throw new SellerError('Choose the package type.');
+  const parcelError = parcelProblem(parcel);
+  if (parcelError) throw new SellerError(parcelError);
+
+  const photos = form.getAll('photos').filter((file) => file instanceof File && file.size > 0);
+  if (photos.length < MIN_PHOTOS) throw new SellerError(`Add at least ${MIN_PHOTOS} photos.`);
+  if (photos.length > MAX_PHOTOS) throw new SellerError(`Add up to ${MAX_PHOTOS} photos.`);
+  for (const photo of photos) {
+    if (!String(photo.type).startsWith('image/')) throw new SellerError('Photos must be images.');
+    if (photo.size > MAX_PHOTO_BYTES) throw new SellerError('Each photo must be smaller than 10 MB.');
+  }
+
+  const setup = await ensureMetaobjectsInstalled(admin);
+  if (!setup.ok) throw new Error(setup.errors.map((error) => error.message).join(', '));
+
+  const photoIds = [];
+  for (const photo of photos) photoIds.push(await uploadPhoto(admin, photo, title));
+
+  const sequence = mine
+    .filter((item) => item.itemNumber.startsWith(`${seller.number}-`))
+    .reduce((max, item) => Math.max(max, Number(item.itemNumber.split('-').pop()) || 0), 0) + 1;
+  const itemNumber = `${seller.number}-${String(sequence).padStart(3, '0')}`;
+
+  await upsert(admin, 'consignment_item', itemNumber, [
+    field('item_number', itemNumber),
+    field('consignor', seller.id),
+    field('description', title),
+    field('category', category),
+    field('size', size),
+    field('condition', condition),
+    field('price', price.toFixed(2)),
+    field('commission_pct', seller.commissionPct),
+    field('status', SUBMITTED),
+    field('brand', brand),
+    field('photo', photoIds[0]),
+    field('shopify_title', title),
+    field('shopify_price', price.toFixed(2)),
+    field('notes', itemDetails({
+      itemNumber,
+      brand,
+      vendor: brand,
+      productDescription: description,
+      shopifyTitle: title,
+      shopifyPrice: price,
+      locationId: seller.details.locationId || '',
+      source: 'seller',
+      submittedAt: new Date().toISOString(),
+      sellerPhotoIds: photoIds,
+      shipsFrom,
+      parcel,
+      specifics,
+    })),
+  ]);
+}
+
+// A seller can take back an item that is still waiting, or one that was
+// not approved. Live and sold items stay: the store manages those.
+export async function withdrawItem(admin, customerId, handle) {
+  if (!customerId) throw new SellerError('Sign in first.', 401);
+  const portal = await loadPortal(admin);
+  const seller = findSeller(portal, customerId);
+  const item = seller && portal.items.find(
+    (entry) => entry.handle === handle && entry.consignorId === seller.id,
+  );
+  if (!item || ![SUBMITTED, DECLINED].includes(item.status)) {
+    throw new SellerError('That item can no longer be removed here.', 404);
+  }
+  const data = await graphql(admin, DELETE_MUTATION, { id: item.id });
+  assertNoErrors(data.metaobjectDelete, 'Could not remove the item');
+}

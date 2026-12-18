@@ -1,7 +1,8 @@
 /* eslint-disable react/prop-types */
 
 import { useEffect, useState } from 'react';
-import { CreditCard, MapPin } from 'lucide-react';
+import { ITEM_KINDS, guessKind } from '../lib/recordDetails';
+import { CreditCard, MapPin, Store } from 'lucide-react';
 import { useFetcher, useLoaderData, useNavigate } from 'react-router';
 import { authenticate } from '../shopify.server';
 import { PLANS, getActivePlan } from '../billing.server';
@@ -9,6 +10,8 @@ import {
   getConsignmentLocations,
   saveConsignmentLocations,
 } from '../locations.server';
+import { DEFAULT_SELLER_RULES, getSellerProgram, saveSellerProgram } from '../seller-program.server';
+import { getStockLocations, moveAllSellerStock } from '../seller-stock.server';
 import Header from '../components/consignment/Header';
 import '../styles/consignment-global.css';
 import '../styles/consignment-forms.css';
@@ -27,12 +30,43 @@ export const loader = async ({ request }) => {
     locationError = 'Could not load your Shopify locations. Reload to try again.';
   }
 
-  return { activePlan, plans: PLANS, locationData, locationError };
+  let sellerProgram = null;
+  try {
+    sellerProgram = {
+      ...(await getSellerProgram(admin)),
+      defaultRules: DEFAULT_SELLER_RULES,
+      stockLocations: await getStockLocations(admin),
+    };
+  } catch (error) {
+    console.error('Could not load seller settings', error);
+  }
+
+  return { activePlan, plans: PLANS, locationData, locationError, sellerProgram };
 };
 
 export const action = async ({ request }) => {
   const { admin } = await authenticate.admin(request);
   const formData = await request.formData();
+
+  if (formData.get('intent') === 'save-seller-program') {
+    try {
+      const before = (await getSellerProgram(admin)).settings;
+      const settings = await saveSellerProgram(
+        admin,
+        String(formData.get('shopId') || ''),
+        JSON.parse(String(formData.get('settings') || '{}')),
+      );
+      // A new seller location: move the seller items already listed there.
+      let moved = null;
+      if (settings.sellerLocationId && settings.sellerLocationId !== before.sellerLocationId) {
+        moved = await moveAllSellerStock(admin, settings.sellerLocationId).catch(() => null);
+      }
+      return { ok: true, intent: 'save-seller-program', settings, moved };
+    } catch (error) {
+      console.error('Could not save seller settings', error);
+      return { ok: false, intent: 'save-seller-program', error: 'Could not save. Please try again.' };
+    }
+  }
 
   if (formData.get('intent') !== 'save-locations') {
     return { ok: false, error: 'Unknown action.' };
@@ -48,6 +82,286 @@ export const action = async ({ request }) => {
     return { ok: false, error: 'Could not save locations. Please try again.' };
   }
 };
+
+// The categories sellers pick from when they sign up and post an item.
+// Each item's category becomes its Shopify product type, and it is added
+// to a hand-picked collection with the same name if the store has one.
+function CategoryListEditor({ categories, disabled, onChange }) {
+  const [draft, setDraft] = useState('');
+  const add = () => {
+    const name = draft.replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (!name) return;
+    if (!categories.some((entry) => entry.name.toLowerCase() === name.toLowerCase())) {
+      onChange([...categories, { name, kind: guessKind(name) }]);
+    }
+    setDraft('');
+  };
+  const move = (index, step) => {
+    const next = [...categories];
+    const [entry] = next.splice(index, 1);
+    next.splice(index + step, 0, entry);
+    onChange(next);
+  };
+  return (
+    <div className="consignment-form-field" style={{ marginTop: 12 }}>
+      <span className="consignment-label">Categories sellers can choose</span>
+      <p className="consignment-form-help" style={{ margin: '0 0 8px' }}>
+        Sellers pick from this list when they sign up and when they post an item. The type decides the extra
+        questions they answer (measurements for clothing, authentication for signed items, and so on). The category
+        becomes the Shopify product type, and the item is added to your collection with the same name if you have one.
+      </p>
+      <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>
+        {categories.map(({ name, kind }, index) => (
+          <li key={name} className="consignment-card" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', flexWrap: 'wrap' }}>
+            <span style={{ flex: 1, minWidth: 120 }}>{name}</span>
+            <select
+              className="consignment-select"
+              style={{ width: 'auto' }}
+              value={kind}
+              disabled={disabled}
+              aria-label={`Type of ${name}`}
+              onChange={(event) => onChange(categories.map((entry) => (entry.name === name ? { ...entry, kind: event.target.value } : entry)))}
+            >
+              {ITEM_KINDS.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
+            </select>
+            <button type="button" className="consignment-btn secondary" disabled={disabled || index === 0} onClick={() => move(index, -1)} aria-label={`Move ${name} up`}>↑</button>
+            <button type="button" className="consignment-btn secondary" disabled={disabled || index === categories.length - 1} onClick={() => move(index, 1)} aria-label={`Move ${name} down`}>↓</button>
+            <button type="button" className="consignment-btn secondary" disabled={disabled || categories.length === 1} onClick={() => onChange(categories.filter((entry) => entry.name !== name))}>Remove</button>
+          </li>
+        ))}
+      </ul>
+      <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+        <input
+          className="consignment-input"
+          value={draft}
+          maxLength={60}
+          disabled={disabled || categories.length >= 50}
+          aria-label="New category"
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              add();
+            }
+          }}
+        />
+        <button type="button" className="consignment-btn" disabled={disabled || !draft.trim()} onClick={add}>Add category</button>
+      </div>
+    </div>
+  );
+}
+
+// Seller items must be stocked somewhere with no local pickup, or the store
+// would offer pickup for things it doesn't have.
+function SellerLocationPicker({ locations, value, disabled, onChange }) {
+  if (!locations) {
+    return <p className="consignment-form-help" style={{ marginTop: 12 }}>Could not load your Shopify locations. Reload to try again.</p>;
+  }
+  const chosen = locations.find((entry) => entry.id === value);
+  const noPickup = locations.filter((entry) => !entry.pickup);
+  return (
+    <label className="consignment-form-field" style={{ marginTop: 12 }}>
+      <span className="consignment-label">Stock seller items at</span>
+      <select className="consignment-select" value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
+        <option value="">Choose a location…</option>
+        {locations.map((entry) => (
+          <option key={entry.id} value={entry.id}>
+            {entry.name}{entry.pickup ? ' (offers local pickup)' : ''}
+          </option>
+        ))}
+      </select>
+      {(!chosen || chosen.pickup) && (
+        <p className="consignment-form-help" style={{ color: '#b42318' }}>
+          {chosen
+            ? `${chosen.name} offers local pickup, so buyers would be offered pickup for items you don't have.`
+            : 'Until you choose, seller items are stocked at your store and buyers are offered pickup there.'}
+          {noPickup.length === 0
+            ? ' In Shopify, go to Settings, then Locations, add a location for seller items with local pickup left off, then reload this page and choose it.'
+            : ' Choose a location with no local pickup.'}
+        </p>
+      )}
+      {chosen && !chosen.pickup && (
+        <p className="consignment-form-help">Seller items are stocked here, so buyers only get shipping for them.</p>
+      )}
+    </label>
+  );
+}
+
+function SellerProgramSection({ sellerProgram }) {
+  const fetcher = useFetcher();
+  const withRules = (value) => (value ? { ...value, terms: value.terms || sellerProgram?.defaultRules || '' } : null);
+  const [settings, setSettings] = useState(withRules(sellerProgram?.settings));
+  const [dirty, setDirty] = useState(false);
+  const isSaving = fetcher.state !== 'idle';
+
+  useEffect(() => {
+    if (fetcher.state === 'idle' && fetcher.data?.intent === 'save-seller-program' && fetcher.data.ok) {
+      setSettings(withRules(fetcher.data.settings));
+      setDirty(false);
+    }
+  }, [fetcher.state, fetcher.data]);
+
+  if (!settings) {
+    return (
+      <section className="consignment-form-section">
+        <div className="consignment-form-section-body">
+          <p className="consignment-form-help">Could not load the Sell with us settings. Reload to try again.</p>
+        </div>
+      </section>
+    );
+  }
+
+  const update = (key, value) => {
+    setSettings((current) => ({ ...current, [key]: value }));
+    setDirty(true);
+  };
+  const pageUrl = `${(sellerProgram.storefrontUrl || '').replace(/\/$/, '')}/apps/sell`;
+  const failed = fetcher.data?.intent === 'save-seller-program' && !fetcher.data.ok;
+
+  return (
+    <section className="consignment-form-section">
+      <div className="consignment-form-section-head">
+        <span className="consignment-form-section-marker" aria-hidden="true" />
+        <Store size={17} aria-hidden="true" />
+        <div>
+          <h2>Sell with us</h2>
+          <p>
+            Let people post their own items on your store. You approve each
+            seller and each item. Sellers ship their own sales.
+          </p>
+        </div>
+      </div>
+
+      <div className="consignment-form-section-body">
+        <label className="consignment-card" style={{ display: 'flex', gap: 12, padding: 14, alignItems: 'flex-start', cursor: 'pointer' }}>
+          <input
+            type="checkbox"
+            checked={settings.enabled}
+            disabled={isSaving}
+            onChange={(event) => update('enabled', event.target.checked)}
+            style={{ marginTop: 3 }}
+          />
+          <div>
+            <strong>Take sign-ups and new items</strong>
+            <p className="consignment-form-help" style={{ marginTop: 4 }}>
+              Seller page: {pageUrl}. Add it to your store menu as a link.
+            </p>
+          </div>
+        </label>
+
+        <div className="consignment-form-grid consignment-form-grid-2" style={{ marginTop: 12 }}>
+          <label className="consignment-form-field">
+            <span className="consignment-label">Seller gets (% of sale price)</span>
+            <input
+              className="consignment-input"
+              type="number"
+              min="1"
+              max="100"
+              value={settings.sellerShare}
+              disabled={isSaving}
+              onChange={(event) => update('sellerShare', event.target.value)}
+            />
+            <p className="consignment-form-help">For new sellers. Change one seller on their page.</p>
+          </label>
+          <label className="consignment-form-field">
+            <span className="consignment-label">Seller ships within (days)</span>
+            <input
+              className="consignment-input"
+              type="number"
+              min="1"
+              max="30"
+              value={settings.shipWithinDays}
+              disabled={isSaving}
+              onChange={(event) => update('shipWithinDays', event.target.value)}
+            />
+          </label>
+          <label className="consignment-form-field">
+            <span className="consignment-label">Items one seller can have waiting</span>
+            <input
+              className="consignment-input"
+              type="number"
+              min="1"
+              max="100"
+              value={settings.maxWaiting}
+              disabled={isSaving}
+              onChange={(event) => update('maxWaiting', event.target.value)}
+            />
+          </label>
+          <label className="consignment-form-field">
+            <span className="consignment-label">Pay sellers after (days from delivery)</span>
+            <input
+              className="consignment-input"
+              type="number"
+              min="0"
+              max="60"
+              value={settings.returnDays}
+              disabled={isSaving}
+              onChange={(event) => update('returnDays', event.target.value)}
+            />
+            <p className="consignment-form-help">The return window. Shown in the seller rules.</p>
+          </label>
+        </div>
+
+        <SellerLocationPicker
+          locations={sellerProgram.stockLocations}
+          value={settings.sellerLocationId || ''}
+          disabled={isSaving}
+          onChange={(value) => update('sellerLocationId', value)}
+        />
+        {fetcher.data?.intent === 'save-seller-program' && fetcher.data.moved && (fetcher.data.moved.moved > 0 || fetcher.data.moved.skipped > 0) && (
+          <p className="consignment-form-help">
+            Moved {fetcher.data.moved.moved} listed seller item{fetcher.data.moved.moved === 1 ? '' : 's'} to the new location.
+            {fetcher.data.moved.skipped > 0 ? ` ${fetcher.data.moved.skipped} could not be moved (sold or on an order).` : ''}
+          </p>
+        )}
+
+        <CategoryListEditor
+          categories={settings.categories || []}
+          disabled={isSaving}
+          onChange={(value) => update('categories', value)}
+        />
+
+        <label className="consignment-form-field" style={{ marginTop: 12 }}>
+          <span className="consignment-label">Seller rules (shown when people sign up)</span>
+          <textarea
+            className="consignment-textarea"
+            rows={14}
+            maxLength={8000}
+            value={settings.terms}
+            disabled={isSaving}
+            onChange={(event) => update('terms', event.target.value)}
+          />
+          <p className="consignment-form-help">
+            {'{share}'}, {'{storeKeeps}'}, {'{days}'} and {'{returnDays}'} are filled in from the numbers above.
+            Clear the box to go back to the standard rules.
+          </p>
+        </label>
+
+        {failed && (
+          <p className="consignment-form-help" style={{ color: '#b42318' }}>{fetcher.data.error}</p>
+        )}
+
+        <div className="consignment-form-actions-inner">
+          <button
+            type="button"
+            className="consignment-btn"
+            disabled={isSaving || !dirty}
+            onClick={() => fetcher.submit(
+              {
+                intent: 'save-seller-program',
+                shopId: sellerProgram.shopId,
+                settings: JSON.stringify(settings),
+              },
+              { method: 'post' },
+            )}
+          >
+            {isSaving ? 'Saving…' : 'Save'}
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
 
 function LocationsSection({ locationData, locationError }) {
   const fetcher = useFetcher();
@@ -189,7 +503,7 @@ function LocationsSection({ locationData, locationError }) {
 
 export default function SettingsRoute() {
   const navigate = useNavigate();
-  const { activePlan, plans, locationData, locationError } = useLoaderData();
+  const { activePlan, plans, locationData, locationError, sellerProgram } = useLoaderData();
 
   const activePlanDetails = activePlan ? plans[activePlan] : null;
 
@@ -275,6 +589,8 @@ export default function SettingsRoute() {
             locationData={locationData}
             locationError={locationError}
           />
+
+          <SellerProgramSection sellerProgram={sellerProgram} />
         </div>
       </div>
     </div>

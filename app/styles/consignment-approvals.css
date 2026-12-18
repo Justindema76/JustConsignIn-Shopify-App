@@ -1,0 +1,97 @@
+/* Approve screen: sellers and items posted from the store's "Sell with us" page. */
+
+.consignment-approval-card {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 16px;
+}
+
+.consignment-approval-card h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.consignment-approval-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.consignment-approval-meta {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted, #616161);
+}
+
+.consignment-approval-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.consignment-approval-photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+
+.consignment-approval-photos img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 8px;
+}
+
+.consignment-approval-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.consignment-approval-decline {
+  display: grid;
+  gap: 10px;
+}
+
+@media (max-width: 560px) {
+  .consignment-approval-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Count of sellers and items waiting, shown on the Approve menu button. */
+.consignment-nav-count {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  margin-left: 4px;
+  border-radius: 999px;
+  background: var(--danger, #b42318);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+
+.consignment-approval-answers {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--consignment-border, rgba(0, 0, 0, 0.1));
+  font-size: 14px;
+}
+.consignment-approval-answers dt { font-weight: 600; opacity: 0.75; }
+.consignment-approval-answers dd { margin: 0; overflow-wrap: anywhere; }
+
+.consignment-approval-parcel {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}

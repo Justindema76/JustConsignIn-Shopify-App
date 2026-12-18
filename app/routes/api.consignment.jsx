@@ -4,6 +4,25 @@ import { requireTier2 } from '../billing.server';
 import { consignmentLocations, resolveEnabledIds } from '../locations.server';
 import { toCountryCode } from '../lib/addressFormats';
 import { isSold } from '../lib/consignmentHelpers';
+import { SELLER_ITEM_TAGS, sellerListing, sellerSeo } from '../lib/itemFields';
+import { setSellerProductFields } from '../seller-metafields.server';
+import { moveSellerStock } from '../seller-stock.server';
+import {
+  DECLINED,
+  SUBMITTED,
+  cleanParcel,
+  consignorDetails,
+  gramsToUnit,
+  weightUnitOf,
+  itemDetails,
+  parcelProblem,
+  parseConsignorDetails,
+  parseItemDetails,
+  exactShopifyCategory,
+  guessKind,
+  shopifyCategorySearches,
+} from '../lib/recordDetails';
+import { parseSellerProgram } from '../seller-program.server';
 
 const STOCK_LOCATIONS_QUERY = `#graphql
   query ItemStockLocations($ids: [ID!]!) {
@@ -32,8 +51,10 @@ const DATA_QUERY = `#graphql
     shop {
       name
       currencyCode
+      weightUnit
       shopAddress { countryCodeV2 province }
       locationsSetting: metafield(namespace: "justconsignin", key: "consignment_locations") { value }
+      sellerProgramSetting: metafield(namespace: "justconsignin", key: "seller_program") { value }
     }
     locations(first: 100, includeInactive: true, includeLegacy: true, sortKey: NAME) {
       nodes {
@@ -150,6 +171,17 @@ const VARIANT_SKU_MUTATION = `#graphql
 
 // Letters, numbers and inner dashes: scans as a barcode and stays the same
 // when lower-cased into the record handle.
+const SELLER_PHOTOS_QUERY = `#graphql
+  query SellerPhotos($ids: [ID!]!) {
+    nodes(ids: $ids) {
+      ... on MediaImage {
+        id
+        image { url }
+      }
+    }
+  }
+`;
+
 const ITEM_NUMBER_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,28}[A-Za-z0-9])?$/;
 
 const UPSERT_MUTATION = `#graphql
@@ -499,33 +531,6 @@ function references(node) {
   );
 }
 
-function parseConsignorDetails(rawValue) {
-  const fallback = { notes: rawValue || '', address: '', city: '', province: '', postalCode: '', country: '', locationId: '', unsoldPreference: 'Please return', importKey: '' };
-  if (!rawValue) return fallback;
-  try {
-    const parsed = JSON.parse(rawValue);
-    if (parsed?.schema !== 'consignor-details-v1') return fallback;
-    return { ...fallback, ...parsed, notes: parsed.notes || '' };
-  } catch {
-    return fallback;
-  }
-}
-
-function consignorDetails(value) {
-  return JSON.stringify({
-    schema: 'consignor-details-v1',
-    notes: value.notes || '',
-    address: value.address || '',
-    city: value.city || '',
-    province: value.province || '',
-    postalCode: value.postalCode || '',
-    country: value.country || '',
-    locationId: value.locationId || '',
-    unsoldPreference: value.unsoldPreference || 'Please return',
-    importKey: value.importKey || '',
-  });
-}
-
 function mapConsignor(node) {
   const field = values(node);
   const details = parseConsignorDetails(field.notes);
@@ -548,6 +553,10 @@ function mapConsignor(node) {
     locationId: details.locationId || '',
     unsoldPreference: details.unsoldPreference || 'Please return',
     importKey: details.importKey || '',
+    customerId: details.customerId || '',
+    sellerStatus: details.sellerStatus || '',
+    sellerAppliedAt: details.sellerAppliedAt || '',
+    sellerApplication: details.sellerApplication,
   };
 }
 
@@ -646,83 +655,14 @@ function mapItem(node) {
     orderId: field.order_id || null,
     paidOut: field.paid_out === true || field.paid_out === 'true',
     importKey: savedDetails.importKey || '',
+    source: savedDetails.source || '',
+    submittedAt: savedDetails.submittedAt || '',
+    declineReason: savedDetails.declineReason || '',
+    sellerPhotoIds: savedDetails.sellerPhotoIds || [],
+    shipsFrom: savedDetails.shipsFrom || '',
+    parcel: savedDetails.parcel,
+    specifics: savedDetails.specifics || null,
   };
-}
-
-function parseItemDetails(rawValue) {
-  const fallback = {
-    notes: rawValue || '',
-    tags: [],
-    vendor: '',
-    brand: '',
-    productDescription: '',
-    shopifyTitle: '',
-    shopifyPrice: null,
-    shopifyCategoryId: '',
-    shopifyCategoryName: '',
-    seoTitle: '',
-    seoDescription: '',
-    publishOnline: false,
-    payoutId: '',
-    payoutDate: '',
-    payoutMethod: '',
-    payoutReference: '',
-    payoutNote: '',
-    payoutAmount: 0,
-    payoutTotal: 0,
-    payoutAdjustment: 0,
-    saleSource: '',
-    locationId: '',
-    importKey: '',
-  };
-  if (!rawValue) return fallback;
-  try {
-    const parsed = JSON.parse(rawValue);
-    if (parsed?.schema !== 'consignment-product-details-v1') return fallback;
-    return {
-      ...fallback,
-      ...parsed,
-      tags: Array.isArray(parsed.tags) ? parsed.tags : [],
-      notes: parsed.notes || '',
-    };
-  } catch {
-    return fallback;
-  }
-}
-
-function itemDetails(value) {
-  return JSON.stringify({
-    schema: 'consignment-product-details-v1',
-    notes: value.notes || '',
-    tags: Array.isArray(value.tags)
-      ? value.tags
-      : String(value.tags || '').split(',').map((tag) => tag.trim()).filter(Boolean),
-    vendor: value.vendor || '',
-    brand: value.brand || '',
-    productDescription: value.productDescription || '',
-    shopifyTitle: value.shopifyTitle || '',
-    shopifyPrice: value.shopifyPrice === '' || value.shopifyPrice == null ? null : Number(value.shopifyPrice),
-    shopifyCategoryId: value.shopifyCategoryId || '',
-    shopifyCategoryName: value.shopifyCategoryName || '',
-    sku: value.sku ?? value.itemNumber ?? '',
-    weight: value.weight ?? '',
-    weightUnit: value.weightUnit || 'KILOGRAMS',
-    shopifyHandle: value.shopifyHandle || value.shopifyProductHandle || '',
-    seoTitle: value.seoTitle || '',
-    seoDescription: value.seoDescription || '',
-    publishOnline: value.publishOnline === true,
-    payoutId: value.payoutId || '',
-    payoutDate: value.payoutDate || '',
-    payoutMethod: value.payoutMethod || '',
-    payoutReference: value.payoutReference || '',
-    payoutNote: value.payoutNote || '',
-    payoutAmount: Number(value.payoutAmount || 0),
-    payoutTotal: Number(value.payoutTotal || 0),
-    payoutAdjustment: Number(value.payoutAdjustment || 0),
-    saleSource: value.saleSource || '',
-    locationId: value.locationId || '',
-    importKey: value.importKey || '',
-  });
 }
 
 // Where an item's stock goes in Shopify:
@@ -1090,6 +1030,60 @@ async function activateForPos(admin, productId) {
   return updateData.productUpdate.product;
 }
 
+const PRODUCT_INVENTORY_ITEM_QUERY = `#graphql
+  query ProductInventoryItem($id: ID!) {
+    product(id: $id) { variants(first: 1) { nodes { inventoryItem { id } } } }
+  }
+`;
+
+// Shopify's "Packed dimensions" box only exists in its January 2027 API,
+// newer than the rest of the app uses, so this one update goes there
+// directly. If it fails, the listing still goes live; the size is kept in
+// JustConsignIn either way.
+const PACKED_DIMENSIONS_API = '2027-01';
+async function setPackedDimensions(admin, session, productId, parcel, weightUnit) {
+  try {
+    if (!session?.shop || !session?.accessToken || !parcel?.lengthCm) return false;
+    const data = await adminGraphql(admin, PRODUCT_INVENTORY_ITEM_QUERY, { id: productId });
+    const inventoryItemId = data.product?.variants?.nodes?.[0]?.inventoryItem?.id;
+    if (!inventoryItemId) return false;
+    const inches = ['POUNDS', 'OUNCES'].includes(weightUnit);
+    const size = (cm) => Math.ceil((inches ? cm / 2.54 : cm) * 10) / 10;
+    const response = await fetch(`https://${session.shop}/admin/api/${PACKED_DIMENSIONS_API}/graphql.json`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Shopify-Access-Token': session.accessToken },
+      body: JSON.stringify({
+        query: `mutation SetPackedDimensions($id: ID!, $input: InventoryItemInput!) {
+          inventoryItemUpdate(id: $id, input: $input) { userErrors { field message } }
+        }`,
+        variables: {
+          id: inventoryItemId,
+          input: {
+            measurement: {
+              packedDimensions: {
+                length: size(parcel.lengthCm),
+                width: size(parcel.widthCm),
+                height: size(parcel.heightCm),
+                unit: inches ? 'INCHES' : 'CENTIMETERS',
+              },
+            },
+          },
+        },
+      }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    const problems = [...(payload.errors || []), ...(payload.data?.inventoryItemUpdate?.userErrors || [])];
+    if (!response.ok || problems.length) {
+      console.warn('Could not set packed dimensions', response.status, JSON.stringify(problems).slice(0, 500));
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.warn('Could not set packed dimensions', error?.message);
+    return false;
+  }
+}
+
 async function syncPosProduct(admin, item, consignor, merchantName, { consignment = true } = {}) {
   const setup = await getProductSetup(admin);
   const { posPublication, onlineStorePublication, metaPublication } = setup;
@@ -1253,12 +1247,13 @@ async function loadData(admin) {
   const consignors = payload.data.consignors.nodes
     .map(mapConsignor)
     .map((entry) => ({ ...entry, locationId: entry.locationId || defaultLocationId }));
-  const items = payload.data.items.nodes.map(mapItem);
+  const items = await withSellerPhotos(admin, payload.data.items.nodes.map(mapItem));
 
   return {
     shop: {
       name: shop.name,
       currencyCode: shop.currencyCode,
+      weightUnit: weightUnitOf(shop.weightUnit),
       countryCode: shop.shopAddress?.countryCodeV2 || '',
       province: shop.shopAddress?.province || '',
     },
@@ -1266,9 +1261,56 @@ async function loadData(admin) {
       id, name, isActive, countryCode, province,
     })),
     enabledLocationIds: enabledIds,
+    sellerProgram: parseSellerProgram(shop.sellerProgramSetting?.value),
     consignors,
     items: await withItemLocations(admin, items, consignors, locations, enabledIds),
   };
+}
+
+// Photos sellers posted with items still waiting for approval, so the
+// Approve screen can show them. Approved items show their Shopify photos.
+async function withSellerPhotos(admin, items) {
+  const ids = [...new Set(
+    items
+      .filter((item) => item.status === SUBMITTED)
+      .flatMap((item) => item.sellerPhotoIds || []),
+  )];
+  if (!ids.length) return items;
+  const urls = new Map();
+  for (let start = 0; start < ids.length; start += 100) {
+    try {
+      const data = await adminGraphql(admin, SELLER_PHOTOS_QUERY, {
+        ids: ids.slice(start, start + 100),
+      });
+      for (const node of data.nodes || []) {
+        if (node?.id && node.image?.url) urls.set(node.id, node.image.url);
+      }
+    } catch (error) {
+      console.error('Could not load seller photos', error);
+    }
+  }
+  return items.map((item) => (item.status === SUBMITTED
+    ? {
+      ...item,
+      sellerPhotos: (item.sellerPhotoIds || [])
+        .map((id) => ({ id, url: urls.get(id) || null }))
+        .filter((photo) => photo.url),
+    }
+    : item));
+}
+
+function consignorFields(consignor, overrides = {}) {
+  const value = { ...consignor, ...overrides };
+  return [
+    field('number', value.number),
+    field('first_name', value.firstName),
+    field('last_name', value.lastName),
+    field('phone', value.phone),
+    field('email', value.email),
+    field('date_joined', value.dateJoined),
+    field('commission_pct', value.commissionPct),
+    field('notes', consignorDetails(value)),
+  ];
 }
 
 // Each item's store. Items in Shopify follow their stock, so moving stock in
@@ -1464,7 +1506,7 @@ export async function loader({ request }) {
 }
 
 export async function action({ request }) {
-  const { admin } = await authenticate.admin(request);
+  const { admin, session } = await authenticate.admin(request);
 
   try {
     const setup = await ensureMetaobjectsInstalled(admin);
@@ -1519,9 +1561,23 @@ export async function action({ request }) {
         field('email', input.email?.trim()),
         field('date_joined', existing.dateJoined),
         field('commission_pct', Number(input.commissionPct) || 50),
-        field('notes', consignorDetails(input)),
+        field('notes', consignorDetails({
+          ...input,
+          customerId: existing.customerId,
+          sellerStatus: existing.sellerStatus,
+          sellerAppliedAt: existing.sellerAppliedAt,
+          sellerApplication: existing.sellerApplication,
+        })),
       ]);
-      return Response.json(mapConsignor(saved));
+      const updated = mapConsignor(saved);
+      if (existing.customerId) {
+        // A seller's details travel with all their products.
+        const productIds = current.items
+          .filter((entry) => entry.consignorId === existing.id && entry.source === 'seller' && entry.shopifyProductId)
+          .map((entry) => entry.shopifyProductId);
+        await setSellerProductFields(admin, productIds, updated, session?.shop);
+      }
+      return Response.json(updated);
     }
 
     if (request.method === 'POST' && body.operation === 'importData') {
@@ -1611,6 +1667,10 @@ export async function action({ request }) {
             unsoldPreference: text(row.unsold_preference || row.unsoldPreference) || 'Please return',
             notes: text(row.consignor_notes || row.notes),
             importKey,
+            customerId: existing?.customerId || '',
+            sellerStatus: existing?.sellerStatus || '',
+            sellerAppliedAt: existing?.sellerAppliedAt || '',
+            sellerApplication: existing?.sellerApplication,
           };
           const handle = existing?.handle || `consignor-${number}-${safeHandle(`${input.firstName}-${input.lastName}`)}`;
           const saved = await upsert(admin, 'consignor', handle, [
@@ -1877,6 +1937,181 @@ export async function action({ request }) {
       return Response.json({ deletedId: consignor.id });
     }
 
+    if (request.method === 'POST' && body.operation === 'setSellerStatus') {
+      const existing = current.consignors.find((entry) => entry.id === body.consignorId);
+      if (!existing || !existing.customerId) {
+        return Response.json({ error: 'Seller not found' }, { status: 404 });
+      }
+      if (!['approved', 'declined', 'blocked'].includes(body.status)) {
+        return Response.json({ error: 'Invalid seller status' }, { status: 400 });
+      }
+      const saved = await upsert(
+        admin,
+        'consignor',
+        existing.handle,
+        consignorFields(existing, { sellerStatus: body.status }),
+      );
+      return Response.json(mapConsignor(saved));
+    }
+
+    if (request.method === 'POST' && body.operation === 'approveSubmission') {
+      await requireTier2(admin);
+      const existing = current.items.find(
+        (entry) => entry.id === body.itemId && entry.status === SUBMITTED,
+      );
+      if (!existing) {
+        return Response.json({ error: 'That item is no longer waiting for approval.' }, { status: 404 });
+      }
+      const consignor = current.consignors.find((entry) => entry.id === existing.consignorId);
+      if (!consignor) {
+        return Response.json({ error: 'Seller not found' }, { status: 404 });
+      }
+      const edits = body.item || {};
+      const title = String(edits.title ?? existing.shopifyTitle ?? existing.description ?? '').trim();
+      const price = Number(edits.price ?? existing.price);
+      const productDescription = String(edits.productDescription ?? sellerListing(existing).productDescription ?? '').trim();
+      if (!title) {
+        return Response.json({ error: 'Enter a title.' }, { status: 400 });
+      }
+      if (!Number.isFinite(price) || price <= 0) {
+        return Response.json({ error: 'Enter a price greater than $0.00.' }, { status: 400 });
+      }
+      const parcel = cleanParcel(edits.parcel ?? existing.parcel);
+      const parcelError = parcelProblem(parcel);
+      if (parcelError) {
+        return Response.json({ error: parcelError }, { status: 400 });
+      }
+      // The full listing the store checked on the Approve card. Anything
+      // left blank is filled in from the item, so nothing goes live empty.
+      const sent = edits.listing && typeof edits.listing === 'object' ? edits.listing : {};
+      const defaults = sellerListing({ ...existing, shopifyTitle: title });
+      const pick = (key) => {
+        const value = sent[key];
+        return value == null || (typeof value === 'string' && !value.trim()) ? defaults[key] : value;
+      };
+      const sentMedia = Array.isArray(sent.media)
+        ? sent.media.filter((entry) => String(entry?.id || '').startsWith('gid://shopify/'))
+        : [];
+      const media = sentMedia.length
+        ? sentMedia.map((entry) => ({ id: entry.id }))
+        : (existing.sellerPhotoIds || []).filter(Boolean).map((id) => ({ id }));
+      const tags = String(pick('tags') || '').split(',').map((tag) => tag.trim()).filter(Boolean);
+      for (const tag of SELLER_ITEM_TAGS) if (!tags.includes(tag)) tags.push(tag);
+      const seo = sellerSeo({
+        title, brand: pick('vendor'), size: existing.size, condition: existing.condition,
+        description: existing.productDescription,
+      });
+      const listing = {
+        description: title,
+        shopifyTitle: title,
+        price,
+        shopifyPrice: price,
+        productDescription,
+        vendor: pick('vendor'),
+        productType: pick('productType'),
+        tags,
+        collections: Array.isArray(sent.collections) ? sent.collections : defaults.collections,
+        shopifyCategoryId: String(sent.shopifyCategoryId || '').startsWith('gid://shopify/TaxonomyCategory/')
+          ? sent.shopifyCategoryId
+          : '',
+        shopifyCategoryName: sent.shopifyCategoryId ? String(sent.shopifyCategoryName || '') : '',
+        shopifyHandle: String(sent.shopifyHandle || '').trim(),
+        seoTitle: String(sent.seoTitle || '').trim().slice(0, 70) || seo.seoTitle,
+        seoDescription: String(sent.seoDescription || '').trim().slice(0, 320) || seo.seoDescription,
+        photoId: media[0]?.id || existing.photoId,
+        sku: existing.itemNumber,
+        publishOnline: true,
+        publishToPos: false,
+        declineReason: '',
+        parcel,
+        // Shopify needs the weight to work out shipping at checkout. It goes
+        // in using the store's own weight unit (Settings > General).
+        weight: gramsToUnit(parcel.weightG, current.shop?.weightUnit),
+        weightUnit: weightUnitOf(current.shop?.weightUnit),
+      };
+      if (existing.category) {
+        // Put it in the store's hand-picked collection with the category's
+        // name, if there is one. Smart collections can match on product type.
+        const organization = await adminGraphql(admin, PRODUCT_ORGANIZATION_QUERY).catch(() => null);
+        const named = (organization?.collections?.nodes || []).find(
+          (entry) => !entry.ruleSet && entry.title.trim().toLowerCase() === existing.category.trim().toLowerCase(),
+        );
+        const chosen = Array.isArray(listing.collections) ? listing.collections : [];
+        if (named && !chosen.some((entry) => entry?.id === named.id)) {
+          listing.collections = [...chosen, { id: named.id, title: named.title, isManual: true }];
+        }
+      }
+      if (!listing.shopifyCategoryId && existing.category) {
+        // No Shopify category picked: use an exact match, never a guess.
+        let match = null;
+        for (const term of shopifyCategorySearches(existing.category, existing.specifics?.kind || guessKind(existing.category))) {
+          const found = await adminGraphql(admin, TAXONOMY_SEARCH_QUERY, { search: term }).catch(() => null);
+          match = exactShopifyCategory(found?.taxonomy?.categories?.nodes, term);
+          if (match) break;
+        }
+        if (match) {
+          listing.shopifyCategoryId = match.id;
+          listing.shopifyCategoryName = match.fullName;
+        }
+      }
+      // Sellers ship their own items, so they are sold online only, never at
+      // the counter.
+      const product = await syncPosProduct(
+        admin,
+        {
+          ...existing,
+          ...listing,
+          media,
+          // New seller products are stocked at the seller location (no
+          // pickup) when the store has chosen one.
+          locationId: current.sellerProgram?.sellerLocationId || existing.locationId,
+          publishMeta: false,
+          shopifyStatus: sent.shopifyStatus === 'DRAFT' ? 'DRAFT' : 'ACTIVE',
+        },
+        consignor,
+        current.shop?.name,
+      );
+      await setPackedDimensions(admin, session, product.id, parcel, current.shop?.weightUnit);
+      await setSellerProductFields(admin, [product.id], consignor, session?.shop);
+      if (current.sellerProgram?.sellerLocationId) {
+        const moved = await moveSellerStock(admin, product.id, current.sellerProgram.sellerLocationId);
+        if (moved.moved || moved.reason === 'already there') product.locationId = current.sellerProgram.sellerLocationId;
+      }
+      const saved = await upsert(
+        admin,
+        'consignment_item',
+        existing.handle,
+        itemFields(existing, {
+          ...listing,
+          status: 'Available',
+          dateReceived: today(),
+          shopifyProductId: product.id,
+          locationId: product.locationId,
+        }),
+      );
+      return Response.json(mapItem(saved));
+    }
+
+    if (request.method === 'POST' && body.operation === 'declineSubmission') {
+      const existing = current.items.find(
+        (entry) => entry.id === body.itemId && entry.status === SUBMITTED,
+      );
+      if (!existing) {
+        return Response.json({ error: 'That item is no longer waiting for approval.' }, { status: 404 });
+      }
+      const reason = String(body.reason || '').trim().slice(0, 500);
+      if (!reason) {
+        return Response.json({ error: 'Tell the seller why, so they can fix it.' }, { status: 400 });
+      }
+      const saved = await upsert(
+        admin,
+        'consignment_item',
+        existing.handle,
+        itemFields(existing, { status: DECLINED, declineReason: reason }),
+      );
+      return Response.json(mapItem(saved));
+    }
+
     if (request.method === 'POST' && body.operation === 'createItems') {
       const consignor = current.consignors.find((entry) => entry.id === body.consignorId);
       if (!consignor) {
@@ -2131,7 +2366,25 @@ export async function action({ request }) {
         );
       }
       productSource.shopifyPrice = sellPrice;
+      if (existing.source === 'seller') {
+        if (current.sellerProgram?.sellerLocationId) productSource.locationId = current.sellerProgram.sellerLocationId;
+        // Sellers ship their own items: online only, never at the counter,
+        // and they keep the tags that mark them as seller-shipped.
+        productSource.publishToPos = false;
+        productSource.publishOnline = true;
+        const tags = String(productSource.tags || '').split(',').map((tag) => tag.trim()).filter(Boolean);
+        for (const tag of SELLER_ITEM_TAGS) if (!tags.includes(tag)) tags.push(tag);
+        productSource.tags = tags.join(', ');
+      }
       const product = await syncPosProduct(admin, productSource, consignor, current.shop?.name);
+      if (existing.source === 'seller') {
+        await setPackedDimensions(admin, session, product.id, existing.parcel, current.shop?.weightUnit);
+        await setSellerProductFields(admin, [product.id], consignor, session?.shop);
+        if (current.sellerProgram?.sellerLocationId) {
+          const moved = await moveSellerStock(admin, product.id, current.sellerProgram.sellerLocationId);
+          if (moved.moved || moved.reason === 'already there') product.locationId = current.sellerProgram.sellerLocationId;
+        }
+      }
       const saved = await upsert(
         admin,
         'consignment_item',

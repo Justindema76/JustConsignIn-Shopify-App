@@ -17,6 +17,8 @@ export function productLabel(item) {
     return { text: 'Shopify Draft', className: 'draft' };
   }
 
+  // Seller-shipped items are never sold at the counter.
+  if (item.source === 'seller') return { text: 'Online only', className: 'online' };
   return item.publishOnline
     ? { text: 'POS + Online', className: 'online' }
     : { text: 'POS', className: 'pos' };
@@ -91,6 +93,7 @@ export function itemBadge(item) {
     return saleSourceLabel(saleSource);
   }
 
+  if (item.source === 'seller') return { text: 'Online', className: 'online' };
   return item.publishOnline
     ? { text: 'POS + Online', className: 'online' }
     : { text: 'POS', className: 'pos' };

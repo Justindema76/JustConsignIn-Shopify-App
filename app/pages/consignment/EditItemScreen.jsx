@@ -1,5 +1,6 @@
 /* eslint-disable react/prop-types, jsx-a11y/label-has-associated-control */
 import { useEffect, useRef, useState } from 'react';
+import { specificsLines } from '../../lib/recordDetails';
 import { Lock, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
 import Header from '../../components/consignment/Header';
 import ItemBarcode from '../../components/consignment/ItemBarcode';
@@ -47,6 +48,12 @@ function LockedTab({ title }) {
       <span>{LOCKED_MESSAGE}</span>
     </div>
   );
+}
+
+function formatParcel(parcel) {
+  if (!parcel || !parcel.lengthCm || !parcel.weightG) return 'Not given';
+  const kg = parcel.weightG / 1000;
+  return `${parcel.lengthCm} × ${parcel.widthCm} × ${parcel.heightCm} cm, ${kg < 1 ? `${parcel.weightG} g` : `${kg} kg`}`;
 }
 
 export default function EditItemScreen({
@@ -115,8 +122,9 @@ export default function EditItemScreen({
     shopifyHandle: item.shopifyProductHandle || item.shopifyHandle || '',
     seoTitle: item.seoTitle || '',
     seoDescription: item.seoDescription || '',
-    publishToPos: true,
-    publishOnline: item.publishOnline === true,
+    // Seller-shipped items are sold online only.
+    publishToPos: item.source !== 'seller',
+    publishOnline: item.source === 'seller' || item.publishOnline === true,
     publishMeta: false,
   });
   const [tab, setTab] = useState('details');
@@ -429,6 +437,30 @@ export default function EditItemScreen({
                     <dt>Sells on</dt>
                     <dd>{channel.text}</dd>
                   </div>
+                  {item.source === 'seller' && (
+                    <>
+                      <div>
+                        <dt>Posted by</dt>
+                        <dd>The seller, who ships it{item.shipsFrom ? ` from ${item.shipsFrom}` : ''}</dd>
+                      </div>
+                      <div>
+                        <dt>Package</dt>
+                        <dd>{formatParcel(item.parcel)}</dd>
+                      </div>
+                      {item.specifics?.flaws && (
+                        <div className="wide">
+                          <dt>Flaws</dt>
+                          <dd>{item.specifics.flaws}</dd>
+                        </div>
+                      )}
+                      {specificsLines(item.specifics).length > 0 && (
+                        <div className="wide">
+                          <dt>Seller's details</dt>
+                          <dd>{specificsLines(item.specifics).map((line) => <div key={line}>{line}</div>)}</dd>
+                        </div>
+                      )}
+                    </>
+                  )}
                   {item.notes && (
                     <div className="wide">
                       <dt>Notes</dt>

@@ -1,3 +1,4 @@
+import { ensureOrderWebhook } from '../order-sync.server';
 import {
   useEffect,
   useState,
@@ -42,6 +43,8 @@ export const loader = async ({
       admin,
       session.shop,
     );
+
+  await ensureOrderWebhook(admin, session.shop);
 
   if (!setup.ok) {
     console.warn(
@@ -185,6 +188,10 @@ export default function App() {
     >
 
       <s-app-nav>
+
+        <s-link href="/app/seller-orders">
+          Seller orders
+        </s-link>
 
         <s-link href="/app/social">
           Social Media

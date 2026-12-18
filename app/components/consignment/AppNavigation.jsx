@@ -1,5 +1,6 @@
 /* eslint-disable react/prop-types, jsx-a11y/label-has-associated-control */
 import {
+  BadgeCheck,
   LayoutDashboard,
   PackageSearch,
   ReceiptText,
@@ -8,10 +9,12 @@ import {
   Users,
   WalletCards,
 } from 'lucide-react';
+import '../../styles/consignment-approvals.css';
 
-export default function AppNavigation({ view, onNavigate }) {
+export default function AppNavigation({ view, onNavigate, approvalsCount = 0, showApprovals = false }) {
   const entries = [
     ['dashboard', 'Dashboard', LayoutDashboard],
+    ...(showApprovals ? [['approvals', 'Approve', BadgeCheck]] : []),
     ['home', 'Consignors', Users],
     ['items', 'Items', PackageSearch],
     ['sales', 'Sales', ReceiptText],
@@ -35,6 +38,11 @@ export default function AppNavigation({ view, onNavigate }) {
         >
           <Icon size={17} />
           {label}
+          {key === 'approvals' && approvalsCount > 0 && (
+            <span className="consignment-nav-count" aria-label={`${approvalsCount} waiting`}>
+              {approvalsCount}
+            </span>
+          )}
         </button>
       ))}
     </nav>

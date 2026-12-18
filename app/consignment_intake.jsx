@@ -1,5 +1,6 @@
 /* eslint-disable react/prop-types, jsx-a11y/label-has-associated-control */
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router';
 import {
   X,
   Loader2,
@@ -21,7 +22,12 @@ import {
   updateConsignmentItemStatus,
   updateConsignor,
   importConsignmentData,
+  setSellerStatus,
+  approveSellerItem,
+  declineSellerItem,
 } from './consignmentApi';
+import { SUBMITTED, isSellerSubmission } from './lib/recordDetails';
+import ApprovalsScreen from './pages/consignment/ApprovalsScreen';
 import ReportsScreen from './pages/consignment/ReportsScreen';
 import DashboardScreen from './pages/consignment/DashboardScreen';
 import ItemsScreen from './pages/consignment/ItemsScreen';
@@ -60,9 +66,15 @@ import IntakeScreen from './pages/consignment/IntakeScreen';
 
 export default function ConsignmentIntakeApp({ activePlan = null }) {
   const tier2Enabled = activePlan === 'TIER2';
+  const routerNavigate = useNavigate();
   const [ready, setReady] = useState(false);
   const [consignors, setConsignors] = useState([]);
   const [items, setItems] = useState([]);
+  // People who applied on the store's "Sell with us" page, and items sellers
+  // posted there, stay out of the normal lists until they are approved.
+  const [applicants, setApplicants] = useState([]);
+  const [submissions, setSubmissions] = useState([]);
+  const [sellerProgram, setSellerProgram] = useState(null);
   const [shopCurrency, setShopCurrency] = useState('CAD');
   const [storeSetup, setStoreSetup] = useState({
     countryCode: '',
@@ -94,11 +106,16 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
     setStoreSetup({
       countryCode: data.shop?.countryCode || '',
       province: data.shop?.province || '',
+      weightUnit: data.shop?.weightUnit || 'KILOGRAMS',
       locations: data.locations || [],
       enabledLocationIds: data.enabledLocationIds || [],
     });
-    setConsignors(data.consignors);
-    setItems(data.items);
+    const isApplicant = (entry) => entry.customerId && ['pending', 'declined'].includes(entry.sellerStatus);
+    setConsignors(data.consignors.filter((entry) => !isApplicant(entry)));
+    setApplicants(data.consignors.filter(isApplicant));
+    setItems(data.items.filter((entry) => !isSellerSubmission(entry)));
+    setSubmissions(data.items.filter((entry) => entry.status === SUBMITTED));
+    setSellerProgram(data.sellerProgram || null);
     return data;
   }
   useEffect(() => {
@@ -373,7 +390,38 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
     Math.max(
       0,
       ...consignors.map((consignor) => Number(consignor.number) || 0),
+      ...applicants.map((consignor) => Number(consignor.number) || 0),
     ) + 1;
+  const approvalsCount =
+    submissions.length +
+    applicants.filter((entry) => entry.sellerStatus === 'pending').length;
+  async function handleSetSellerStatus(consignorId, status) {
+    try {
+      await setSellerStatus(consignorId, status);
+      await refreshData();
+      flash(status === 'approved' ? 'Seller approved' : 'Seller declined', 'success');
+    } catch (e) {
+      setError(errorMessage(e, 'Could not update the seller'));
+    }
+  }
+  async function handleApproveSellerItem(itemId, edits) {
+    try {
+      await approveSellerItem(itemId, edits);
+      await refreshData();
+      flash('Approved and listed on your store', 'success');
+    } catch (e) {
+      setError(errorMessage(e, 'Could not list the item'));
+    }
+  }
+  async function handleDeclineSellerItem(itemId, reason) {
+    try {
+      await declineSellerItem(itemId, reason);
+      await refreshData();
+      flash('Item declined');
+    } catch (e) {
+      setError(errorMessage(e, 'Could not decline the item'));
+    }
+  }
   const navigationView = [
     'newConsignor',
     'chooseConsignor',
@@ -411,7 +459,14 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
   }
   return (
     <div className="consignment">
-      {ready && <AppNavigation view={navigationView} onNavigate={navigate} />}
+      {ready && (
+        <AppNavigation
+          view={navigationView}
+          onNavigate={navigate}
+          approvalsCount={approvalsCount}
+          showApprovals={Boolean(sellerProgram?.enabled) || approvalsCount > 0}
+        />
+      )}
       {toast && (
         <div
           className="consignment-toast"
@@ -434,6 +489,21 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
         <div className="consignment-loading">
           <Loader2 className="consignment-spin" size={22} />
         </div>
+      )}
+      {ready && view === 'approvals' && (
+        <ApprovalsScreen
+          applicants={applicants}
+          submissions={submissions}
+          consignors={consignors}
+          sellerProgram={sellerProgram}
+          tier2Enabled={tier2Enabled}
+          weightUnit={storeSetup.weightUnit}
+          onSetSellerStatus={handleSetSellerStatus}
+          onApprove={handleApproveSellerItem}
+          onDecline={handleDeclineSellerItem}
+          onOpenConsignor={openConsignor}
+          onOpenSettings={() => routerNavigate('/app/settings')}
+        />
       )}
       {ready && view === 'dashboard' && (
         <DashboardScreen
