@@ -456,19 +456,15 @@ export async function applyToSell(admin, customerId, input) {
   if (!application.instagram && !application.facebook) {
     throw new SellerError('Enter your Instagram or Facebook, so we can see who we are working with.');
   }
+  // Never reject what people type here: turn it into a link when we can,
+  // otherwise keep their words as they wrote them.
   if (application.instagram) {
-    application.instagram = toProfileLink('instagram', application.instagram);
-    if (!application.instagram) throw new SellerError('Check your Instagram: enter your username or the link to your profile.');
+    application.instagram = toProfileLink('instagram', application.instagram) || application.instagram;
   }
   if (application.facebook) {
-    application.facebook = toProfileLink('facebook', application.facebook);
-    if (!application.facebook) throw new SellerError('Check your Facebook: enter the link to your profile or page.');
+    application.facebook = toProfileLink('facebook', application.facebook) || application.facebook;
   }
-  application.otherSites = application.otherSites.map((entry) => {
-    const link = toProfileLink('', entry);
-    if (!link) throw new SellerError(`Check this link to where you sell: ${entry}`);
-    return link;
-  });
+  application.otherSites = application.otherSites.map((entry) => toProfileLink('', entry) || entry);
   if (input.agree !== true && input.agree !== 'true') throw new SellerError('Please read and agree to the seller rules.');
 
   const setup = await ensureMetaobjectsInstalled(admin);
