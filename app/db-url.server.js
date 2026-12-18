@@ -1,34 +1,9 @@
 // The app's tables live in their own Postgres schema ("shopify_app") inside
 // the shared Supabase database, so they never touch the other app's tables.
 // DATABASE_URL is the Supabase connection string set on the server.
-
-// Supabase passwords can contain characters such as @ # / ? that break a
-// plain URL parse. Split on the LAST "@" and encode the user and password.
-function parseLoose(raw) {
-  const text = String(raw).trim().replace(/^["']|["']$/g, '');
-  const scheme = text.match(/^(postgres(?:ql)?):\/\//i);
-  if (!scheme) {
-    throw new Error('DATABASE_URL must start with postgresql:// (got something else)');
-  }
-  const rest = text.slice(scheme[0].length);
-  const at = rest.lastIndexOf('@');
-  if (at === -1) return new URL('postgresql://' + rest);
-  const creds = rest.slice(0, at);
-  const hostPart = rest.slice(at + 1);
-  const colon = creds.indexOf(':');
-  const user = colon === -1 ? creds : creds.slice(0, colon);
-  const pass = colon === -1 ? '' : creds.slice(colon + 1);
-  const enc = (v) => encodeURIComponent(safeDecode(v));
-  return new URL('postgresql://' + enc(user) + (colon === -1 ? '' : ':' + enc(pass)) + '@' + hostPart);
-}
-
-function safeDecode(v) {
-  try { return decodeURIComponent(v); } catch { return v; }
-}
-
 export function appDatabaseUrl(raw = process.env.DATABASE_URL) {
   if (!raw) throw new Error('DATABASE_URL is not set');
-  const url = parseLoose(raw);
+  const url = new URL(raw);
   url.searchParams.set('schema', 'shopify_app');
   // Supabase's transaction pooler (port 6543) needs pgbouncer mode.
   if (url.port === '6543') {
