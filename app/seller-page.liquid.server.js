@@ -13,6 +13,7 @@ export const SELLER_PAGE_LIQUID = String.raw`
 <script>
   window.JCI_SELLER_PAGE = {
     loginUrl: {{ routes.account_login_url | json }},
+    logoutUrl: {{ routes.account_logout_url | json }},
     customer: {% if customer %}{ "firstName": {{ customer.first_name | json }}, "lastName": {{ customer.last_name | json }}, "email": {{ customer.email | json }}, "phone": {{ customer.phone | json }}{% if customer.default_address %}, "address": {{ customer.default_address.address1 | json }}, "city": {{ customer.default_address.city | json }}, "province": {{ customer.default_address.province | json }}, "postalCode": {{ customer.default_address.zip | json }}, "country": {{ customer.default_address.country | json }}{% endif %} }{% else %}null{% endif %}
   };
 </script>
@@ -32,6 +33,8 @@ export const SELLER_PAGE_LIQUID = String.raw`
   .jci-stat span { font-size: 13px; }
   .jci-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 18px; border-radius: 10px; border: 1px solid currentColor; background: #111; color: #fff; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; }
   .jci-btn.secondary { background: transparent; color: inherit; }
+  .jci-btn--small { min-height: 36px; padding: 6px 14px; font-size: 14px; }
+  .jci-accountbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 16px; padding: 10px 14px; border-radius: 12px; background: rgba(0,0,0,.05); font-size: 14px; }
   .jci-btn[disabled] { opacity: .55; cursor: default; }
   .jci-form { display: grid; gap: 14px; }
   .jci-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
@@ -143,10 +146,25 @@ export const SELLER_PAGE_LIQUID = String.raw`
     return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
   }
 
+  // Sign-in and sign-out both come back to this page, so a new seller lands
+  // straight on the form.
   function loginLink() {
-    var url = config.loginUrl || '/account/login';
+    return '/customer_authentication/login?return_to=' + encodeURIComponent(base);
+  }
+
+  function logoutLink() {
+    var url = config.logoutUrl || '/account/logout';
     var join = url.indexOf('?') === -1 ? '?' : '&';
-    return url + join + 'return_url=' + encodeURIComponent(base) + '&return_to=' + encodeURIComponent(base);
+    return url + join + 'return_to=' + encodeURIComponent(base) + '&return_url=' + encodeURIComponent(base);
+  }
+
+  function renderAccountBar() {
+    var c = config.customer || {};
+    var who = [c.firstName, c.lastName].filter(Boolean).join(' ') || c.email || 'your account';
+    return h('div', { class: 'jci-accountbar' }, [
+      h('span', { class: 'jci-muted', text: 'Signed in as ' + who }),
+      h('a', { class: 'jci-btn secondary jci-btn--small', href: logoutLink(), text: 'Sign out' })
+    ]);
   }
 
   function load() {
@@ -208,7 +226,7 @@ export const SELLER_PAGE_LIQUID = String.raw`
   function renderSignIn() {
     return h('div', { class: 'jci-card' }, [
       h('h2', { text: 'Sign in to sell' }),
-      h('p', { text: 'Use your account on this store. New here? You can create one on the sign-in page.' }),
+      h('p', { text: 'Enter your email on the next screen and we will send you a 6-digit code. No password, and you do not need Shop. New here? The same screen creates your account.' }),
       h('a', { class: 'jci-btn', href: loginLink(), text: 'Sign in' })
     ]);
   }
@@ -717,6 +735,7 @@ export const SELLER_PAGE_LIQUID = String.raw`
       return;
     }
     if (!state.signedIn) { root.appendChild(renderSignIn()); return; }
+    root.appendChild(renderAccountBar());
     if (!state.seller) { root.appendChild(renderApply()); return; }
     if (state.seller.status === 'pending') {
       root.appendChild(h('div', { class: 'jci-card' }, [h('h2', { text: 'Thanks for applying' }), h('p', { text: 'The store will review your application. Check back here soon.', style: 'margin:0' })]));
