@@ -7,7 +7,7 @@ import { isSold } from '../lib/consignmentHelpers';
 import { NOT_SELLER_ITEM_TAGS, SELLER_ITEM_TAGS, sellerListing, sellerSeo } from '../lib/itemFields';
 import { ensureSellerStore } from '../seller-store.server';
 import { setSellerProductFields } from '../seller-metafields.server';
-import { setItemProductFields } from '../item-metafields.server';
+import { setItemProductFields, fillAllItemFieldsOnce } from '../item-metafields.server';
 import { clearProductStock, moveSellerStock } from '../seller-stock.server';
 import {
   DECLINED,
@@ -1406,7 +1406,7 @@ async function remove(admin, id) {
 }
 
 export async function loader({ request }) {
-  const { admin } = await authenticate.admin(request);
+  const { admin, session } = await authenticate.admin(request);
 
   try {
     const setup = await ensureMetaobjectsInstalled(admin);
@@ -1504,7 +1504,11 @@ export async function loader({ request }) {
           })),
       });
     }
-    return Response.json(await loadData(admin));
+    const data = await loadData(admin);
+    // Products listed before item details were saved as fields get them
+    // once, in the background.
+    fillAllItemFieldsOnce(admin, data.items, data.consignors, session?.shop).catch(() => null);
+    return Response.json(data);
   } catch (error) {
     return Response.json({ error: error.message }, { status: 500 });
   }

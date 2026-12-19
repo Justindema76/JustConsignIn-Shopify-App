@@ -185,3 +185,39 @@ export async function setSellerCollectionFields(admin, collectionId, consignor, 
     console.warn('Could not save seller details on their shop page', error?.message);
   }
 }
+
+// One-time fill for products listed before these fields existed. Runs in
+// the background the first time the app loads, then marks the shop done so
+// it never runs again.
+const FILL_MARK = { namespace: 'jci_app', key: 'item_fields_filled', value: 'v1' };
+const FILL_CHECK = `#graphql
+  query ItemFieldsFilled { shop { id metafield(namespace: "jci_app", key: "item_fields_filled") { value } } }
+`;
+const filling = new Set();
+
+export async function fillAllItemFieldsOnce(admin, items, consignors, shop) {
+  const key = shop || 'shop';
+  if (filling.has(key)) return { skipped: 'running' };
+  filling.add(key);
+  try {
+    const check = await graphql(admin, FILL_CHECK, {});
+    if (check.shop?.metafield?.value === FILL_MARK.value) return { skipped: 'done' };
+    const byId = new Map((consignors || []).map((entry) => [entry.id, entry]));
+    let count = 0;
+    for (const item of items || []) {
+      if (!String(item.shopifyProductId || '').startsWith('gid://shopify/Product/')) continue;
+      await setItemProductFields(admin, item.shopifyProductId, item, byId.get(item.consignorId) || null, shop);
+      count += 1;
+    }
+    await graphql(admin, SET_MUTATION, {
+      metafields: [{ ownerId: check.shop.id, namespace: FILL_MARK.namespace, key: FILL_MARK.key, type: 'single_line_text_field', value: FILL_MARK.value }],
+    });
+    console.log(`Item details filled on ${count} products`);
+    return { filled: count };
+  } catch (error) {
+    console.warn('Could not fill item details on existing products', error?.message);
+    return { error: error?.message };
+  } finally {
+    filling.delete(key);
+  }
+}
