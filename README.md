@@ -46,7 +46,7 @@ JustConsignIn keeps consignors, items, sales and payouts **inside Shopify**, con
 - Transactions and reports screens
 - **CSV import / export** of consignors and items (templates included: `consignors-and-items-import-template.csv`)
 
-### Social posting (Shopify plan)
+### Social posting (Growth plan)
 - Connect a **Buffer** account and post an item to social media while creating it
 - A Meta (Facebook / Instagram) product post composer that works with existing Shopify products
 
@@ -62,10 +62,10 @@ JustConsignIn keeps consignors, items, sales and payouts **inside Shopify**, con
 | Plan | Price | Includes |
 |---|---|---|
 | **Free** | $0 | In-store consignment: consignors, items, manual sales, payouts, reports. Up to 50 items for sale at a time |
-| **Shopify** | $29 / month | No item limit, plus Shopify products, photos, barcode labels, POS, CSV import, social posting |
-| **Marketplace** | $49 / month | Everything in Shopify, plus Sell with us, seller shop pages, Make an offer, the watch list and seller orders |
+| **Growth** | $29 / month | No item limit, plus Shopify products, photos, barcode labels, POS, CSV import, social posting |
+| **Marketplace** | $49 / month | Everything in Growth, plus Sell with us, seller shop pages, Make an offer, the watch list and seller orders |
 
-Paid plans come with a 30-day free trial. **Founding stores** (a private plan) get Marketplace free for 6 months in return for a review and feedback. Stores on the old Starter plan keep their manual features; stores on the old Growth plan keep everything.
+Paid plans come with a 30-day free trial. **Founding stores** (a private plan) get Marketplace free for 6 months in return for a review and feedback. Stores on the old $19 Starter plan keep their manual features. (Shopify does not allow "Shopify" in a plan name, so the $29 plan keeps the name Growth.)
 
 Billing uses Shopify's App Pricing: the plans are set up in the Partner Dashboard, and the app reads the plan name (`app/billing.server.js`, `app/routes/app.plans.jsx`).
 

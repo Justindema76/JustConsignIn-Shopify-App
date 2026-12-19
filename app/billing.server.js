@@ -57,7 +57,7 @@ export const PLANS = {
   TIER2: {
     key: 'TIER2',
     name: 'JustConsignIn - Manual + Shopify Sync',
-    displayName: 'Shopify',
+    displayName: 'Growth',
     amount: 29,
     currencyCode: 'USD',
     interval: 'EVERY_30_DAYS',
@@ -86,9 +86,9 @@ export const PLANS = {
     interval: 'EVERY_30_DAYS',
     trialDays: 30,
     description:
-      'Everything in Shopify, plus online sellers who post their own items on your store.',
+      'Everything in Growth, plus online sellers who post their own items on your store.',
     features: [
-      'Everything in Shopify',
+      'Everything in Growth',
       'Sell with us: online sellers post their own items',
       'A shop page for every seller',
       'Make an offer',
@@ -209,11 +209,9 @@ const SUBSCRIPTION_NAME_TO_PLAN = {
   [PLANS.TIER1.name]: 'TIER1',
   [PLANS.TIER2.name]: 'MARKETPLACE',
   Starter: 'TIER1',
-  // Growth stores signed up when it had everything, so they keep it.
-  Growth: 'MARKETPLACE',
+  Growth: 'TIER2',
   'Beta Tester': 'MARKETPLACE',
   Free: 'FREE',
-  Shopify: 'TIER2',
   Marketplace: 'MARKETPLACE',
   'Founding store': 'MARKETPLACE',
 };
@@ -488,7 +486,7 @@ export async function requireTier2(admin) {
     throw new Response(
       JSON.stringify({
         error:
-          'This needs the Shopify or Marketplace plan. Change your plan under Pricing.',
+          'This needs the Growth or Marketplace plan. Change your plan under Pricing.',
       }),
       {
         status: 402,

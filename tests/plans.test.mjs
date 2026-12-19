@@ -20,5 +20,5 @@ test('only the Free plan has an item limit', () => {
 
 test('the pricing page shows Free, $29 and $49', () => {
   assert.deepEqual(['FREE', 'TIER2', 'MARKETPLACE'].map((key) => [PLANS[key].displayName, PLANS[key].amount]),
-    [['Free', 0], ['Shopify', 29], ['Marketplace', 49]]);
+    [['Free', 0], ['Growth', 29], ['Marketplace', 49]]);
 });
