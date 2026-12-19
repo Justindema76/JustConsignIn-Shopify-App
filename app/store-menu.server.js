@@ -198,9 +198,9 @@ export function categoryItem(category) {
   };
 }
 
-// pages: the store's page handles, so links only point at pages that exist.
-export function defaultMenu(categories = [], pages = []) {
-  const has = (handle) => pages.includes(handle);
+// Links to store pages (/pages/...) are hidden by the theme when the store
+// has no such page, so a new store never shows a broken link.
+export function defaultMenu(categories = []) {
   const plain = (title, url) => ({ title, url, inBar: false, inDrawer: true, highlight: false, style: 'link', children: [] });
   return [
     {
@@ -217,11 +217,10 @@ export function defaultMenu(categories = [], pages = []) {
     { title: 'Deals', url: '/collections/all?sort_by=price-ascending', inBar: true, inDrawer: false, highlight: true, style: 'link', children: [] },
     plain('Under $250', '/collections/all?filter.v.price.lte=250'),
     plain('My account', '/account'),
-    ...(has('how-it-works') ? [plain('How it works', '/pages/how-it-works')] : []),
-    ...(has('faq') ? [plain('FAQ', '/pages/faq')] : []),
-    has('consign')
-      ? { ...plain('Consign with us', '/pages/consign'), style: 'button' }
-      : { ...plain('Sell with us', '/apps/sell'), style: 'button' },
+    plain('How it works', '/pages/how-it-works'),
+    plain('FAQ', '/pages/faq'),
+    plain('Sell with us', '/apps/sell'),
+    { ...plain('Consign with us', '/pages/consign'), style: 'button' },
   ];
 }
 
@@ -266,10 +265,10 @@ export async function saveStoreMenu(admin, items, shop) {
 }
 
 // Makes sure the store has a menu; a new store gets one from its categories.
-export async function ensureStoreMenu(admin, categories, shop, pages = []) {
+export async function ensureStoreMenu(admin, categories, shop) {
   const current = await loadStoreMenu(admin, shop);
   if (current.exists && current.items.length) return current.items;
-  return saveStoreMenu(admin, defaultMenu(categories, pages), shop);
+  return saveStoreMenu(admin, defaultMenu(categories), shop);
 }
 
 // After the category list changes in Settings.

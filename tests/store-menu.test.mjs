@@ -11,14 +11,14 @@ test('links must be store paths or web addresses', () => {
 
 test('a new store gets every category, Deals and Sell with us', () => {
   const menu = defaultMenu(['Clothing', 'Home & Kitchen']);
-  assert.deepEqual(menu.map((item) => item.title), ['Shop all', 'Clothing', 'Home & Kitchen', 'Deals', 'Under $250', 'My account', 'Sell with us']);
+  assert.deepEqual(menu.map((item) => item.title), ['Shop all', 'Clothing', 'Home & Kitchen', 'Deals', 'Under $250', 'My account', 'How it works', 'FAQ', 'Sell with us', 'Consign with us']);
   assert.equal(menu[2].collection, 'home-and-kitchen');
   assert.equal(menu[3].highlight, true);
   assert.equal(menu[3].inDrawer, false);
   assert.deepEqual(menu[1].children.map((group) => group.heading), ['Type', 'Age', 'For', 'Shop by']);
   assert.equal(menu[1].children[1].links[0].url, '/collections/clothing?filter.p.m.item.age_group=Baby%20%280-2%29');
-  assert.deepEqual(cleanMenu(menu).length, 7);
-  const withPages = defaultMenu([{ name: 'Signed stuff', kind: 'memorabilia' }], ['faq', 'consign']);
+  assert.deepEqual(cleanMenu(menu).length, 10);
+  const withPages = defaultMenu([{ name: 'Signed stuff', kind: 'memorabilia' }]);
   assert.deepEqual(withPages[1].children.map((group) => group.heading), ['Type', 'Sport', 'Signed', 'Shop by']);
   assert.equal(withPages.at(-1).title, 'Consign with us');
   assert.ok(withPages.some((item) => item.title === 'FAQ'));

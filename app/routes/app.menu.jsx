@@ -15,18 +15,18 @@ import '../styles/consignment-forms.css';
 const PAGES_QUERY = `#graphql
   query MenuPages {
     collections(first: 250, sortKey: TITLE) { nodes { title handle } }
-    pages(first: 100) { nodes { title handle } }
   }
 `;
 
 async function loadPages(admin) {
   const payload = await admin.graphql(PAGES_QUERY).then((response) => response.json()).catch(() => ({}));
   return {
-    handles: (payload.data?.pages?.nodes || []).map((node) => node.handle),
     choices: [
       { title: 'All items', url: '/collections/all' },
       ...(payload.data?.collections?.nodes || []).map((node) => ({ title: node.title, url: `/collections/${node.handle}` })),
-      ...(payload.data?.pages?.nodes || []).map((node) => ({ title: node.title, url: `/pages/${node.handle}` })),
+      { title: 'How it works', url: '/pages/how-it-works' },
+      { title: 'FAQ', url: '/pages/faq' },
+      { title: 'Consign with us', url: '/pages/consign' },
       { title: 'Sell with us', url: '/apps/sell' },
       { title: 'Watch list', url: '/apps/sell/watchlist' },
       { title: 'My account', url: '/account' },
@@ -38,7 +38,7 @@ export const loader = async ({ request }) => {
   const { admin, session } = await authenticate.admin(request);
   const program = await getSellerProgram(admin);
   const pages = await loadPages(admin);
-  const items = await ensureStoreMenu(admin, program.settings.categories || [], session.shop, pages.handles);
+  const items = await ensureStoreMenu(admin, program.settings.categories || [], session.shop);
   return { items, pages: pages.choices };
 };
 
@@ -49,8 +49,7 @@ export const action = async ({ request }) => {
     const intent = form.get('intent');
     const categories = (await getSellerProgram(admin)).settings.categories || [];
     if (intent === 'reset') {
-      const pages = await loadPages(admin);
-      const items = await saveStoreMenu(admin, defaultMenu(categories, pages.handles), session.shop);
+      const items = await saveStoreMenu(admin, defaultMenu(categories), session.shop);
       return { ok: true, items, message: 'Menu rebuilt from your categories.' };
     }
     let items = JSON.parse(String(form.get('items') || '[]'));
