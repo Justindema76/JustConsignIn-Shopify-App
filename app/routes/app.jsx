@@ -198,6 +198,9 @@ export default function App() {
         <s-link href="/app/questions">
           Questions
         </s-link>
+        <s-link href="/app/menu">
+          Store menu
+        </s-link>
 
         <s-link href="/app/social">
           Social Media

@@ -7,6 +7,8 @@ import {
 import { PrismaSessionStorage } from "@shopify/shopify-app-session-storage-prisma";
 import prisma from "./db.server";
 import { ensureMetaobjectsInstalled } from "./metaobjects.server";
+import { getSellerProgram, categoryNames } from "./seller-program.server";
+import { ensureStoreMenu } from "./store-menu.server";
 
 const shopify = shopifyApp({
   apiKey: process.env.SHOPIFY_API_KEY,
@@ -33,6 +35,13 @@ const shopify = shopifyApp({
         console.warn(
           `Automatic metaobject installation skipped for ${session.shop}: ${message || "Unknown error"}`,
         );
+      }
+      // A new store gets a full top menu built from its categories.
+      try {
+        const program = await getSellerProgram(admin);
+        await ensureStoreMenu(admin, categoryNames(program.settings), session.shop);
+      } catch (error) {
+        console.warn(`Store menu setup skipped for ${session.shop}: ${error?.message}`);
       }
     },
   },

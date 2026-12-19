@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { cleanMenu, cleanUrl, defaultMenu, syncCategories, MenuError } from '../app/store-menu.server.js';
+
+test('links must be store paths or web addresses', () => {
+  assert.equal(cleanUrl('/collections/shoes'), '/collections/shoes');
+  assert.equal(cleanUrl('https://example.com/a'), 'https://example.com/a');
+  assert.equal(cleanUrl('javascript:alert(1)'), '');
+  assert.equal(cleanUrl('//evil.com'), '');
+});
+
+test('a new store gets every category, Deals and Sell with us', () => {
+  const menu = defaultMenu(['Clothing', 'Home & Kitchen']);
+  assert.deepEqual(menu.map((item) => item.title), ['Shop all', 'Clothing', 'Home & Kitchen', 'Deals', 'My account', 'Sell with us']);
+  assert.equal(menu[2].collection, 'home-and-kitchen');
+  assert.equal(menu[3].highlight, true);
+  assert.equal(menu[3].inDrawer, false);
+  assert.deepEqual(cleanMenu(menu).length, 6);
+});
+
+test('categories added and removed in Settings follow into the menu', () => {
+  const menu = defaultMenu(['Clothing', 'Shoes']);
+  menu.push({ title: 'FAQ', url: '/pages/faq', inBar: false, inDrawer: true, children: [] });
+  const next = syncCategories(menu, ['Clothing', 'Books']);
+  const titles = next.map((item) => item.title);
+  assert.ok(titles.includes('Books'));
+  assert.ok(!titles.includes('Shoes'));
+  assert.ok(titles.includes('FAQ'));
+  assert.equal(titles.indexOf('Books'), titles.indexOf('Clothing') + 1);
+});
+
+test('broken items are refused or tidied', () => {
+  assert.throws(() => cleanMenu([{ title: 'Nowhere', url: '' }]), MenuError);
+  const [item] = cleanMenu([{ title: ' Art ', url: '/collections/art', children: [{ heading: 'Type', links: [{ title: 'Prints', url: 'bad' }, { title: 'Paintings', url: '/collections/art?x=1' }] }] }]);
+  assert.equal(item.title, 'Art');
+  assert.equal(item.children[0].links.length, 1);
+});

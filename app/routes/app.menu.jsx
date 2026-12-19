@@ -1,0 +1,213 @@
+/* eslint-disable react/prop-types, jsx-a11y/label-has-associated-control */
+import { useEffect, useState } from 'react';
+import { useFetcher, useLoaderData, useNavigate } from 'react-router';
+import { authenticate } from '../shopify.server';
+import Header from '../components/consignment/Header';
+import { categoryNames, getSellerProgram } from '../seller-program.server';
+import { MenuError, defaultMenu, ensureStoreMenu, saveStoreMenu, syncCategories } from '../store-menu.server';
+import '../styles/consignment-global.css';
+import '../styles/consignment-approvals.css';
+import '../styles/consignment-forms.css';
+
+// The store's top menu bar and "All categories" drawer. The theme draws
+// both from this list, so the store owner controls every link here.
+
+const PAGES_QUERY = `#graphql
+  query MenuPages {
+    collections(first: 250, sortKey: TITLE) { nodes { title handle } }
+    pages(first: 100) { nodes { title handle } }
+  }
+`;
+
+export const loader = async ({ request }) => {
+  const { admin, session } = await authenticate.admin(request);
+  const program = await getSellerProgram(admin);
+  const categories = categoryNames(program.settings);
+  const items = await ensureStoreMenu(admin, categories, session.shop);
+  const pages = await admin.graphql(PAGES_QUERY).then((response) => response.json()).then((payload) => [
+    { title: 'All items', url: '/collections/all' },
+    ...(payload.data?.collections?.nodes || []).map((node) => ({ title: node.title, url: `/collections/${node.handle}` })),
+    ...(payload.data?.pages?.nodes || []).map((node) => ({ title: node.title, url: `/pages/${node.handle}` })),
+    { title: 'Sell with us', url: '/apps/sell' },
+    { title: 'Watch list', url: '/apps/sell/watchlist' },
+    { title: 'My account', url: '/account' },
+  ]).catch(() => []);
+  return { items, categories, pages };
+};
+
+export const action = async ({ request }) => {
+  const { admin, session } = await authenticate.admin(request);
+  const form = await request.formData();
+  try {
+    const intent = form.get('intent');
+    if (intent === 'reset') {
+      const categories = categoryNames((await getSellerProgram(admin)).settings);
+      const items = await saveStoreMenu(admin, defaultMenu(categories), session.shop);
+      return { ok: true, items, message: 'Menu rebuilt from your categories.' };
+    }
+    let items = JSON.parse(String(form.get('items') || '[]'));
+    if (intent === 'add-categories') {
+      const categories = categoryNames((await getSellerProgram(admin)).settings);
+      items = syncCategories(items, categories);
+    }
+    const saved = await saveStoreMenu(admin, items, session.shop);
+    return { ok: true, items: saved, message: 'Menu saved. Your store shows it now.' };
+  } catch (error) {
+    if (error instanceof MenuError) return { ok: false, message: error.message };
+    console.error('Store menu', error);
+    return { ok: false, message: `Could not save: ${error.message}` };
+  }
+};
+
+const box = { border: '1px solid #e3e3e3', borderRadius: 10, padding: 14, background: '#fff', display: 'grid', gap: 10 };
+const row = { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' };
+
+function move(list, index, by) {
+  const next = [...list];
+  const to = index + by;
+  if (to < 0 || to >= next.length) return next;
+  [next[index], next[to]] = [next[to], next[index]];
+  return next;
+}
+
+function LinkFields({ link, onChange, onRemove, onUp, onDown, listId }) {
+  return (
+    <div style={row}>
+      <input className="consignment-input" style={{ flex: '1 1 160px' }} aria-label="Link name" value={link.title} onChange={(event) => onChange({ ...link, title: event.target.value })} />
+      <input className="consignment-input" style={{ flex: '2 1 240px' }} aria-label="Link goes to" list={listId} value={link.url} onChange={(event) => onChange({ ...link, url: event.target.value })} />
+      <button className="consignment-btn secondary" type="button" onClick={onUp} aria-label="Move up">↑</button>
+      <button className="consignment-btn secondary" type="button" onClick={onDown} aria-label="Move down">↓</button>
+      <button className="consignment-btn secondary" type="button" onClick={onRemove}>Remove</button>
+    </div>
+  );
+}
+
+function ItemEditor({ item, index, count, onChange, onMove, onRemove, listId }) {
+  const [open, setOpen] = useState(!item.title);
+  const groups = item.children || [];
+  const setGroups = (next) => onChange({ ...item, children: next });
+  const where = [item.inBar && 'Top bar', item.inDrawer && 'All categories'].filter(Boolean).join(' + ') || 'Hidden';
+  return (
+    <article style={box}>
+      <div style={{ ...row, justifyContent: 'space-between' }}>
+        <div style={{ minWidth: 0 }}>
+          <strong style={{ color: item.highlight ? '#e8399a' : undefined }}>{item.title || 'New link'}</strong>
+          <span className="consignment-approval-meta" style={{ marginLeft: 8 }}>{where}{groups.length ? ` · ${groups.reduce((sum, group) => sum + group.links.length, 0)} sub-links` : ''}</span>
+        </div>
+        <div style={row}>
+          <button className="consignment-btn secondary" type="button" disabled={index === 0} onClick={() => onMove(-1)} aria-label="Move up">↑</button>
+          <button className="consignment-btn secondary" type="button" disabled={index === count - 1} onClick={() => onMove(1)} aria-label="Move down">↓</button>
+          <button className="consignment-btn secondary" type="button" onClick={() => setOpen(!open)}>{open ? 'Done' : 'Edit'}</button>
+        </div>
+      </div>
+      {open && (
+        <>
+          <div style={row}>
+            <label style={{ flex: '1 1 180px' }}>Name
+              <input className="consignment-input" value={item.title} onChange={(event) => onChange({ ...item, title: event.target.value })} />
+            </label>
+            <label style={{ flex: '2 1 260px' }}>Goes to
+              <input className="consignment-input" list={listId} value={item.url} onChange={(event) => onChange({ ...item, url: event.target.value })} />
+            </label>
+          </div>
+          <div style={row}>
+            <label style={row}><input type="checkbox" checked={item.inBar} onChange={(event) => onChange({ ...item, inBar: event.target.checked })} /> Show in the top bar</label>
+            <label style={row}><input type="checkbox" checked={item.inDrawer} onChange={(event) => onChange({ ...item, inDrawer: event.target.checked })} /> Show in All categories</label>
+            <label style={row}><input type="checkbox" checked={item.highlight} onChange={(event) => onChange({ ...item, highlight: event.target.checked })} /> Pink (stands out)</label>
+            <label style={row}><input type="checkbox" checked={item.style === 'button'} onChange={(event) => onChange({ ...item, style: event.target.checked ? 'button' : 'link' })} /> Show as a button</label>
+          </div>
+          {item.collection && (
+            <p className="consignment-approval-meta">Hidden on the store while its collection has no items.</p>
+          )}
+          <strong>Sub-links</strong>
+          {groups.map((group, groupIndex) => (
+            <div key={groupIndex} style={{ ...box, background: '#fafafa' }}>
+              <div style={row}>
+                <label style={{ flex: '1 1 200px' }}>Heading (leave empty for a plain list)
+                  <input className="consignment-input" value={group.heading} onChange={(event) => setGroups(groups.map((entry, at) => (at === groupIndex ? { ...entry, heading: event.target.value } : entry)))} />
+                </label>
+                <button className="consignment-btn secondary" type="button" onClick={() => setGroups(move(groups, groupIndex, -1))} aria-label="Move group up">↑</button>
+                <button className="consignment-btn secondary" type="button" onClick={() => setGroups(move(groups, groupIndex, 1))} aria-label="Move group down">↓</button>
+                <button className="consignment-btn secondary" type="button" onClick={() => setGroups(groups.filter((_, at) => at !== groupIndex))}>Remove group</button>
+              </div>
+              {group.links.map((link, linkIndex) => (
+                <LinkFields
+                  key={linkIndex}
+                  link={link}
+                  listId={listId}
+                  onChange={(next) => setGroups(groups.map((entry, at) => (at === groupIndex ? { ...entry, links: entry.links.map((old, li) => (li === linkIndex ? next : old)) } : entry)))}
+                  onRemove={() => setGroups(groups.map((entry, at) => (at === groupIndex ? { ...entry, links: entry.links.filter((_, li) => li !== linkIndex) } : entry)))}
+                  onUp={() => setGroups(groups.map((entry, at) => (at === groupIndex ? { ...entry, links: move(entry.links, linkIndex, -1) } : entry)))}
+                  onDown={() => setGroups(groups.map((entry, at) => (at === groupIndex ? { ...entry, links: move(entry.links, linkIndex, 1) } : entry)))}
+                />
+              ))}
+              <div>
+                <button className="consignment-btn secondary" type="button" onClick={() => setGroups(groups.map((entry, at) => (at === groupIndex ? { ...entry, links: [...entry.links, { title: '', url: '' }] } : entry)))}>Add link</button>
+              </div>
+            </div>
+          ))}
+          <div style={row}>
+            <button className="consignment-btn secondary" type="button" onClick={() => setGroups([...groups, { heading: '', links: [{ title: '', url: '' }] }])}>Add group of sub-links</button>
+            <button className="consignment-btn secondary" type="button" onClick={onRemove}>Remove from menu</button>
+          </div>
+        </>
+      )}
+    </article>
+  );
+}
+
+export default function StoreMenuRoute() {
+  const navigate = useNavigate();
+  const data = useLoaderData();
+  const fetcher = useFetcher();
+  const [items, setItems] = useState(data.items);
+  const [changed, setChanged] = useState(false);
+  const busy = fetcher.state !== 'idle';
+  useEffect(() => {
+    if (fetcher.data?.ok && fetcher.data.items) { setItems(fetcher.data.items); setChanged(false); }
+  }, [fetcher.data]);
+  const update = (next) => { setItems(next); setChanged(true); };
+  const submit = (intent) => {
+    // Empty sub-link rows are dropped rather than refused.
+    const clean = items.map((item) => ({
+      ...item,
+      children: (item.children || []).map((group) => ({ ...group, links: group.links.filter((link) => link.title.trim() || link.url.trim()) })).filter((group) => group.links.length),
+    }));
+    fetcher.submit({ intent, items: JSON.stringify(clean) }, { method: 'post' });
+  };
+  const listId = 'store-menu-pages';
+  return (
+    <div className="consignment">
+      <Header eyebrow="Your store" title="Store menu" onBack={() => navigate('/app')} />
+      <div className="consignment-body" style={{ display: 'grid', gap: 12 }}>
+        <p className="consignment-approval-meta">
+          This is the menu across the top of your store and inside the All categories button. Change the order with the arrows, pick where each link shows, and add sub-links under any of them. Adding a category in Settings adds it here too.
+        </p>
+        <datalist id={listId}>
+          {data.pages.map((page) => <option key={page.url} value={page.url}>{page.title}</option>)}
+        </datalist>
+        {fetcher.data?.message && (
+          <p role="status" className="consignment-approval-meta" style={{ color: fetcher.data.ok ? '#14532d' : '#991b1b' }}>{fetcher.data.message}</p>
+        )}
+        <div style={{ ...row, position: 'sticky', top: 0, background: '#f6f6f7', padding: '8px 0', zIndex: 2 }}>
+          <button className="consignment-btn primary" type="button" disabled={busy || !changed} onClick={() => submit('save')}>{busy ? 'Saving…' : 'Save menu'}</button>
+          <button className="consignment-btn secondary" type="button" disabled={busy} onClick={() => update([...items, { title: '', url: '', inBar: true, inDrawer: true, highlight: false, style: 'link', children: [] }])}>Add a link</button>
+          <button className="consignment-btn secondary" type="button" disabled={busy} onClick={() => submit('add-categories')}>Add missing categories</button>
+          <button className="consignment-btn secondary" type="button" disabled={busy} onClick={() => { if (window.confirm('Replace the whole menu with a fresh one built from your categories?')) submit('reset'); }}>Start over</button>
+        </div>
+        {items.map((item, index) => (
+          <ItemEditor
+            key={index}
+            item={item}
+            index={index}
+            count={items.length}
+            listId={listId}
+            onChange={(next) => update(items.map((old, at) => (at === index ? next : old)))}
+            onMove={(by) => update(move(items, index, by))}
+            onRemove={() => update(items.filter((_, at) => at !== index))}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}

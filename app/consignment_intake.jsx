@@ -442,6 +442,7 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
     if (viewName === 'sellerOrders') { routerNavigate('/app/seller-orders'); return; }
     if (viewName === 'offers') { routerNavigate('/app/offers'); return; }
     if (viewName === 'questions') { routerNavigate('/app/questions'); return; }
+    if (viewName === 'storeMenu') { routerNavigate('/app/menu'); return; }
     setView(viewName);
   }
   function openConsignor(id) {

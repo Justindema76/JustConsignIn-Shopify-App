@@ -10,7 +10,8 @@ import {
   getConsignmentLocations,
   saveConsignmentLocations,
 } from '../locations.server';
-import { DEFAULT_SELLER_RULES, getSellerProgram, saveSellerProgram } from '../seller-program.server';
+import { DEFAULT_SELLER_RULES, categoryNames, getSellerProgram, saveSellerProgram } from '../seller-program.server';
+import { syncStoreMenu } from '../store-menu.server';
 import { getStockLocations, moveAllSellerStock } from '../seller-stock.server';
 import Header from '../components/consignment/Header';
 import '../styles/consignment-global.css';
@@ -61,6 +62,10 @@ export const action = async ({ request }) => {
         String(formData.get('shopId') || ''),
         JSON.parse(String(formData.get('settings') || '{}')),
       );
+      // New or removed categories show up in the store menu.
+      if (categoryNames(settings).join('|') !== categoryNames(before).join('|')) {
+        await syncStoreMenu(admin, categoryNames(settings)).catch((error) => console.warn('Menu sync', error?.message));
+      }
       // A new seller location: move the seller items already listed there.
       let moved = null;
       if (settings.sellerLocationId && settings.sellerLocationId !== before.sellerLocationId) {
