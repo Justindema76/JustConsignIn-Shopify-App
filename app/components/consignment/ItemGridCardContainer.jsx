@@ -1,5 +1,6 @@
 /* eslint-disable react/prop-types */
 
+import WhoTag from './WhoTag';
 import {
   money,
   itemBadge,
@@ -151,6 +152,7 @@ export default function ItemGridCardContainer({
           >
             {consignor.firstName}{' '}
             {consignor.lastName}
+            <WhoTag consignor={consignor} />
           </button>
         ) : (
           <span className="consignment-readable-consignor-link consignment-grid-unassigned">

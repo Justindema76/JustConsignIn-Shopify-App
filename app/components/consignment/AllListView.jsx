@@ -1,4 +1,5 @@
 /* eslint-disable react/prop-types */
+import WhoTag from './WhoTag';
 import { MapPin } from 'lucide-react';
 import {
   money,
@@ -106,6 +107,7 @@ export default function AllListView({
                     {consignor
                       ? `${consignor.firstName} ${consignor.lastName}`
                       : 'Unassigned'}
+                    <WhoTag consignor={consignor} />
                   </span>
                 </span>
               </button>
@@ -119,6 +121,7 @@ export default function AllListView({
                   onClick={() => onOpenConsignor?.(consignor.id)}
                 >
                   {consignor.firstName} {consignor.lastName}
+                  <WhoTag consignor={consignor} />
                 </button>
               ) : (
                 <span>Unassigned</span>

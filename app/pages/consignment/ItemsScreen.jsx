@@ -52,6 +52,9 @@ export default function ItemsScreen({
 }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('Available');
+  const [whoFilter, setWhoFilter] = useState('All');
+  // Online sellers have a store customer account; in-store consignors do not.
+  const whoMatches = (consignor) => whoFilter === 'All' || (whoFilter === 'online' ? Boolean(consignor?.customerId) : !consignor?.customerId);
   const [consignorFilter, setConsignorFilter] = useState('All');
   const [productFilter, setProductFilter] = useState(() => tier2Enabled ? 'All' : 'Manual');
   const [expiryFilter, setExpiryFilter] = useState(initialExpiryFilter);
@@ -81,7 +84,7 @@ export default function ItemsScreen({
     const q = query.trim().toLowerCase();
     const consignor = consignorById[item.consignorId];
     const matchesQuery = !q || `${item.description} ${item.itemNumber} ${item.type} ${item.brand || ''} ${consignor?.firstName || ''} ${consignor?.lastName || ''} ${consignor?.number || ''}`.toLowerCase().includes(q);
-    const matchesConsignor = consignorFilter === 'All' || item.consignorId === consignorFilter;
+    const matchesConsignor = (consignorFilter === 'All' || item.consignorId === consignorFilter) && whoMatches(consignor);
     const product = productLabel(item);
     const matchesProduct = productFilter === 'All'
       || (productFilter === 'Manual' && product.className === 'manual')
@@ -125,6 +128,14 @@ export default function ItemsScreen({
   });
 
   const filters = [
+    {
+      key: 'who', label: 'Show', value: whoFilter, onChange: setWhoFilter, ariaLabel: 'In-store or online',
+      options: [
+        { value: 'All', label: 'Everyone' },
+        { value: 'store', label: 'In-store consignors' },
+        { value: 'online', label: 'Online sellers' },
+      ],
+    },
     {
       key: 'consignor', label: 'Consignor', value: consignorFilter, onChange: setConsignorFilter,
       ariaLabel: 'Filter by consignor',

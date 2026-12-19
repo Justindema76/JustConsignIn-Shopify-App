@@ -1,4 +1,5 @@
 /* eslint-disable react/prop-types */
+import WhoTag from '../../components/consignment/WhoTag';
 import { useState } from 'react';
 import { FileUp, Download, Plus, Grid3X3, Users } from 'lucide-react';
 import { Header } from '../../components/consignment/SharedPieces';
@@ -29,6 +30,9 @@ function statusCount(items, filter) {
 
 export default function ConsignorsScreen({ consignors, items, query, setQuery, onOpenConsignor, onOpenItem, onMarkSold, onStartPayout, onNewConsignor, onNewItem, onImport, onExport, tier2Enabled = false }) {
   const [statusFilter, setStatusFilter] = useState('Current');
+  const [whoFilter, setWhoFilter] = useState('All');
+  // Online sellers have a store customer account; in-store consignors do not.
+  const whoMatches = (consignor) => whoFilter === 'All' || (whoFilter === 'online' ? Boolean(consignor?.customerId) : !consignor?.customerId);
   const [consignorFilter, setConsignorFilter] = useState('All');
   const [productFilter, setProductFilter] = useState(() => tier2Enabled ? 'All' : 'Manual');
   const [sort, setSort] = useState('consignor');
@@ -39,7 +43,7 @@ export default function ConsignorsScreen({ consignors, items, query, setQuery, o
     const q = query.trim().toLowerCase();
     const consignor = consignorById[item.consignorId];
     const matchesQuery = !q || `${item.description} ${item.itemNumber} ${item.type} ${item.brand || ''} ${consignor?.firstName || ''} ${consignor?.lastName || ''} ${consignor?.number || ''}`.toLowerCase().includes(q);
-    const matchesConsignor = consignorFilter === 'All' || item.consignorId === consignorFilter;
+    const matchesConsignor = (consignorFilter === 'All' || item.consignorId === consignorFilter) && whoMatches(consignor);
     const product = productLabel(item);
     const matchesProduct = productFilter === 'All'
       || (productFilter === 'Manual' && product.className === 'manual')
@@ -72,6 +76,7 @@ export default function ConsignorsScreen({ consignors, items, query, setQuery, o
     for (const consignor of consignors) {
       if (grouped.has(consignor.id)) continue;
       if (consignorFilter !== 'All' && consignor.id !== consignorFilter) continue;
+      if (!whoMatches(consignor)) continue;
       const matchesQuery = !q || `${consignor.firstName || ''} ${consignor.lastName || ''} ${consignor.number || ''}`.toLowerCase().includes(q);
       if (!matchesQuery) continue;
       grouped.set(consignor.id, []);
@@ -86,6 +91,14 @@ export default function ConsignorsScreen({ consignors, items, query, setQuery, o
   });
 
   const filters = [
+    {
+      key: 'who', label: 'Show', value: whoFilter, onChange: setWhoFilter, ariaLabel: 'In-store or online',
+      options: [
+        { value: 'All', label: 'Everyone' },
+        { value: 'store', label: 'In-store consignors' },
+        { value: 'online', label: 'Online sellers' },
+      ],
+    },
     {
       key: 'consignor', label: 'Consignor', value: consignorFilter, onChange: setConsignorFilter, ariaLabel: 'Filter by consignor',
       options: [{ value: 'All', label: 'All consignors' }, ...consignors.map((c) => ({ value: c.id, label: `#${c.number} · ${c.firstName} ${c.lastName}` }))],
@@ -173,7 +186,7 @@ export default function ConsignorsScreen({ consignors, items, query, setQuery, o
               const due = consignorItems.filter((item) => (item.status === 'Sold' || item.dateSold) && !item.paidOut).reduce((sum, item) => sum + (Number(item.salePrice ?? item.price ?? 0) * Number(item.commissionPct ?? consignor?.commissionPct ?? 0)) / 100, 0);
               return (
                 <article className="consignment-consignor-card" key={consignorId}>
-                  <div className="consignment-consignor-card-top"><span className="consignment-avatar">{initials}</span><span className="consignment-consignor-card-name"><strong>{consignor ? `${consignor.firstName} ${consignor.lastName}` : 'Unassigned'}</strong><small>#{consignor?.number || '—'}</small></span></div>
+                  <div className="consignment-consignor-card-top"><span className="consignment-avatar">{initials}</span><span className="consignment-consignor-card-name"><strong>{consignor ? `${consignor.firstName} ${consignor.lastName}` : 'Unassigned'}</strong><small>#{consignor?.number || '—'}<WhoTag consignor={consignor} /></small></span></div>
                   <div className="consignment-consignor-card-stats"><span><strong>{availableCount}</strong><small>Active</small></span><span><strong>{unpaidCount}</strong><small>Unpaid</small></span></div>                  <div className="consignment-consignor-card-money"><div className="consignment-consignor-card-due"><small>Amount due</small><strong>{money(due)}</strong></div><div className="consignment-consignor-card-due consignment-consignor-card-paid"><small>Paid to date</small><strong>{money(paidToDate(items.filter((item) => item.consignorId === consignorId)))}</strong></div></div>
                   <button type="button" className="consignment-consignor-card-open" onClick={() => onOpenConsignor(consignorId)}>View consignor</button>
                 </article>

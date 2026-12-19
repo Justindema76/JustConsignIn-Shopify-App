@@ -3,7 +3,6 @@ import {
   BadgeCheck,
   LayoutDashboard,
   PackageSearch,
-  Store,
   Truck,
   ReceiptText,
   Tag,
@@ -18,7 +17,6 @@ export default function AppNavigation({ view, onNavigate, approvalsCount = 0, sh
     ['dashboard', 'Dashboard', LayoutDashboard],
     ...(showApprovals ? [
       ['approvals', 'Approve', BadgeCheck],
-      ['sellers', 'Sellers', Store],
       ['sellerOrders', 'Seller orders', Truck],
     ] : []),
     ['home', 'Consignors', Users],

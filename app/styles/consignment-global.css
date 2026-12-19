@@ -1814,3 +1814,7 @@ details[open] > .consignment-shopify-summary::after {
   color: var(--muted);
   font-size: 12px;
 }
+
+/* Online seller / In-store label next to a person's name. */
+.consignment-who-tag { display:inline-block; margin-left:6px; padding:1px 7px; border-radius:999px; font-size:10px; font-weight:700; line-height:16px; letter-spacing:.02em; text-transform:uppercase; vertical-align:middle; white-space:nowrap; border:1px solid var(--line); color:var(--muted); background:var(--surface); }
+.consignment-who-tag.is-online { color:#1d4ed8; border-color:#bfdbfe; background:#eff6ff; }

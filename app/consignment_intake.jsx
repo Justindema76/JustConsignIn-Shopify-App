@@ -437,8 +437,7 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
         : view;
   function navigate(viewName) {
     setError('');
-    // Online sellers have their own screens.
-    if (viewName === 'sellers') { routerNavigate('/app/sellers'); return; }
+    // Seller orders (items sellers ship themselves) has its own screen.
     if (viewName === 'sellerOrders') { routerNavigate('/app/seller-orders'); return; }
     setView(viewName);
   }
@@ -460,10 +459,9 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
   function startNewItem() {
     setView('chooseItemType');
   }
-  // In-store consignment and online sellers are separate: online sellers
-  // (and the items they ship themselves) live on the Sellers screen.
+  // Taking in items at the counter is for in-store consignors only; online
+  // sellers post their own items from the store's "Sell with us" page.
   const inStoreConsignors = consignors.filter((entry) => !entry.customerId);
-  const inStoreItems = items.filter((entry) => entry.source !== 'seller');
 
   return (
     <div className="consignment">
@@ -527,8 +525,8 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
       )}
       {ready && view === 'home' && (
         <ConsignorsScreen
-          consignors={inStoreConsignors}
-          items={inStoreItems}
+          consignors={consignors}
+          items={items}
           query={query}
           setQuery={setQuery}
           tier2Enabled={tier2Enabled}
@@ -549,7 +547,7 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
       )}
       {ready && view === 'items' && (
         <ItemsScreen
-          items={inStoreItems}
+          items={items}
           consignors={consignors}
           tier2Enabled={tier2Enabled}
           onOpenItem={openItem}

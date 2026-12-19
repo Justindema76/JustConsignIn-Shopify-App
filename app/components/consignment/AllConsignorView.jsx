@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import WhoTag from './WhoTag';
 import { ChevronRight, MapPin } from 'lucide-react';
 
 import {
@@ -343,6 +344,7 @@ const unpaidCount =
             >
               {consignor.firstName}{' '}
               {consignor.lastName}
+              <WhoTag consignor={consignor} />
             </button>
           ) : (
             <span>
@@ -505,6 +507,7 @@ const unpaidCount =
                     >
                       {consignor.firstName}{' '}
                       {consignor.lastName}
+                      <WhoTag consignor={consignor} />
                     </button>
                   ) : (
                     <span>
