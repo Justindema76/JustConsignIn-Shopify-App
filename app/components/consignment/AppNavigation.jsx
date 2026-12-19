@@ -41,6 +41,7 @@ export default function AppNavigation({ view, onNavigate, approvalsCount = 0, sh
           type="button"
           className={`consignment-nav-button ${view === key ? 'active' : ''}`}
           onClick={() => onNavigate(key)}
+          ref={view === key ? (el) => el?.scrollIntoView?.({ block: 'nearest', inline: 'center' }) : undefined}
         >
           <Icon size={17} />
           {label}
