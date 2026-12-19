@@ -154,7 +154,7 @@ export const SELLER_PAGE_LIQUID = String.raw`
   .jci-photo-btn { border-color: #c9bff2; color: #5b2fd6; }
   .jci-avatar.jci-noimg { background: linear-gradient(135deg,#1fa2e8,#5b2fd6,#e8399a); color: #fff; font-family: Montserrat, sans-serif; font-weight: 900; font-style: italic; }
   .jci-shophead { border: 1px solid rgba(0,0,0,.1); border-radius: 14px; overflow: hidden; background: #fff; }
-  .jci-cover { aspect-ratio: 4 / 1; background-size: cover; background-repeat: no-repeat; }
+  .jci-cover, .jci-cover:empty { display: block !important; aspect-ratio: 4 / 1; min-height: 90px; background-size: cover; background-repeat: no-repeat; }
   .jci-shophead-body { display: flex; gap: 14px; align-items: flex-end; padding: 0 16px 14px; }
   .jci-shophead-avatar { width: 88px; height: 88px; flex: 0 0 88px; margin-top: -44px; border: 4px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.12); background-color: #fff; }
   .jci-shophead-text { display: grid; gap: 4px; padding-top: 10px; min-width: 0; }
