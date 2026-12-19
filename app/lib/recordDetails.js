@@ -85,7 +85,7 @@ export function guessKind(name) {
   const text = String(name || '').toLowerCase();
   if (/shoe|sneaker|boot|cleat|skate/.test(text)) return 'shoes';
   if (/card/.test(text)) return 'cards';
-  if (/\bart\b|artwork|painting|print|poster|sculpture|drawing/.test(text)) return 'art';
+  if (/\bart\b|artwork|painting|print|poster|sculpture|drawing|pottery|ceramic/.test(text)) return 'art';
   if (/memorabilia|autograph|signed|game.?used/.test(text)) return 'memorabilia';
   if (/cloth|apparel|jersey|shirt|hoodie|jacket|pants|dress|wear/.test(text)) return 'clothing';
   return 'other';
@@ -104,7 +104,7 @@ export const ITEM_TYPES = {
   shoes: ['Sneakers', 'Boots', 'Sandals and slides', 'Dress shoes', 'Cleats', 'Skates', 'Slippers', 'Other shoes'],
   memorabilia: ['Jerseys', 'Photos and prints', 'Balls and pucks', 'Sticks and bats', 'Helmets', 'Equipment', 'Tickets and programs', 'Other memorabilia'],
   cards: ['Single card', 'Lot or set', 'Sealed box or pack'],
-  art: ['Paintings', 'Prints and posters', 'Photography', 'Drawings', 'Sculpture', 'Frames and wall decor'],
+  art: ['Paintings', 'Prints and posters', 'Photography', 'Drawings', 'Sculpture', 'Pottery and ceramics', 'Textile art', 'Frames and wall decor'],
   other: ['Hats', 'Bags and backpacks', 'Jewellery', 'Watches', 'Sunglasses', 'Belts', 'Scarves and gloves', 'Toys and figures', 'Games', 'Vintage', 'Home', 'Other'],
 };
 const AUTHENTICATORS = ['PSA/DNA', 'JSA', 'Beckett (BAS)', 'Fanatics', 'Upper Deck Authenticated', 'Steiner Sports', 'Other', 'Not authenticated'];
