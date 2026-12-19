@@ -873,6 +873,40 @@ function importedSpecifics(row, category, sellerProgram) {
   return any ? specifics : null;
 }
 
+const TAGS_ADD = `#graphql
+  mutation ImportTagsAdd($id: ID!, $tags: [String!]!) { tagsAdd(id: $id, tags: $tags) { userErrors { message } } }
+`;
+const TAGS_REMOVE = `#graphql
+  mutation ImportTagsRemove($id: ID!, $tags: [String!]!) { tagsRemove(id: $id, tags: $tags) { userErrors { message } } }
+`;
+
+// A row for an item that was already imported, with a different category
+// or type: moves the item (and its Shopify product) there. Returns true if
+// it changed anything.
+async function moveImportedItem(admin, existing, consignor, row, current, shop) {
+  const category = String(row.category || '').trim() || existing.category;
+  const type = String(row.item_type || row.itemType || '').trim() || existing.type;
+  if (category === existing.category && type === existing.type) return false;
+  const specifics = importedSpecifics(row, category, current.sellerProgram)
+    || (existing.specifics ? { ...existing.specifics, itemType: type } : null);
+  const updated = { ...existing, category, type, ...(specifics ? { specifics } : {}) };
+  await upsert(admin, 'consignment_item', existing.handle, itemFields(updated));
+  const productId = String(existing.shopifyProductId || '');
+  if (productId.startsWith('gid://shopify/Product/')) {
+    const oldTag = categoryTag(existing.category);
+    const newTag = categoryTag(category);
+    if (oldTag && oldTag !== newTag) await adminGraphql(admin, TAGS_REMOVE, { id: productId, tags: [oldTag] }).catch(() => null);
+    if (newTag) {
+      const setup = await getProductSetup(admin);
+      await ensureCategoryCollection(admin, newTag, setup.onlineStorePublication?.id, shop);
+      await adminGraphql(admin, TAGS_ADD, { id: productId, tags: [newTag] });
+    }
+    await adminGraphql(admin, PRODUCT_UPDATE_MUTATION, { product: { id: productId, productType: type || category } }).catch(() => null);
+    await setItemProductFields(admin, productId, updated, consignor, shop);
+  }
+  return true;
+}
+
 function itemFields(item, overrides = {}) {
   const value = { ...item, ...overrides };
   return [
@@ -1791,6 +1825,7 @@ export async function action({ request }) {
 
         let itemsImported = 0;
         let itemsSkipped = 0;
+        let itemsUpdated = 0;
         for (const [importKey, entries] of grouped) {
           const consignor = resolvedConsignors.get(importKey);
           for (const entry of entries) {
@@ -1800,7 +1835,17 @@ export async function action({ request }) {
             const price = Number(row.price);
             if (!Number.isFinite(price) || price < 0) throw new Error(`Row ${entry.index + 2}: price must be a valid number.`);
             const itemImportKey = normalizeKey(row.item_import_key || row.itemImportKey || `${importKey}-${entry.index + 2}`);
-            if (existingItemKeys.has(itemImportKey) || incomingItemKeys.has(itemImportKey)) {
+            if (existingItemKeys.has(itemImportKey) && !incomingItemKeys.has(itemImportKey)) {
+              // Already imported: a new category or type in the file moves it.
+              incomingItemKeys.add(itemImportKey);
+              const existingItem = allExistingItems.find((item) => normalizeKey(item.importKey) === itemImportKey);
+              const moved = existingItem
+                ? await moveImportedItem(admin, existingItem, consignor, row, current, session?.shop)
+                : false;
+              if (moved) itemsUpdated += 1; else itemsSkipped += 1;
+              continue;
+            }
+            if (incomingItemKeys.has(itemImportKey)) {
               itemsSkipped += 1;
               continue;
             }
@@ -1982,6 +2027,7 @@ export async function action({ request }) {
           consignorsUpdated,
           itemsImported,
           itemsSkipped,
+          itemsUpdated,
         });
       }
 

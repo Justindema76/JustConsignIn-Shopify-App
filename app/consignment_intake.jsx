@@ -178,7 +178,7 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
       await refreshData();
       if (kind === 'consignors')
         flash(
-          `${result.consignorsCreated || 0} created, ${result.consignorsUpdated || 0} matched/updated, ${result.itemsImported || 0} items imported, ${result.shopifyProductsCreated || 0} Shopify products created`,
+          `${result.consignorsCreated || 0} created, ${result.consignorsUpdated || 0} matched/updated, ${result.itemsImported || 0} items imported, ${result.itemsUpdated ? `${result.itemsUpdated} items moved, ` : ''}${result.shopifyProductsCreated || 0} Shopify products created`,
         );
       else {
         const importedCount = result.itemsImported ?? result.imported;
