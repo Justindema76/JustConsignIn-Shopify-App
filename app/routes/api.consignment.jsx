@@ -5,7 +5,7 @@ import { consignmentLocations, resolveEnabledIds } from '../locations.server';
 import { toCountryCode } from '../lib/addressFormats';
 import { isSold } from '../lib/consignmentHelpers';
 import { NOT_SELLER_ITEM_TAGS, SELLER_ITEM_TAGS, sellerListing, sellerSeo } from '../lib/itemFields';
-import { ensureSellerStore } from '../seller-store.server';
+import { cleanShopHandle, ensureSellerStore } from '../seller-store.server';
 import { setSellerProductFields } from '../seller-metafields.server';
 import { setItemProductFields, fillAllItemFieldsOnce } from '../item-metafields.server';
 import { ensureCategoryCollection, categoryTag } from '../category-collections.server';
@@ -23,6 +23,8 @@ import {
   parseItemDetails,
   exactShopifyCategory,
   guessKind,
+  cleanSellerApplication,
+  specificFieldsFor,
   shopifyCategorySearches,
 } from '../lib/recordDetails';
 import { parseSellerProgram } from '../seller-program.server';
@@ -841,6 +843,36 @@ function escapeHtml(value) {
     .replaceAll("'", '&#039;');
 }
 
+// Item details from spreadsheet columns, named like the item's own fields
+// (item_type, department, age_group, colours, ...). Only the ones that
+// apply to the item's kind are kept. Null when none were given.
+function importedSpecifics(row, category, sellerProgram) {
+  const named = (sellerProgram?.categories || []).find((entry) => entry.name.toLowerCase() === String(category || '').toLowerCase());
+  const kind = named?.kind || guessKind(category);
+  const column = (key) => String(row[key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)] ?? row[key] ?? '').trim();
+  const specifics = { kind };
+  let any = false;
+  for (const fieldDef of specificFieldsFor(kind)) {
+    let value = column(fieldDef.key === 'colours' ? 'colours' : fieldDef.key);
+    if (!value && fieldDef.key === 'itemType') value = column('item_type');
+    if (!value) continue;
+    if (fieldDef.type === 'colours') {
+      specifics.colours = value.split(/[|,]/).map((entry) => entry.trim()).filter((entry) => fieldDef.options.includes(entry)).slice(0, 2);
+    } else if (fieldDef.type === 'money' || fieldDef.type === 'measure') {
+      const number = Number(value);
+      if (!Number.isFinite(number) || number <= 0) continue;
+      specifics[fieldDef.key] = Math.round(number * 10) / 10;
+    } else if (fieldDef.options) {
+      if (!fieldDef.options.includes(value)) continue;
+      specifics[fieldDef.key] = value;
+    } else {
+      specifics[fieldDef.key] = value.slice(0, fieldDef.max || 200);
+    }
+    any = true;
+  }
+  return any ? specifics : null;
+}
+
 function itemFields(item, overrides = {}) {
   const value = { ...item, ...overrides };
   return [
@@ -1131,11 +1163,17 @@ async function syncPosProduct(admin, item, consignor, merchantName, { consignmen
   const mediaIds = Array.isArray(item.media)
     ? item.media.map((entry) => entry?.id).filter(Boolean)
     : [];
+  // Photos by web link (spreadsheet imports): Shopify downloads them.
+  const photoLinks = Array.isArray(item.photoUrls)
+    ? item.photoUrls.filter((url) => /^https:\/\/\S+$/i.test(String(url || ''))).slice(0, 10)
+    : [];
   const files = mediaIds.length
     ? mediaIds.map((id) => ({ id }))
     : item.photoId
       ? [{ id: item.photoId }]
-      : undefined;
+      : photoLinks.length
+        ? photoLinks.map((url) => ({ originalSource: url, contentType: 'IMAGE', alt: String(item.shopifyTitle || item.description || '').slice(0, 200) }))
+        : undefined;
   const listedTags = Array.isArray(item.tags)
     ? item.tags
     : String(item.tags || '')
@@ -1714,13 +1752,28 @@ export async function action({ request }) {
             sellerAppliedAt: existing?.sellerAppliedAt || '',
             sellerApplication: existing?.sellerApplication,
           };
+          // seller_shop_name makes them an approved online seller with their
+          // own shop page, the same as someone who signed up on the store.
+          const sellerShopName = text(row.seller_shop_name || row.sellerShopName).slice(0, 60);
+          if (sellerShopName) {
+            input.sellerStatus = 'approved';
+            input.sellerAppliedAt = existing?.sellerAppliedAt || new Date().toISOString();
+            input.sellerApplication = cleanSellerApplication({
+              ...(existing?.sellerApplication || {}),
+              shopName: sellerShopName,
+              shopHandle: existing?.sellerApplication?.shopHandle || cleanShopHandle(sellerShopName),
+              bio: text(row.seller_bio || row.sellerBio) || existing?.sellerApplication?.bio || '',
+              photoUrl: text(row.seller_photo_url || row.sellerPhotoUrl) || existing?.sellerApplication?.photoUrl || '',
+              agreedAt: existing?.sellerApplication?.agreedAt || new Date().toISOString(),
+            });
+          }
           const handle = existing?.handle || `consignor-${number}-${safeHandle(`${input.firstName}-${input.lastName}`)}`;
           const saved = await upsert(admin, 'consignor', handle, [
             field('number', number), field('first_name', input.firstName), field('last_name', input.lastName),
             field('phone', input.phone), field('email', input.email), field('date_joined', input.dateJoined),
             field('commission_pct', input.commissionPct), field('notes', consignorDetails(input)),
           ]);
-          const mapped = mapConsignor(saved);
+          const mapped = { ...mapConsignor(saved), sellerStatus: input.sellerStatus, sellerApplication: input.sellerApplication, city: input.city, province: input.province, dateJoined: input.dateJoined };
           resolvedConsignors.set(importKey, mapped);
           if (existing) consignorsUpdated += 1; else consignorsCreated += 1;
         }
@@ -1774,6 +1827,15 @@ export async function action({ request }) {
                   ? rawStatus
                   : 'Draft';
             const shopify = importedShopifyFields(row, price);
+            const isSeller = consignor.sellerStatus === 'approved';
+            const photoUrls = text(row.photo_urls || row.photoUrls).split(/[|\s]+/).filter(Boolean);
+            const specifics = importedSpecifics(row, text(row.category), current.sellerProgram);
+            if (createShopifyProduct && isSeller) {
+              // Sellers ship their own items: online only, never the counter.
+              shopify.publishOnline = true;
+              shopify.publishToPos = false;
+              shopify.tags = [...shopify.tags.filter((tag) => !NOT_SELLER_ITEM_TAGS.includes(tag)), ...SELLER_ITEM_TAGS.filter((tag) => !shopify.tags.includes(tag))];
+            }
 
             if (createShopifyProduct) {
               await requireTier2(admin);
@@ -1831,6 +1893,8 @@ export async function action({ request }) {
               brand: text(row.brand),
               notes: text(row.item_notes || row.notes),
               importKey: itemImportKey,
+              ...(isSeller ? { source: 'seller', acceptOffers: asBoolean(row.accepts_offers ?? row.acceptsOffers) } : {}),
+              ...(specifics ? { specifics } : {}),
               ...(createShopifyProduct ? shopify : {
                 tags: [],
                 vendor: '',
@@ -1876,11 +1940,23 @@ export async function action({ request }) {
               };
               const product = await syncPosProduct(
                 admin,
-                productSource,
+                {
+                  ...productSource,
+                  photoUrls,
+                  ...(isSeller && current.sellerProgram?.sellerLocationId ? { locationId: current.sellerProgram.sellerLocationId } : {}),
+                },
                 consignor,
                 current.shop?.name,
-                { shop: session?.shop },
+                { consignment: !isSeller, shop: session?.shop },
               );
+              if (isSeller) {
+                await setSellerProductFields(admin, [product.id], consignor, session?.shop);
+                await ensureSellerStore(admin, consignor, [product.id]);
+                if (current.sellerProgram?.sellerLocationId) {
+                  const moved = await moveSellerStock(admin, product.id, current.sellerProgram.sellerLocationId).catch(() => ({}));
+                  if (moved.moved || moved.reason === 'already there') product.locationId = current.sellerProgram.sellerLocationId;
+                }
+              }
               saved = await upsert(
                 admin,
                 'consignment_item',
@@ -1895,6 +1971,9 @@ export async function action({ request }) {
 
             itemsImported += 1;
           }
+        }
+        for (const consignor of resolvedConsignors.values()) {
+          if (consignor.sellerStatus === 'approved') await ensureSellerStore(admin, consignor, []);
         }
 
         return Response.json({
