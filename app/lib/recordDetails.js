@@ -12,7 +12,7 @@ export const SUBMITTED = 'Submitted';
 export const DECLINED = 'Declined';
 
 // What sellers can tick for "What do you sell?" on the sign-up form.
-export const SELL_CATEGORIES = ['Clothing', 'Shoes', 'Sports memorabilia', 'Collectibles', 'Accessories', 'Other'];
+export const SELL_CATEGORIES = ['Clothing', 'Shoes', 'Sports memorabilia', 'Collectibles', 'Accessories', 'Art', 'Other'];
 
 // The sign-up answers that are not already consignor fields.
 export function cleanSellerApplication(value) {
@@ -76,6 +76,7 @@ export const ITEM_KINDS = [
   { id: 'shoes', label: 'Shoes' },
   { id: 'memorabilia', label: 'Sports memorabilia' },
   { id: 'cards', label: 'Trading cards' },
+  { id: 'art', label: 'Art' },
   { id: 'other', label: 'Other' },
 ];
 const KIND_IDS = ITEM_KINDS.map((entry) => entry.id);
@@ -84,6 +85,7 @@ export function guessKind(name) {
   const text = String(name || '').toLowerCase();
   if (/shoe|sneaker|boot|cleat|skate/.test(text)) return 'shoes';
   if (/card/.test(text)) return 'cards';
+  if (/\bart\b|artwork|painting|print|poster|sculpture|drawing/.test(text)) return 'art';
   if (/memorabilia|autograph|signed|game.?used/.test(text)) return 'memorabilia';
   if (/cloth|apparel|jersey|shirt|hoodie|jacket|pants|dress|wear/.test(text)) return 'clothing';
   return 'other';
@@ -102,6 +104,7 @@ export const ITEM_TYPES = {
   shoes: ['Sneakers', 'Boots', 'Sandals and slides', 'Dress shoes', 'Cleats', 'Skates', 'Slippers', 'Other shoes'],
   memorabilia: ['Jerseys', 'Photos and prints', 'Balls and pucks', 'Sticks and bats', 'Helmets', 'Equipment', 'Tickets and programs', 'Other memorabilia'],
   cards: ['Single card', 'Lot or set', 'Sealed box or pack'],
+  art: ['Paintings', 'Prints and posters', 'Photography', 'Drawings', 'Sculpture', 'Frames and wall decor'],
   other: ['Hats', 'Bags and backpacks', 'Jewellery', 'Watches', 'Sunglasses', 'Belts', 'Scarves and gloves', 'Toys and figures', 'Games', 'Vintage', 'Home', 'Other'],
 };
 const AUTHENTICATORS = ['PSA/DNA', 'JSA', 'Beckett (BAS)', 'Fanatics', 'Upper Deck Authenticated', 'Steiner Sports', 'Other', 'Not authenticated'];
@@ -162,6 +165,16 @@ export const ITEM_SPECIFICS = {
     { key: 'certNumber', label: 'Certificate number', type: 'text', max: 60, required: true, when: GRADED },
     { key: 'signed', label: 'Signed', type: 'yesno', options: YES_NO, required: true },
   ],
+  art: [
+    { key: 'itemType', label: 'Type', type: 'select', options: ITEM_TYPES.art, required: true },
+    { key: 'artist', label: 'Artist', type: 'text', max: 80, hint: 'Optional. Leave blank if unknown.' },
+    { key: 'medium', label: 'Medium', type: 'text', max: 80, hint: 'Optional.' },
+    { key: 'width', label: 'Width', type: 'measure', group: 'measurements' },
+    { key: 'height', label: 'Height', type: 'measure', group: 'measurements' },
+    { key: 'depth', label: 'Depth', type: 'measure', group: 'measurements' },
+    { key: 'framed', label: 'Framed', type: 'yesno', options: YES_NO, required: true },
+    { key: 'signed', label: 'Signed', type: 'yesno', options: YES_NO, required: true },
+  ],
   other: [
     { key: 'itemType', label: 'Type', type: 'select', options: ITEM_TYPES.other, required: true },
   ],
@@ -175,6 +188,7 @@ export const KIND_SHOPIFY_CATEGORY = {
   shoes: 'Shoes',
   memorabilia: 'Sports Collectibles',
   cards: 'Collectible Trading Cards',
+  art: 'Artwork',
   other: '',
 };
 
@@ -204,6 +218,7 @@ export const PHOTO_HINTS = {
   shoes: 'Both sides, top, soles, the size tag inside, the box, and any flaws. The first photo is the main one.',
   memorabilia: 'The whole item, the signature up close, the certificate or sticker, and any flaws. The first photo is the main one.',
   cards: 'Front and back. Graded: show the label. The first photo is the main one.',
+  art: 'The whole piece straight on, the signature, the back, any labels, and any flaws. The first photo is the main one.',
   other: 'The whole item from a few angles, any labels or markings, and any flaws. The first photo is the main one.',
 };
 export const MIN_PHOTOS = 3;
@@ -211,7 +226,9 @@ export const MIN_PHOTOS = 3;
 export function specificFieldsFor(kind) {
   // Type first: it's the first thing a buyer filters by.
   const own = ITEM_SPECIFICS[kindOf(kind)] || [];
-  return [...own.filter((field) => field.key === 'itemType'), ...ITEM_SPECIFICS.common, ...own.filter((field) => field.key !== 'itemType')];
+  // Art isn't made for an age group.
+  const common = kindOf(kind) === 'art' ? ITEM_SPECIFICS.common.filter((field) => field.key !== 'ageGroup') : ITEM_SPECIFICS.common;
+  return [...own.filter((field) => field.key === 'itemType'), ...common, ...own.filter((field) => field.key !== 'itemType')];
 }
 
 function shown(field, values) {
@@ -262,7 +279,7 @@ export function cleanSpecifics(kind, read, condition) {
   }
   if (fields.some((field) => field.group === 'measurements')
     && !fields.some((field) => field.group === 'measurements' && values[field.key] !== '')) {
-    missing.push('at least one measurement, measured flat');
+    missing.push(kindOf(kind) === 'art' ? 'at least one size (width, height or depth)' : 'at least one measurement, measured flat');
   }
   if (fields.some((field) => field.group === 'who')
     && !fields.some((field) => field.group === 'who' && values[field.key] !== '')) {
