@@ -6,7 +6,7 @@ export const WATCHLIST_PAGE_LIQUID = String.raw`
 {% raw %}
 <style>
   .jci-watch { max-width: 1100px; margin: 0 auto; padding: 32px 16px 64px; font-family: 'Open Sans', sans-serif; color: #14162b; }
-  .jci-watch h1 { margin: 0 0 6px; font-family: Montserrat, sans-serif; font-weight: 900; font-style: italic; font-size: 38px; line-height: 1.05; }
+  .jci-watch h1 { margin: 0 0 6px; font-family: Montserrat, sans-serif; font-weight: 900; font-size: 38px; line-height: 1.05; }
   .jci-watch p { margin: 0 0 16px; color: #5a5d75; }
   .jci-watch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 18px; }
   .jci-watch-card { display: flex; flex-direction: column; gap: 6px; background: #fff; border: 1px solid #ece9f6; border-radius: 10px; padding: 12px; }
@@ -47,7 +47,7 @@ export const WATCHLIST_PAGE_LIQUID = String.raw`
       .then(function (res) { return res.json(); })
       .then(render)
       .then(loadOffers)
-      .catch(function () { show([h('h1', { text: 'Your watch list' }), h('p', { text: 'Could not load your watch list. Please refresh.' })]); });
+      .catch(function () { show([h('h1', { class: 'jc-h2', text: 'Your watch list' }), h('p', { text: 'Could not load your watch list. Please refresh.' })]); });
   }
   var OFFER_STATUS = { pending: 'Waiting for the seller', accepted: 'Accepted', declined: 'Declined', closed: 'Closed, the item sold' };
   function loadOffers() {
@@ -76,7 +76,7 @@ export const WATCHLIST_PAGE_LIQUID = String.raw`
   function render(data) {
     if (!data || !data.signedIn) {
       show([
-        h('h1', { text: 'Your watch list' }),
+        h('h1', { class: 'jc-h2', text: 'Your watch list' }),
         h('p', { text: 'Sign in to save items and find them here later.' }),
         h('a', { class: 'jci-watch-btn', href: '/customer_authentication/login?return_to=' + encodeURIComponent(base), text: 'Sign in' })
       ]);
@@ -85,14 +85,14 @@ export const WATCHLIST_PAGE_LIQUID = String.raw`
     var products = data.products || [];
     if (!products.length) {
       show([
-        h('h1', { text: 'Your watch list' }),
+        h('h1', { class: 'jc-h2', text: 'Your watch list' }),
         h('p', { text: 'Nothing saved yet. Tap the heart on any item to save it here.' }),
         h('a', { class: 'jci-watch-btn', href: '/collections/all', text: 'Shop all' })
       ]);
       return;
     }
     show([
-      h('h1', { text: 'Your watch list' }),
+      h('h1', { class: 'jc-h2', text: 'Your watch list' }),
       h('p', { text: products.length + (products.length === 1 ? ' item. ' : ' items. ') + 'Every item is one of a kind, so buy it before someone else does.' }),
       h('div', { class: 'jci-watch-grid' }, products.map(function (p) {
         return h('div', { class: 'jci-watch-card' }, [
