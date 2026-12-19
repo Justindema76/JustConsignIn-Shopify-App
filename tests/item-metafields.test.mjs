@@ -25,7 +25,21 @@ test('in-store items say In store; clothing measurements are listed', () => {
 });
 
 test('seller shop page fields', () => {
-  assert.deepEqual(sellerCollectionValues({ city: 'Hamilton', province: 'ON', dateJoined: '2026-12-18' }), { ships_from: 'Hamilton, ON', joined: '2026-12-18' });
+  assert.deepEqual(sellerCollectionValues({ city: 'Hamilton', province: 'ON', dateJoined: '2026-12-18' }), {
+    ships_from: 'Hamilton, ON', joined: '2026-12-18', cover: '', cover_focus: '', theme: '', links: '',
+  });
+  const full = sellerCollectionValues({ sellerApplication: {
+    instagram: 'https://instagram.com/a', x: 'https://x.com/a', facebook: 'not a link', website: 'https://www.a.ca/',
+    coverUrl: 'https://cdn.shopify.com/c.jpg', coverFocus: 'top', bannerTheme: 'ocean',
+  } });
+  assert.equal(full.cover, 'https://cdn.shopify.com/c.jpg');
+  assert.equal(full.cover_focus, 'top');
+  assert.equal(full.theme, 'ocean');
+  assert.deepEqual(JSON.parse(full.links), [
+    { type: 'instagram', url: 'https://instagram.com/a' },
+    { type: 'x', url: 'https://x.com/a' },
+    { type: 'website', url: 'https://www.a.ca/', label: 'a.ca' },
+  ]);
 });
 
 test('takes offers: sellers choose, store items always do', async () => {

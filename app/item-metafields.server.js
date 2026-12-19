@@ -40,6 +40,10 @@ export const ITEM_PRODUCT_FIELDS = [
 export const SELLER_COLLECTION_FIELDS = [
   { key: 'ships_from', name: 'Seller ships from', type: 'single_line_text_field' },
   { key: 'joined', name: 'Seller joined', type: 'date' },
+  { key: 'cover', name: 'Seller cover photo', type: 'single_line_text_field' },
+  { key: 'cover_focus', name: 'Seller cover position', type: 'single_line_text_field' },
+  { key: 'theme', name: 'Seller banner colour', type: 'single_line_text_field' },
+  { key: 'links', name: 'Seller links', type: 'json' },
 ];
 
 const DEFINITION_MUTATION = `#graphql
@@ -189,11 +193,23 @@ export async function setItemOffersField(admin, productId, on, shop) {
   }
 }
 
+const LINK_KINDS = ['instagram', 'facebook', 'tiktok', 'youtube', 'x', 'website'];
+
 export function sellerCollectionValues(consignor = {}) {
   const joined = /^\d{4}-\d{2}-\d{2}/.test(String(consignor.dateJoined || '')) ? String(consignor.dateJoined).slice(0, 10) : '';
+  const application = consignor.sellerApplication || {};
+  const links = LINK_KINDS
+    .map((type) => ({ type, url: String(application[type] || '') }))
+    .filter((entry) => /^https:\/\/\S+$/i.test(entry.url))
+    .map((entry) => (entry.type === 'website' ? { ...entry, label: entry.url.replace(/^https:\/\/(www\.)?/i, '').replace(/\/$/, '') } : entry));
+  const cover = /^https:\/\/\S+$/i.test(String(application.coverUrl || '')) ? application.coverUrl : '';
   return {
     ships_from: [consignor.city, consignor.province].filter(Boolean).join(', '),
     joined,
+    cover,
+    cover_focus: cover && application.coverFocus && application.coverFocus !== 'center' ? application.coverFocus : '',
+    theme: application.bannerTheme && application.bannerTheme !== 'brand' ? application.bannerTheme : '',
+    links: links.length ? JSON.stringify(links) : '',
   };
 }
 

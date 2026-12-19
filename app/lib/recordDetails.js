@@ -15,6 +15,9 @@ export const DECLINED = 'Declined';
 export const SELL_CATEGORIES = ['Clothing', 'Shoes', 'Sports memorabilia', 'Collectibles', 'Accessories', 'Art', 'Music', 'Home & Kitchen', 'Books', 'Sports & Outdoors'];
 
 // The sign-up answers that are not already consignor fields.
+export const COVER_FOCUS = ['top', 'center', 'bottom'];
+export const BANNER_THEMES = ['brand', 'ocean', 'berry', 'sunset', 'forest', 'night'];
+
 export function cleanSellerApplication(value) {
   const source = value && typeof value === 'object' ? value : {};
   // Checked against the store's own category list when someone applies.
@@ -31,6 +34,13 @@ export function cleanSellerApplication(value) {
     tiktok: String(source.tiktok || '').trim().slice(0, 300),
     youtube: String(source.youtube || '').trim().slice(0, 300),
     website: String(source.website || '').trim().slice(0, 300),
+    x: String(source.x || '').trim().slice(0, 300),
+    // The banner across the top of their shop page, like a Facebook or
+    // YouTube cover: a photo, which part of it shows, and the colour shown
+    // when there is no photo.
+    coverUrl: /^https:\/\/\S+$/i.test(String(source.coverUrl || '')) ? String(source.coverUrl).slice(0, 500) : '',
+    coverFocus: COVER_FOCUS.includes(source.coverFocus) ? source.coverFocus : 'center',
+    bannerTheme: BANNER_THEMES.includes(source.bannerTheme) ? source.bannerTheme : 'brand',
     // Their public shop profile: a shop name, a few words about them and a
     // photo, shown on their page in the store.
     shopName: String(source.shopName || '').trim().slice(0, 60),
@@ -60,7 +70,7 @@ export function toProfileLink(kind, value) {
   if (!entry) return '';
   // A bare username becomes a profile link. TikTok and YouTube profiles
   // keep the @ in the address.
-  const hosts = { instagram: 'instagram.com/', facebook: 'facebook.com/', tiktok: 'tiktok.com/@', youtube: 'youtube.com/@' };
+  const hosts = { instagram: 'instagram.com/', facebook: 'facebook.com/', tiktok: 'tiktok.com/@', youtube: 'youtube.com/@', x: 'x.com/' };
   if (hosts[kind] && /^@?[A-Za-z0-9._-]+$/.test(entry) && !entry.includes(hosts[kind].split('/')[0]) && !/\.(com|ca|net|org)$/i.test(entry)) {
     entry = `https://${hosts[kind]}${entry.replace(/^@/, '')}`;
   }

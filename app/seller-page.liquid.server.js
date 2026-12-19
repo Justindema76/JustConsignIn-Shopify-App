@@ -153,6 +153,20 @@ export const SELLER_PAGE_LIQUID = String.raw`
   .jci-alert.ok { background: #e5f6ee; color: #0f5f3a; }
   .jci-photo-btn { border-color: #c9bff2; color: #5b2fd6; }
   .jci-avatar.jci-noimg { background: linear-gradient(135deg,#1fa2e8,#5b2fd6,#e8399a); color: #fff; font-family: Montserrat, sans-serif; font-weight: 900; font-style: italic; }
+  .jci-shophead { border: 1px solid rgba(0,0,0,.1); border-radius: 14px; overflow: hidden; background: #fff; }
+  .jci-cover { aspect-ratio: 4 / 1; background-size: cover; background-repeat: no-repeat; }
+  .jci-shophead-body { display: flex; gap: 14px; align-items: flex-end; padding: 0 16px 14px; }
+  .jci-shophead-avatar { width: 88px; height: 88px; flex: 0 0 88px; margin-top: -44px; border: 4px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.12); background-color: #fff; }
+  .jci-shophead-text { display: grid; gap: 4px; padding-top: 10px; min-width: 0; }
+  .jci-shophead-name { font-size: 20px; line-height: 1.2; }
+  .jci-shophead-bio { margin: 0; font-size: 14px; color: #555; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .jci-shophead-links { display: flex; flex-wrap: wrap; gap: 6px; }
+  .jci-shophead-links span { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: #f1edfc; color: #5b2fd6; }
+  .jci-sticky-preview { position: sticky; top: 8px; z-index: 2; margin-bottom: 16px; }
+  .jci-swatches { display: flex; flex-wrap: wrap; gap: 10px; }
+  .jci-swatch { width: 44px; height: 44px; border-radius: 999px; border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.15); cursor: pointer; padding: 0; }
+  .jci-swatch.on { box-shadow: 0 0 0 3px #5b2fd6; }
+  @media (max-width: 600px) { .jci-cover { aspect-ratio: 5 / 2; } .jci-shophead-avatar { width: 72px; height: 72px; flex-basis: 72px; margin-top: -36px; } }
   .jci-terms { background: #f6f4fc; }
   @media (max-width: 600px) { .jci-sell h1 { font-size: 30px; } .jci-card { padding: 18px 14px; } }
 </style>
@@ -316,7 +330,10 @@ export const SELLER_PAGE_LIQUID = String.raw`
         field(hinted('Facebook', 'name or page link'), input('facebook', plain)),
         field(hinted('YouTube', '@channel or link'), input('youtube', plain))
       ]),
-      field(hinted('Website', 'your own site'), input('website', Object.assign({ inputmode: 'url' }, plain))),
+      h('div', { class: 'jci-grid2' }, [
+        field(hinted('X', '@username or link'), input('x', plain)),
+        field(hinted('Website', 'your own site'), input('website', Object.assign({ inputmode: 'url' }, plain)))
+      ]),
       field(hinted('Other places you sell', 'eBay, Marketplace, Poshmark, one per line'), area('otherSites', 2, plain))
     ];
   }
@@ -870,67 +887,144 @@ export const SELLER_PAGE_LIQUID = String.raw`
     return [fields[0], linkField].concat(fields.slice(1));
   }
 
+  // The banner colours, shown when there is no cover photo. The store's
+  // shop page uses the same ones.
+  var BANNERS = [
+    ['brand', 'Store colours', 'linear-gradient(120deg,#1fa2e8,#5b2fd6 55%,#e8399a)'],
+    ['ocean', 'Ocean', 'linear-gradient(120deg,#0ea5e9,#2563eb)'],
+    ['berry', 'Berry', 'linear-gradient(120deg,#9333ea,#db2777)'],
+    ['sunset', 'Sunset', 'linear-gradient(120deg,#f59e0b,#e11d48)'],
+    ['forest', 'Forest', 'linear-gradient(120deg,#16a34a,#0f766e)'],
+    ['night', 'Night', 'linear-gradient(120deg,#1e293b,#4338ca)']
+  ];
+  var FOCUS = { top: 'center top', center: 'center center', bottom: 'center bottom' };
+  function bannerBackground(theme) {
+    var match = BANNERS.filter(function (b) { return b[0] === theme; })[0] || BANNERS[0];
+    return match[2];
+  }
+
+  // What their shop page header looks like, the way buyers see it.
+  // d: the profile, or the draft being edited.
+  function shopHeader(d, cover, photo) {
+    var banner = h('div', { class: 'jci-cover' });
+    if (cover) {
+      banner.style.backgroundImage = 'url("' + cover + '")';
+      banner.style.backgroundPosition = FOCUS[d.coverFocus] || FOCUS.center;
+    } else {
+      banner.style.background = bannerBackground(d.bannerTheme);
+    }
+    var links = ['instagram', 'tiktok', 'facebook', 'youtube', 'x', 'website'].filter(function (key) { return String(d[key] || '').trim(); });
+    var names = { instagram: 'Instagram', tiktok: 'TikTok', facebook: 'Facebook', youtube: 'YouTube', x: 'X', website: 'Website' };
+    return h('div', { class: 'jci-shophead' }, [
+      banner,
+      h('div', { class: 'jci-shophead-body' }, [
+        photo ? h('img', { class: 'jci-avatar jci-shophead-avatar', src: photo, alt: '' }) : h('div', { class: 'jci-avatar jci-noimg jci-shophead-avatar', text: String(d.shopName || state.seller.firstName || '?').slice(0, 1) }),
+        h('div', { class: 'jci-shophead-text' }, [
+          h('strong', { class: 'jci-shophead-name', text: d.shopName || 'Your shop name' }),
+          d.bio ? h('p', { class: 'jci-shophead-bio', text: d.bio }) : null,
+          links.length ? h('div', { class: 'jci-shophead-links' }, links.map(function (key) { return h('span', { text: names[key] }); })) : null
+        ])
+      ])
+    ]);
+  }
+
   function renderProfileCard() {
     var p = (state.seller && state.seller.profile) || {};
     if (!showProfile) {
-      var socials = ['instagram', 'tiktok', 'facebook', 'youtube', 'website'].filter(function (key) { return p[key]; }).length;
+      var socials = ['instagram', 'tiktok', 'facebook', 'youtube', 'x', 'website'].filter(function (key) { return p[key]; }).length;
       var missing = [];
-      if (!p.photoUrl) missing.push('a photo');
+      if (!p.coverUrl) missing.push('a cover photo');
+      if (!p.photoUrl) missing.push('a profile photo');
       if (!p.bio) missing.push('a few words about you');
       if (!socials) missing.push('your social media');
       return h('div', { class: 'jci-card' }, [
-        h('div', { class: 'jci-profile-head' }, [
-          p.photoUrl ? h('img', { class: 'jci-avatar', src: p.photoUrl, alt: '' }) : h('div', { class: 'jci-avatar jci-noimg', text: (state.seller.firstName || '?').slice(0, 1) }),
-          h('div', {}, [
-            h('h2', { text: p.shopName || 'Your profile', style: 'margin:0' }),
-            h('p', { class: 'jci-muted', style: 'margin:4px 0 0', text: missing.length ? 'Add ' + missing.join(', ') + ' to your shop page.' : 'Your shop page shows your photo, your story and your links.' })
-          ])
-        ]),
+        h('h2', { text: 'Your shop page' }),
+        shopHeader(p, p.coverUrl, p.photoUrl),
+        h('p', { class: 'jci-muted', style: 'margin:12px 0 0', text: missing.length ? 'Add ' + missing.join(', ') + ' to make it yours.' : 'This is the top of your shop page.' }),
         h('div', { class: 'jci-row', style: 'justify-content:flex-start;margin-top:12px' }, [
           h('button', { class: 'jci-btn secondary', type: 'button', text: 'Edit my profile', onclick: function () { showProfile = true; notice = null; render(); } })
         ])
       ]);
     }
 
-    if (!profileDraft) profileDraft = Object.assign({ photo: null, removePhoto: false }, p);
+    if (!profileDraft) profileDraft = Object.assign({ photo: null, removePhoto: false, cover: null, removeCover: false }, p, { coverFocus: p.coverFocus || 'center', bannerTheme: p.bannerTheme || 'brand' });
     var d = profileDraft;
-    var preview = d.photo ? URL.createObjectURL(d.photo) : (d.removePhoto ? '' : d.photoUrl);
-    var fileInput = h('input', { type: 'file', accept: 'image/*', style: 'position:absolute;inset:0;opacity:0;cursor:pointer' });
-    fileInput.addEventListener('change', function () {
-      if (fileInput.files && fileInput.files[0]) { d.photo = fileInput.files[0]; d.removePhoto = false; render(); }
-    });
+    function photoNow() { return d.photo ? URL.createObjectURL(d.photo) : (d.removePhoto ? '' : d.photoUrl); }
+    function coverNow() { return d.cover ? URL.createObjectURL(d.cover) : (d.removeCover ? '' : d.coverUrl); }
+    var previewBox = h('div');
+    function paint() { previewBox.textContent = ''; previewBox.appendChild(shopHeader(d, coverNow(), photoNow())); }
+
+    function fileButton(label, onFile) {
+      var input = h('input', { type: 'file', accept: 'image/*', style: 'position:absolute;inset:0;opacity:0;cursor:pointer' });
+      input.addEventListener('change', function () { if (input.files && input.files[0]) onFile(input.files[0]); });
+      return h('label', { class: 'jci-photo-btn', style: 'min-height:44px' }, [label, input]);
+    }
+    var hasCover = Boolean(coverNow());
+    var coverTools = [
+      fileButton(hasCover ? 'Change cover photo' : 'Add a cover photo', function (file) { d.cover = file; d.removeCover = false; render(); }),
+      hasCover ? h('button', { class: 'jci-link', type: 'button', text: 'Remove cover', onclick: function () { d.cover = null; d.removeCover = true; render(); } }) : null
+    ];
+    var focusButtons = hasCover ? h('div', { class: 'jci-field' }, [
+      h('span', {}, ['Show which part ', h('span', { class: 'jci-hint', text: 'the banner is wide, so the top or bottom of tall photos is cut off' })]),
+      h('div', { class: 'jci-units', role: 'group', 'aria-label': 'Cover position' }, ['top', 'center', 'bottom'].map(function (key) {
+        return h('button', { type: 'button', text: key === 'top' ? 'Top' : key === 'center' ? 'Middle' : 'Bottom', 'aria-pressed': d.coverFocus === key ? 'true' : 'false', onclick: function () { d.coverFocus = key; render(); } });
+      }))
+    ]) : null;
+    var swatches = h('div', { class: 'jci-field' }, [
+      h('span', {}, ['Banner colour ', h('span', { class: 'jci-hint', text: hasCover ? 'shown if you remove the cover photo' : 'shown when there is no cover photo' })]),
+      h('div', { class: 'jci-swatches', role: 'radiogroup', 'aria-label': 'Banner colour' }, BANNERS.map(function (b) {
+        var on = d.bannerTheme === b[0];
+        var sw = h('button', { type: 'button', class: 'jci-swatch' + (on ? ' on' : ''), role: 'radio', 'aria-checked': on ? 'true' : 'false', 'aria-label': b[1], title: b[1], onclick: function () { d.bannerTheme = b[0]; render(); } });
+        sw.style.background = b[2];
+        return sw;
+      }))
+    ]);
+    var hasPhoto = Boolean(photoNow());
+
     var form = h('form', {
       class: 'jci-form',
+      oninput: paint,
       onsubmit: function (event) {
         event.preventDefault();
         run(function () {
           var data = new FormData();
           data.append('operation', 'profile');
-          ['shopName', 'bio', 'instagram', 'tiktok', 'facebook', 'youtube', 'website', 'otherSites'].forEach(function (key) { data.append(key, d[key] || ''); });
+          ['shopName', 'bio', 'instagram', 'tiktok', 'facebook', 'youtube', 'x', 'website', 'otherSites', 'coverFocus', 'bannerTheme'].forEach(function (key) { data.append(key, d[key] || ''); });
           if (state.seller.storePath) data.append('shopHandle', d.shopHandle || '');
           if (d.photo) data.append('photo', d.photo, d.photo.name || 'profile.jpg');
           if (d.removePhoto) data.append('removePhoto', 'true');
+          if (d.cover) data.append('cover', d.cover, d.cover.name || 'cover.jpg');
+          if (d.removeCover) data.append('removeCover', 'true');
           return send(data);
         });
       }
     }, [
-      h('div', { class: 'jci-profile-head' }, [
-        preview ? h('img', { class: 'jci-avatar', src: preview, alt: '' }) : h('div', { class: 'jci-avatar jci-noimg', text: (state.seller.firstName || '?').slice(0, 1) }),
-        h('div', { style: 'display:grid;gap:8px' }, [
-          h('label', { class: 'jci-photo-btn', style: 'min-height:44px' }, [preview ? 'Change photo' : 'Add a photo', fileInput]),
-          preview ? h('button', { class: 'jci-link', type: 'button', text: 'Remove photo', onclick: function () { d.photo = null; d.removePhoto = true; render(); } }) : null
-        ])
+      h('fieldset', { class: 'jci-fieldset' }, [
+        h('legend', { text: 'Cover photo' }),
+        h('div', { class: 'jci-actions', style: 'margin:0' }, coverTools),
+        h('p', { class: 'jci-hint', style: 'margin:0', text: 'A wide photo works best: 1600 × 400 or bigger. Your items, your space, or your logo.' }),
+        focusButtons,
+        swatches
       ]),
-      h('p', { class: 'jci-hint', style: 'margin:0', text: 'A photo of you or your logo. It is the picture on your shop page.' })
+      h('fieldset', { class: 'jci-fieldset' }, [
+        h('legend', { text: 'Profile photo' }),
+        h('div', { class: 'jci-actions', style: 'margin:0' }, [
+          fileButton(hasPhoto ? 'Change photo' : 'Add a photo', function (file) { d.photo = file; d.removePhoto = false; render(); }),
+          hasPhoto ? h('button', { class: 'jci-link', type: 'button', text: 'Remove photo', onclick: function () { d.photo = null; d.removePhoto = true; render(); } }) : null
+        ]),
+        h('p', { class: 'jci-hint', style: 'margin:0', text: 'You or your logo. It sits in the circle on your banner.' })
+      ])
     ].concat(withShopLink(profileFields(d), d)).concat([
       h('div', { class: 'jci-actions' }, [
-        h('button', { class: 'jci-btn', type: 'submit', disabled: busy, text: busy ? 'Saving\u2026' : 'Save profile' }),
+        h('button', { class: 'jci-btn', type: 'submit', disabled: busy, text: busy ? 'Saving…' : 'Save profile' }),
         h('button', { class: 'jci-btn secondary', type: 'button', disabled: busy, text: 'Cancel', onclick: function () { showProfile = false; profileDraft = null; render(); } })
       ])
     ]));
+    paint();
     return h('div', { class: 'jci-card' }, [
-      h('h2', { text: 'Your profile' }),
-      h('p', { class: 'jci-muted', text: 'This is what buyers see on your shop page. Your email, phone and address are never shown.' }),
+      h('h2', { text: 'Edit my profile' }),
+      h('p', { class: 'jci-muted', text: 'This is the top of your shop page. It changes here as you type. Your email, phone and address are never shown.' }),
+      h('div', { class: 'jci-sticky-preview' }, [previewBox]),
       form
     ]);
   }
@@ -939,23 +1033,39 @@ export const SELLER_PAGE_LIQUID = String.raw`
     var path = state.seller && state.seller.storePath;
     if (!path) return null;
     var url = window.location.origin + path;
-    var copied = h('span', { class: 'jci-hint', text: '' });
-    function share() {
-      if (navigator.share) {
-        navigator.share({ title: 'My shop on ' + (state.shopName || 'the store'), url: url }).catch(function () {});
-        return;
-      }
-      if (navigator.clipboard) {
-        navigator.clipboard.writeText(url).then(function () { copied.textContent = 'Link copied.'; });
-      }
+    // Copies the link, like a Share button in a seller dashboard.
+    function copyText(text) {
+      if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+      return new Promise(function (resolve, reject) {
+        var box = document.createElement('textarea');
+        box.value = text;
+        box.setAttribute('readonly', '');
+        box.style.position = 'fixed';
+        box.style.opacity = '0';
+        document.body.appendChild(box);
+        box.select();
+        var ok = false;
+        try { ok = document.execCommand('copy'); } catch (error) { ok = false; }
+        document.body.removeChild(box);
+        if (ok) resolve(); else reject(new Error('copy failed'));
+      });
     }
+    var shareButton = h('button', { class: 'jci-btn', type: 'button', text: 'Share my shop' });
+    shareButton.addEventListener('click', function () {
+      copyText(url).then(function () {
+        shareButton.textContent = '\u2713 Link copied';
+      }, function () {
+        shareButton.textContent = url;
+      }).then(function () {
+        setTimeout(function () { shareButton.textContent = 'Share my shop'; }, 2000);
+      });
+    });
     return h('div', { class: 'jci-card' }, [
       h('h2', { text: 'Your shop' }),
       h('p', { text: 'All your live items are on your own page in the store. Share the link on your socials so people can shop your items.' }),
       h('div', { class: 'jci-row', style: 'justify-content:flex-start' }, [
         h('a', { class: 'jci-btn secondary', href: path, text: 'See my shop' }),
-        h('button', { class: 'jci-btn', type: 'button', text: 'Share my shop', onclick: share }),
-        copied
+        shareButton
       ])
     ]);
   }

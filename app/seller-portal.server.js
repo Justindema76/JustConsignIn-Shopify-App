@@ -578,7 +578,7 @@ export async function applyToSell(admin, customerId, input) {
 // Social media and websites become links when we can tell what they are;
 // otherwise their words are kept as typed. Never rejects anything.
 function linkSocials(application) {
-  for (const kind of ['instagram', 'facebook', 'tiktok', 'youtube']) {
+  for (const kind of ['instagram', 'facebook', 'tiktok', 'youtube', 'x']) {
     if (application[kind]) application[kind] = toProfileLink(kind, application[kind]) || application[kind];
   }
   if (application.website) application.website = toProfileLink('', application.website) || application.website;
@@ -586,7 +586,7 @@ function linkSocials(application) {
   return application;
 }
 
-const PROFILE_FIELDS = ['shopName', 'bio', 'instagram', 'tiktok', 'facebook', 'youtube', 'website'];
+const PROFILE_FIELDS = ['shopName', 'bio', 'instagram', 'tiktok', 'facebook', 'youtube', 'x', 'website', 'coverFocus', 'bannerTheme'];
 
 // What a seller sees in their "Your profile" form.
 function sellerProfile(seller) {
@@ -595,6 +595,7 @@ function sellerProfile(seller) {
     ...Object.fromEntries(PROFILE_FIELDS.map((key) => [key, application[key] || ''])),
     otherSites: application.otherSites.join('\n'),
     photoUrl: application.photoUrl || '',
+    coverUrl: application.coverUrl || '',
     shopHandle: sellerStoreHandle({ ...seller.details, number: seller.number }),
   };
 }
@@ -660,6 +661,15 @@ export async function updateProfile(admin, customerId, form) {
     next.photoUrl = await photoUrlFor(admin, fileId);
   } else if (form.get('removePhoto') === 'true') {
     next.photoUrl = '';
+  }
+  const cover = form.get('cover');
+  if (cover instanceof File && cover.size > 0) {
+    if (!String(cover.type).startsWith('image/')) throw new SellerError('The cover photo must be an image.');
+    if (cover.size > MAX_PHOTO_BYTES) throw new SellerError('The cover photo must be smaller than 10 MB.');
+    const fileId = await uploadPhoto(admin, cover, `${next.shopName || seller.firstName} cover`);
+    next.coverUrl = await photoUrlFor(admin, fileId);
+  } else if (form.get('removeCover') === 'true') {
+    next.coverUrl = '';
   }
 
   const details = { ...seller.details, sellerApplication: next };

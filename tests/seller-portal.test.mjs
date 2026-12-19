@@ -338,6 +338,7 @@ test('saved seller and item details keep every field when saved again', async ()
       tiktok: 'https://tiktok.com/@a', youtube: 'https://youtube.com/@a', website: 'https://a.ca',
       shopName: 'A Shop', shopHandle: 'a-shop', oldShopHandles: ['seller-1'], bio: 'Hi.', photoUrl: 'https://cdn.shopify.com/a.jpg',
       otherSites: ['https://ebay.ca/a'], agreedAt: '2026-12-17T00:00:00Z',
+      x: 'https://x.com/a', coverUrl: 'https://cdn.shopify.com/c.jpg', coverFocus: 'bottom', bannerTheme: 'night',
     },
   };
   const sellerAgain = rd.parseConsignorDetails(rd.consignorDetails(rd.parseConsignorDetails(rd.consignorDetails(seller))));
@@ -475,9 +476,9 @@ test('each seller gets their own store page, with socials only when given', asyn
   const plain = store.sellerStoreDescription({ firstName: 'Jane', lastName: 'Doe', city: 'Hamilton', province: 'ON' });
   assert.match(plain, /shipping from Hamilton, ON/);
   assert.doesNotMatch(plain, /Follow/);
-  const social = store.sellerStoreDescription({ firstName: 'Jane', sellerApplication: { instagram: 'https://instagram.com/jane', facebook: 'not a link' } });
-  assert.match(social, /href="https:\/\/instagram.com\/jane"/);
-  assert.doesNotMatch(social, /Facebook/);
+  // Links are their own shop page field now, not part of the page text.
+  const social = store.sellerStoreDescription({ firstName: 'Jane', sellerApplication: { instagram: 'https://instagram.com/jane' } });
+  assert.doesNotMatch(social, /instagram/);
   assert.doesNotMatch(store.sellerStoreDescription({ firstName: '<b>x</b>' }), /<b>/);
 });
 
@@ -503,9 +504,7 @@ test('a seller shop page shows their shop name, bio and every social they add', 
   const html = store.sellerStoreDescription(seller);
   assert.match(html, /class="jci-seller-bio"><p>Vintage tees.<\/p><p>Ships fast.<\/p>/);
   assert.match(html, /class="jci-seller-from">Items from Jane D., shipping from Hamilton, ON/);
-  assert.match(html, /jci-follow--tiktok[^>]+tiktok.com\/@jane/);
-  assert.match(html, /YouTube/);
-  assert.match(html, /Website/);
+  assert.equal(toProfileLink('x', '@jane'), 'https://x.com/jane');
   assert.equal(cleanSellerApplication({ photoUrl: 'javascript:alert(1)' }).photoUrl, '');
   const { sellerProductValues } = await import('../app/seller-metafields.server.js');
   const values = sellerProductValues(seller);

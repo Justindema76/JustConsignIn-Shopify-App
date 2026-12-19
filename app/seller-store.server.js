@@ -98,6 +98,7 @@ export const SELLER_SOCIALS = [
   ['tiktok', 'TikTok'],
   ['facebook', 'Facebook'],
   ['youtube', 'YouTube'],
+  ['x', 'X'],
   ['website', 'Website'],
 ];
 
@@ -120,10 +121,7 @@ export function sellerStoreDescription(consignor = {}) {
     parts.push(`<div class="jci-seller-bio">${paragraphs}</div>`);
   }
   parts.push(`<p class="jci-seller-from">Items from ${escapeHtml(sellerShortName(consignor))}${where ? `, shipping from ${escapeHtml(where)}` : ''}.</p>`);
-  const socials = sellerSocialLinks(consignor).map((entry) => (
-    `<a class="jci-follow jci-follow--${entry.key}" href="${escapeHtml(entry.href)}" target="_blank" rel="noopener nofollow">${entry.label}</a>`
-  ));
-  if (socials.length) parts.push(`<p class="jci-seller-follow">Follow: ${socials.join(' ')}</p>`);
+  // Their links are shown from the shop page's "Seller links" field.
   return parts.join('');
 }
 
