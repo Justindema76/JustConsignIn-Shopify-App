@@ -180,3 +180,36 @@ export async function moveAllSellerStock(admin, locationId) {
   }
   return result;
 }
+
+// An item sold outside Shopify (Facebook, in person, another site): take
+// its stock to 0 everywhere so nobody can buy it again on the store or at
+// the counter. Returns what happened; never throws.
+export async function clearProductStock(admin, productId) {
+  if (!productId) return { cleared: false, reason: 'no product' };
+  try {
+    const data = await graphql(admin, LEVELS_QUERY, { id: productId });
+    const item = data.product?.variants?.nodes?.[0]?.inventoryItem;
+    if (!item) return { cleared: false, reason: 'no product' };
+    const stocked = item.inventoryLevels.nodes.filter((level) => quantity(level, 'available') !== 0);
+    if (!stocked.length) return { cleared: true };
+    const set = await graphql(admin, SET_MUTATION, {
+      input: {
+        name: 'available',
+        reason: 'correction',
+        quantities: stocked.map((level) => ({
+          inventoryItemId: item.id,
+          locationId: level.location.id,
+          quantity: 0,
+          changeFromQuantity: quantity(level, 'available'),
+        })),
+      },
+      key: randomUUID(),
+    });
+    const errors = set.inventorySetQuantities?.userErrors || [];
+    if (errors.length) throw new Error(errors.map((error) => error.message).join(', '));
+    return { cleared: true };
+  } catch (error) {
+    console.warn('Could not clear stock for an item sold elsewhere', productId, error?.message);
+    return { cleared: false, reason: error?.message || 'error' };
+  }
+}

@@ -14,6 +14,7 @@ function formatStatusDate(value) {
 export default function ManualSaleStatus({
   item,
   allowManualSale = true,
+  linkedToShopify = false,
   onMarkSold,
   onStartPayout,
   onOpenPayoutReceipt,
@@ -47,7 +48,7 @@ export default function ManualSaleStatus({
     <div className="consignment-status-card">
       {!isSold && allowManualSale && (
         <div className="consignment-manual-sale">
-          <div className="consignment-manual-sale-copy"><strong>Manual sale</strong><span>Only use for a sale outside Shopify.</span></div>
+          <div className="consignment-manual-sale-copy"><strong>Sold somewhere else?</strong><span>{linkedToShopify ? "For a sale outside Shopify, like Facebook or in person. It is taken off sale in Shopify so it can't sell twice." : "Record a sale here."}</span></div>
           <div className="consignment-manual-sale-controls">
             <div className="consignment-field"><label className="consignment-label">Sale price</label><input className="consignment-input" type="number" inputMode="decimal" min="0" step="0.01" value={salePrice} onChange={(event) => setSalePrice(event.target.value)} disabled={statusSaving} /></div>
             <button type="button" className="consignment-btn consignment-sold-btn" disabled={statusSaving || salePrice === ""} onClick={handleSold}>{statusSaving ? "Saving…" : "Sold"}</button>

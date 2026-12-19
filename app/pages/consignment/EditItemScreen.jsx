@@ -135,7 +135,10 @@ export default function EditItemScreen({
   const menuRef = useRef(null);
 
   const isSold = item.status === 'Sold' || Boolean(item.dateSold);
-  const allowManualSale = !tier2Enabled || !item.shopifyProductId;
+  // Every item can be recorded as sold somewhere else (Facebook, in
+  // person). A Shopify-linked item is then taken off sale in Shopify.
+  const allowManualSale = true;
+  const linkedToShopify = tier2Enabled && Boolean(item.shopifyProductId);
   const canSave = form.description.trim() && form.price !== '';
   const title =
     item.shopifyTitle || item.description || `Item ${item.itemNumber}`;
@@ -330,13 +333,13 @@ export default function EditItemScreen({
             </div>
           )}
 
-          {/* Items linked to a Shopify product sell through Shopify, so they
-              have no manual sale box. Manual items (every Starter item, and
-              Growth items not linked to Shopify) record sales here. */}
+          {/* Record a sale made outside Shopify. Shopify sales come in by
+              themselves from orders. */}
           {(isSold || allowManualSale) && (
             <ManualSaleStatus
               item={item}
               allowManualSale={allowManualSale}
+              linkedToShopify={linkedToShopify}
               onMarkSold={(itemId, details) =>
                 onUpdateStatus(itemId, 'Sold', details)
               }

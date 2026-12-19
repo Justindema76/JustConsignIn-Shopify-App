@@ -7,7 +7,7 @@ import { isSold } from '../lib/consignmentHelpers';
 import { NOT_SELLER_ITEM_TAGS, SELLER_ITEM_TAGS, sellerListing, sellerSeo } from '../lib/itemFields';
 import { ensureSellerStore } from '../seller-store.server';
 import { setSellerProductFields } from '../seller-metafields.server';
-import { moveSellerStock } from '../seller-stock.server';
+import { clearProductStock, moveSellerStock } from '../seller-stock.server';
 import {
   DECLINED,
   SUBMITTED,
@@ -2266,6 +2266,19 @@ export async function action({ request }) {
       const payoutAmount = paid
         ? (salePrice * Number(existing.commissionPct || 0)) / 100
         : 0;
+
+      // Sold outside Shopify (Facebook, in person…) while still listed on
+      // Shopify: take it off sale there first, so it can't sell twice.
+      const wasSold = existing.status === 'Sold' || Boolean(existing.dateSold);
+      if (sold && !wasSold && existing.shopifyProductId && !existing.orderId) {
+        const cleared = await clearProductStock(admin, existing.shopifyProductId);
+        if (!cleared.cleared) {
+          return Response.json(
+            { error: `Could not take it off sale in Shopify, so it was not marked sold: ${cleared.reason}` },
+            { status: 502 },
+          );
+        }
+      }
 
       const saved = await upsert(
         admin,
