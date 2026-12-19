@@ -196,7 +196,7 @@ export async function setSellerCollectionFields(admin, collectionId, consignor, 
 // One-time fill for products listed before these fields existed. Runs in
 // the background the first time the app loads, then marks the shop done so
 // it never runs again.
-const FILL_MARK = { namespace: 'jci_app', key: 'item_fields_filled', value: 'v2' };
+const FILL_MARK = { namespace: 'jci_app', key: 'item_fields_filled', value: 'v3' };
 const FILL_CHECK = `#graphql
   query ItemFieldsFilled { shop { id metafield(namespace: "jci_app", key: "item_fields_filled") { value } } publications(first: 20) { nodes { id name } } }
 `;
