@@ -64,7 +64,7 @@ export const action = async ({ request }) => {
       );
       // New or removed categories show up in the store menu.
       if (categoryNames(settings).join('|') !== categoryNames(before).join('|')) {
-        await syncStoreMenu(admin, categoryNames(settings)).catch((error) => console.warn('Menu sync', error?.message));
+        await syncStoreMenu(admin, settings.categories || []).catch((error) => console.warn('Menu sync', error?.message));
       }
       // A new seller location: move the seller items already listed there.
       let moved = null;

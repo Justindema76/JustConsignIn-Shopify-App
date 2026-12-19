@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useFetcher, useLoaderData, useNavigate } from 'react-router';
 import { authenticate } from '../shopify.server';
 import Header from '../components/consignment/Header';
-import { categoryNames, getSellerProgram } from '../seller-program.server';
+import { getSellerProgram } from '../seller-program.server';
 import { MenuError, defaultMenu, ensureStoreMenu, saveStoreMenu, syncCategories } from '../store-menu.server';
 import '../styles/consignment-global.css';
 import '../styles/consignment-approvals.css';
@@ -19,20 +19,27 @@ const PAGES_QUERY = `#graphql
   }
 `;
 
+async function loadPages(admin) {
+  const payload = await admin.graphql(PAGES_QUERY).then((response) => response.json()).catch(() => ({}));
+  return {
+    handles: (payload.data?.pages?.nodes || []).map((node) => node.handle),
+    choices: [
+      { title: 'All items', url: '/collections/all' },
+      ...(payload.data?.collections?.nodes || []).map((node) => ({ title: node.title, url: `/collections/${node.handle}` })),
+      ...(payload.data?.pages?.nodes || []).map((node) => ({ title: node.title, url: `/pages/${node.handle}` })),
+      { title: 'Sell with us', url: '/apps/sell' },
+      { title: 'Watch list', url: '/apps/sell/watchlist' },
+      { title: 'My account', url: '/account' },
+    ],
+  };
+}
+
 export const loader = async ({ request }) => {
   const { admin, session } = await authenticate.admin(request);
   const program = await getSellerProgram(admin);
-  const categories = categoryNames(program.settings);
-  const items = await ensureStoreMenu(admin, categories, session.shop);
-  const pages = await admin.graphql(PAGES_QUERY).then((response) => response.json()).then((payload) => [
-    { title: 'All items', url: '/collections/all' },
-    ...(payload.data?.collections?.nodes || []).map((node) => ({ title: node.title, url: `/collections/${node.handle}` })),
-    ...(payload.data?.pages?.nodes || []).map((node) => ({ title: node.title, url: `/pages/${node.handle}` })),
-    { title: 'Sell with us', url: '/apps/sell' },
-    { title: 'Watch list', url: '/apps/sell/watchlist' },
-    { title: 'My account', url: '/account' },
-  ]).catch(() => []);
-  return { items, categories, pages };
+  const pages = await loadPages(admin);
+  const items = await ensureStoreMenu(admin, program.settings.categories || [], session.shop, pages.handles);
+  return { items, pages: pages.choices };
 };
 
 export const action = async ({ request }) => {
@@ -40,16 +47,14 @@ export const action = async ({ request }) => {
   const form = await request.formData();
   try {
     const intent = form.get('intent');
+    const categories = (await getSellerProgram(admin)).settings.categories || [];
     if (intent === 'reset') {
-      const categories = categoryNames((await getSellerProgram(admin)).settings);
-      const items = await saveStoreMenu(admin, defaultMenu(categories), session.shop);
+      const pages = await loadPages(admin);
+      const items = await saveStoreMenu(admin, defaultMenu(categories, pages.handles), session.shop);
       return { ok: true, items, message: 'Menu rebuilt from your categories.' };
     }
     let items = JSON.parse(String(form.get('items') || '[]'));
-    if (intent === 'add-categories') {
-      const categories = categoryNames((await getSellerProgram(admin)).settings);
-      items = syncCategories(items, categories);
-    }
+    if (intent === 'add-categories') items = syncCategories(items, categories);
     const saved = await saveStoreMenu(admin, items, session.shop);
     return { ok: true, items: saved, message: 'Menu saved. Your store shows it now.' };
   } catch (error) {
@@ -162,6 +167,7 @@ export default function StoreMenuRoute() {
   const fetcher = useFetcher();
   const [items, setItems] = useState(data.items);
   const [changed, setChanged] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   const busy = fetcher.state !== 'idle';
   useEffect(() => {
     if (fetcher.data?.ok && fetcher.data.items) { setItems(fetcher.data.items); setChanged(false); }
@@ -193,7 +199,15 @@ export default function StoreMenuRoute() {
           <button className="consignment-btn primary" type="button" disabled={busy || !changed} onClick={() => submit('save')}>{busy ? 'Saving…' : 'Save menu'}</button>
           <button className="consignment-btn secondary" type="button" disabled={busy} onClick={() => update([...items, { title: '', url: '', inBar: true, inDrawer: true, highlight: false, style: 'link', children: [] }])}>Add a link</button>
           <button className="consignment-btn secondary" type="button" disabled={busy} onClick={() => submit('add-categories')}>Add missing categories</button>
-          <button className="consignment-btn secondary" type="button" disabled={busy} onClick={() => { if (window.confirm('Replace the whole menu with a fresh one built from your categories?')) submit('reset'); }}>Start over</button>
+          {confirmReset ? (
+            <>
+              <span className="consignment-approval-meta">Replace the whole menu with a fresh one from your categories?</span>
+              <button className="consignment-btn primary" type="button" disabled={busy} onClick={() => { setConfirmReset(false); submit('reset'); }}>Yes, start over</button>
+              <button className="consignment-btn secondary" type="button" onClick={() => setConfirmReset(false)}>Keep my menu</button>
+            </>
+          ) : (
+            <button className="consignment-btn secondary" type="button" disabled={busy} onClick={() => setConfirmReset(true)}>Start over</button>
+          )}
         </div>
         {items.map((item, index) => (
           <ItemEditor

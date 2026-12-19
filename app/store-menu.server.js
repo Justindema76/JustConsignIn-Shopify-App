@@ -6,6 +6,7 @@
 // and adding or removing a category in Settings updates the menu.
 
 import { categoryHandle } from './category-collections.server.js';
+import { AGE_GROUPS, ITEM_TYPES, guessKind, kindOf } from './lib/recordDetails.js';
 
 const TYPE = 'jci_menu';
 const HANDLE = 'main';
@@ -133,6 +134,14 @@ export function cleanMenu(items) {
 
 // --- Default menu, built from the store's categories --------------------------
 
+function q(value) {
+  return encodeURIComponent(value).replace(/\(/g, '%28').replace(/\)/g, '%29');
+}
+
+function filterGroup(heading, base, field, values) {
+  return { heading, links: values.map((value) => ({ title: value, url: `${base}?filter.p.m.item.${field}=${q(value)}` })) };
+}
+
 function shopByGroup(base) {
   const join = base.includes('?') ? '&' : '?';
   return {
@@ -141,11 +150,38 @@ function shopByGroup(base) {
       { title: 'New arrivals', url: `${base}${join}sort_by=created-descending` },
       { title: 'Under $250', url: `${base}${join}filter.v.price.lte=250` },
       { title: 'Under $500', url: `${base}${join}filter.v.price.lte=500` },
+      { title: 'Like new', url: `${base}${join}filter.p.m.item.condition=Like%20new` },
     ],
   };
 }
 
-export function categoryItem(name) {
+const WITH_AGE = ['clothing', 'shoes', 'collectibles', 'accessories'];
+const WITH_FOR = ['clothing', 'shoes', 'accessories'];
+const WITH_SPORT = ['memorabilia', 'cards'];
+const WITH_SIGNED = ['memorabilia', 'cards', 'collectibles'];
+const SPORTS = ['Hockey', 'Baseball', 'Football', 'Basketball', 'Soccer'];
+
+// The sub-links match what sellers and the store fill in on each item
+// (type, age, who it's for, sport, signed), so every link finds items.
+export function categoryGroups(kind, base) {
+  const groups = [];
+  if (kind !== 'other' && ITEM_TYPES[kind]) groups.push(filterGroup('Type', base, 'item_type', ITEM_TYPES[kind]));
+  if (WITH_AGE.includes(kind)) groups.push(filterGroup('Age', base, 'age_group', AGE_GROUPS.filter((age) => age !== 'All ages')));
+  if (WITH_FOR.includes(kind)) groups.push(filterGroup('For', base, 'department', ['Men', 'Women', 'Unisex']));
+  if (WITH_SPORT.includes(kind)) groups.push(filterGroup('Sport', base, 'sport', SPORTS));
+  if (WITH_SIGNED.includes(kind)) groups.push({ heading: 'Signed', links: [{ title: 'Signed items', url: `${base}?filter.p.m.item.signed=Yes` }] });
+  groups.push(shopByGroup(base));
+  return groups;
+}
+
+function categoryEntry(category) {
+  const name = typeof category === 'string' ? category : category?.name;
+  const kind = kindOf((typeof category === 'object' && category?.kind) || guessKind(name));
+  return { name: String(name || '').trim(), kind };
+}
+
+export function categoryItem(category) {
+  const { name, kind } = categoryEntry(category);
   const handle = categoryHandle(name);
   const url = `/collections/${handle}`;
   return {
@@ -157,26 +193,35 @@ export function categoryItem(name) {
     highlight: false,
     style: 'link',
     allLabel: `Shop all ${name.toLowerCase()}`,
-    children: [shopByGroup(url)],
+    children: categoryGroups(kind, url),
     source: 'category',
   };
 }
 
-export function defaultMenu(categories = []) {
+// pages: the store's page handles, so links only point at pages that exist.
+export function defaultMenu(categories = [], pages = []) {
+  const has = (handle) => pages.includes(handle);
+  const plain = (title, url) => ({ title, url, inBar: false, inDrawer: true, highlight: false, style: 'link', children: [] });
   return [
     {
-      title: 'Shop all', url: '/collections/all', inBar: false, inDrawer: true, highlight: false, style: 'link',
-      children: [{ heading: '', links: [
+      title: 'Shop all', url: '/collections/all', inBar: false, inDrawer: true, highlight: false, style: 'link', allLabel: 'Shop all items',
+      children: [{ heading: 'Shop', links: [
         { title: 'All items', url: '/collections/all' },
         { title: 'New arrivals', url: '/collections/all?sort_by=created-descending' },
         { title: 'Under $250', url: '/collections/all?filter.v.price.lte=250' },
         { title: 'Under $500', url: '/collections/all?filter.v.price.lte=500' },
+        { title: 'Like new', url: '/collections/all?filter.p.m.item.condition=Like%20new' },
       ] }],
     },
-    ...categories.map(categoryItem),
+    ...categories.map(categoryItem).filter((item) => item.title),
     { title: 'Deals', url: '/collections/all?sort_by=price-ascending', inBar: true, inDrawer: false, highlight: true, style: 'link', children: [] },
-    { title: 'My account', url: '/account', inBar: false, inDrawer: true, highlight: false, style: 'link', children: [] },
-    { title: 'Sell with us', url: '/apps/sell', inBar: false, inDrawer: true, highlight: false, style: 'button', children: [] },
+    plain('Under $250', '/collections/all?filter.v.price.lte=250'),
+    plain('My account', '/account'),
+    ...(has('how-it-works') ? [plain('How it works', '/pages/how-it-works')] : []),
+    ...(has('faq') ? [plain('FAQ', '/pages/faq')] : []),
+    has('consign')
+      ? { ...plain('Consign with us', '/pages/consign'), style: 'button' }
+      : { ...plain('Sell with us', '/apps/sell'), style: 'button' },
   ];
 }
 
@@ -184,10 +229,10 @@ export function defaultMenu(categories = []) {
 // drops categories the app added that are no longer in the list. Items the
 // owner added or changed by hand stay.
 export function syncCategories(items, categories = []) {
-  const wanted = new Map(categories.map((name) => [categoryHandle(name), name]));
+  const wanted = new Map(categories.map((category) => [categoryHandle(categoryEntry(category).name), category]));
   const kept = items.filter((item) => item.source !== 'category' || wanted.has(item.collection));
   const have = new Set(kept.map((item) => item.collection).filter(Boolean));
-  const missing = [...wanted.entries()].filter(([handle]) => !have.has(handle)).map(([, name]) => categoryItem(name));
+  const missing = [...wanted.entries()].filter(([handle]) => !have.has(handle)).map(([, category]) => categoryItem(category));
   if (!missing.length) return kept;
   let at = -1;
   kept.forEach((item, index) => { if (item.collection) at = index; });
@@ -221,10 +266,10 @@ export async function saveStoreMenu(admin, items, shop) {
 }
 
 // Makes sure the store has a menu; a new store gets one from its categories.
-export async function ensureStoreMenu(admin, categories, shop) {
+export async function ensureStoreMenu(admin, categories, shop, pages = []) {
   const current = await loadStoreMenu(admin, shop);
   if (current.exists && current.items.length) return current.items;
-  return saveStoreMenu(admin, defaultMenu(categories), shop);
+  return saveStoreMenu(admin, defaultMenu(categories, pages), shop);
 }
 
 // After the category list changes in Settings.
