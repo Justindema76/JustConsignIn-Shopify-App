@@ -1319,6 +1319,17 @@ async function syncPosProduct(admin, item, consignor, merchantName, { consignmen
       data.productSet.product.id,
     );
   }
+  // Photo descriptions follow the title, so a renamed item's photos don't
+  // keep describing it by its old name. The app has no separate photo
+  // description to keep.
+  const productTitle = String(item.shopifyTitle || item.description || '').trim().slice(0, 200);
+  const staleAlt = (Array.isArray(item.media) ? item.media : [])
+    .filter((entry) => String(entry?.id || '').startsWith('gid://shopify/MediaImage/') && String(entry.alt || '') !== productTitle);
+  if (productTitle && staleAlt.length) {
+    await adminGraphql(admin, `#graphql
+      mutation photoAlt($files: [FileUpdateInput!]!) { fileUpdate(files: $files) { userErrors { message } } }`,
+    { files: staleAlt.map((entry) => ({ id: entry.id, alt: productTitle })) }).catch(() => null);
+  }
   await publishResource(admin, data.productSet.product.id, publications, 'product');
   // Condition, size, colour, flaws and the rest as their own fields, for
   // the product page's details table and the store's filters.
