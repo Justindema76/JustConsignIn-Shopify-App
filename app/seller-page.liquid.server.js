@@ -106,6 +106,56 @@ export const SELLER_PAGE_LIQUID = String.raw`
   .jci-alert.error { background: #fee2e2; color: #7f1d1d; }
   .jci-alert.ok { background: #dcfce7; color: #14532d; }
 </style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,700;0,800;1,800;1,900&family=Open+Sans:wght@400;600;700&display=swap">
+<style>
+  /* Store look (from the design chat): purple, pink gradient, Montserrat headings, Open Sans text. */
+  .jci-sell { font-family: 'Open Sans', sans-serif; color: #14162b; }
+  .jci-sell h1, .jci-sell h2 { font-family: Montserrat, sans-serif; }
+  .jci-sell h1 { font-weight: 900; font-style: italic; font-size: 38px; line-height: 1.05; }
+  .jci-sell h2 { font-weight: 800; }
+  .jci-sell h3 { font-family: Montserrat, sans-serif; font-weight: 800; }
+  .jci-card { background: #fff; border: 1px solid #ece9f6; border-radius: 10px; box-shadow: 0 6px 18px rgba(91,47,214,.07); padding: 24px; }
+  .jci-btn { border: 0; border-radius: 6px; background: linear-gradient(90deg,#5b2fd6,#e8399a); color: #fff; font-family: Montserrat, sans-serif; font-weight: 700; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; min-height: 48px; padding: 0 22px; }
+  .jci-btn.secondary { background: #fff; color: #5b2fd6; box-shadow: inset 0 0 0 2px #5b2fd6; }
+  .jci-btn--small { min-height: 36px; padding: 0 14px; font-size: 11px; }
+  .jci-link { color: #5b2fd6; font-weight: 600; }
+  .jci-accountbar { background: #f3edfd; }
+  .jci-field { font-size: 13px; font-weight: 700; }
+  .jci-field input, .jci-field select, .jci-field textarea { border: 1.5px solid #d9d3f3; border-radius: 6px; color: #14162b; }
+  .jci-field input:focus, .jci-field select:focus, .jci-field textarea:focus { outline: 2px solid #5b2fd6; outline-offset: 1px; border-color: #5b2fd6; }
+  .jci-fieldset { padding-top: 16px; border-top: 1px solid #ece9f6; }
+  .jci-form > .jci-fieldset:first-child { padding-top: 0; border-top: 0; }
+  .jci-fieldset legend, .jci-optional-title { font-family: Montserrat, sans-serif; font-weight: 800; font-size: 16px; }
+  .jci-hint { color: #5a5d75; opacity: 1; }
+  .jci-muted { color: #5a5d75; opacity: 1; }
+  .jci-tag { border: 1.5px solid #d9d3f3; background: #fff; font-weight: 600; font-size: 14px; }
+  .jci-tag:has(input:checked) { background: #5b2fd6; border-color: #5b2fd6; color: #fff; }
+  .jci-tag input { accent-color: #fff; }
+  .jci-check input { accent-color: #5b2fd6; }
+  .jci-chip { border: 1.5px solid #d9d3f3; background: #fff; font-weight: 600; font-size: 13px; }
+  .jci-chip.on { background: #5b2fd6; border-color: #5b2fd6; color: #fff; }
+  .jci-units button[aria-pressed=true] { background: #5b2fd6; }
+  .jci-stat { background: #fff; border: 1px solid #ece9f6; border-radius: 10px; padding: 16px 18px; }
+  .jci-stat span { font-size: 12px; font-weight: 600; color: #5a5d75; }
+  .jci-stat b { font-family: Montserrat, sans-serif; font-weight: 900; font-style: italic; font-size: 28px; color: #5b2fd6; }
+  .jci-item { border: 0; border-top: 1px solid #ece9f6; border-radius: 0; padding: 12px 0; }
+  .jci-item h3 { font-size: 15px; }
+  .jci-item.urgent { border: 2px solid #e8399a; border-radius: 10px; padding: 12px; }
+  .jci-item img, .jci-item .jci-noimg { border-radius: 6px; background: #ece6fb; }
+  .jci-badge { border-radius: 999px; padding: 4px 10px; }
+  .jci-badge.waiting { background: #f3edfd; color: #5b2fd6; }
+  .jci-badge.live, .jci-badge.shipped { background: #e5f6ee; color: #137a4a; }
+  .jci-badge.to_ship { background: #fff1d6; color: #8a5a00; }
+  .jci-badge.sold, .jci-badge.paid { background: #14162b; color: #fff; }
+  .jci-badge.declined, .jci-badge.late { background: #fde8ec; color: #b0213e; }
+  .jci-alert { border-radius: 8px; font-weight: 400; line-height: 1.5; }
+  .jci-alert.error { background: #fff1d6; color: #6b4700; }
+  .jci-alert.ok { background: #e5f6ee; color: #0f5f3a; }
+  .jci-photo-btn { border-color: #c9bff2; color: #5b2fd6; }
+  .jci-avatar.jci-noimg { background: linear-gradient(135deg,#1fa2e8,#5b2fd6,#e8399a); color: #fff; font-family: Montserrat, sans-serif; font-weight: 900; font-style: italic; }
+  .jci-terms { background: #f6f4fc; }
+  @media (max-width: 600px) { .jci-sell h1 { font-size: 30px; } .jci-card { padding: 18px 14px; } }
+</style>
 
 <div class="jci-sell" id="jci-sell" aria-live="polite">
   <p class="jci-muted">Loading...</p>
@@ -321,7 +371,12 @@ export const SELLER_PAGE_LIQUID = String.raw`
       }
     }, [
       h('fieldset', { class: 'jci-fieldset' }, [
-        h('legend', { text: 'About you' }),
+        h('legend', { text: 'Your shop' }),
+        h('p', { class: 'jci-hint', style: 'margin:0', text: 'Shown on the store. Optional, but the more you add the better. It goes on your own shop page in the store so buyers can get to know you and follow you, and it helps us approve you faster. You can add a photo and change all of this later.' })
+      ].concat(profileFields(d))),
+      h('fieldset', { class: 'jci-fieldset' }, [
+        h('legend', { text: 'Your details' }),
+        h('p', { class: 'jci-hint', style: 'margin:0', text: 'Private. Only the store sees these, never buyers.' }),
         h('div', { class: 'jci-grid2' }, [
           field('First name', input('firstName', { autocomplete: 'given-name', required: true })),
           field('Last name', input('lastName', { autocomplete: 'family-name', required: true }))
@@ -353,10 +408,6 @@ export const SELLER_PAGE_LIQUID = String.raw`
         h('div', { class: 'jci-tags' }, categoryBoxes),
         field(label('Tell us more', 'optional'), input('categoryNote')),
       ]),
-      h('fieldset', { class: 'jci-fieldset' }, [
-        h('legend', { text: 'Your shop profile' }),
-        h('p', { class: 'jci-hint', style: 'margin:0', text: 'Optional, but the more you add the better. It goes on your own shop page in the store so buyers can get to know you and follow you, and it helps us approve you faster. You can add a photo and change all of this later.' })
-      ].concat(profileFields(d))),
       h('fieldset', { class: 'jci-fieldset' }, [
         h('legend', { text: 'Seller rules' }),
         h('div', { class: 'jci-terms', text: state.terms || '' }),
