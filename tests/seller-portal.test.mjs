@@ -104,7 +104,7 @@ function field(record, key) {
 const BOX = {
   category: 'Clothing', parcelType: 'medium', length: '40', width: '30', height: '20', weight: '1.2',
   brand: 'CCM', size: 'XL', description: 'Home jersey, worn to a handful of games, no pulls.',
-  colours: 'Blue', ageGroup: 'Adults (18+)', flaws: 'None', department: 'Men', chest: '60',
+  colours: 'Blue', ageGroup: 'Adults (18+)', itemType: 'T-shirts and tops', flaws: 'None', department: 'Men', chest: '60',
 };
 
 function photoForm(values, photoCount = 3) {
@@ -391,14 +391,14 @@ test('the store sets the categories sellers choose from', async () => {
 
 test('signed memorabilia needs who signed it and how it was authenticated', async () => {
   const { cleanSpecifics } = await import('../app/lib/recordDetails.js');
-  const answers = { colours: ['White'], ageGroup: 'All ages', flaws: 'None', sport: 'Hockey', player: 'Gilmour', signed: 'Yes', gameUsed: 'No' };
+  const answers = { colours: ['White'], ageGroup: 'All ages', itemType: 'Jerseys', flaws: 'None', sport: 'Hockey', player: 'Gilmour', signed: 'Yes', gameUsed: 'No' };
   const read = (extra) => (key) => ({ ...answers, ...extra })[key];
   assert.match(cleanSpecifics('memorabilia', read({}), 'Good').problem, /Authenticated by/);
   assert.match(cleanSpecifics('memorabilia', read({ authenticator: 'JSA' }), 'Good').problem, /Certificate/);
   assert.equal(cleanSpecifics('memorabilia', read({ authenticator: 'Not authenticated' }), 'Good').problem, '');
   assert.equal(cleanSpecifics('memorabilia', read({ signed: 'No', authenticator: 'JSA' }), 'Good').specifics.authenticator, '');
   assert.match(cleanSpecifics('memorabilia', read({ player: '', authenticator: 'Not authenticated' }), 'Good').problem, /player or the team/);
-  assert.equal(cleanSpecifics('other', (key) => ({ colours: ['Red'], ageGroup: 'Teens (13-17)' })[key], 'New with tags').problem, '');
+  assert.equal(cleanSpecifics('other', (key) => ({ colours: ['Red'], ageGroup: 'Teens (13-17)', itemType: 'Hats' })[key], 'New with tags').problem, '');
 });
 
 test('seller details for the product: ships-from public, the rest admin only', async () => {

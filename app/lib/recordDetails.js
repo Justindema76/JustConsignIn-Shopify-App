@@ -90,6 +90,13 @@ export const COLOURS = ['Black', 'White', 'Grey', 'Blue', 'Navy', 'Red', 'Green'
 const YES_NO = ['Yes', 'No'];
 const DEPARTMENTS = ['Men', 'Women', 'Unisex', 'Kids'];
 export const AGE_GROUPS = ['Baby (0-2)', 'Little kids (3-6)', 'Kids (7-9)', 'Pre-teens (10-12)', 'Teens (13-17)', 'Adults (18+)', 'All ages'];
+export const ITEM_TYPES = {
+  clothing: ['T-shirts and tops', 'Hoodies and sweatshirts', 'Jerseys', 'Jackets and coats', 'Shirts', 'Pants and jeans', 'Shorts', 'Dresses and skirts', 'Activewear', 'Sleepwear', 'Swimwear', 'Other clothing'],
+  shoes: ['Sneakers', 'Boots', 'Sandals and slides', 'Dress shoes', 'Cleats', 'Skates', 'Slippers', 'Other shoes'],
+  memorabilia: ['Jerseys', 'Photos and prints', 'Balls and pucks', 'Sticks and bats', 'Helmets', 'Equipment', 'Tickets and programs', 'Other memorabilia'],
+  cards: ['Single card', 'Lot or set', 'Sealed box or pack'],
+  other: ['Hats', 'Bags and backpacks', 'Jewellery', 'Watches', 'Sunglasses', 'Belts', 'Scarves and gloves', 'Toys and figures', 'Games', 'Vintage', 'Home', 'Other'],
+};
 const AUTHENTICATORS = ['PSA/DNA', 'JSA', 'Beckett (BAS)', 'Fanatics', 'Upper Deck Authenticated', 'Steiner Sports', 'Other', 'Not authenticated'];
 const GRADERS = ['PSA', 'BGS (Beckett)', 'SGC', 'CGC', 'Other'];
 const SIGNED = { key: 'signed', is: ['Yes'] };
@@ -108,6 +115,7 @@ export const ITEM_SPECIFICS = {
     { key: 'features', label: 'Features and specs', type: 'textarea', max: 1000, hint: 'Optional. One per line: model, fit, what is included, anything special about it.' },
   ],
   clothing: [
+    { key: 'itemType', label: 'Type', type: 'select', options: ITEM_TYPES.clothing, required: true },
     { key: 'department', label: 'For', type: 'select', options: DEPARTMENTS, required: true },
     { key: 'material', label: 'Material', type: 'text', max: 80, hint: 'From the tag. Optional.' },
     { key: 'chest', label: 'Chest, pit to pit', type: 'measure', group: 'measurements' },
@@ -117,12 +125,14 @@ export const ITEM_SPECIFICS = {
     { key: 'inseam', label: 'Inseam', type: 'measure', group: 'measurements' },
   ],
   shoes: [
+    { key: 'itemType', label: 'Type', type: 'select', options: ITEM_TYPES.shoes, required: true },
     { key: 'department', label: 'For', type: 'select', options: DEPARTMENTS, required: true },
     { key: 'sizeSystem', label: 'Size system', type: 'select', options: ['US', 'UK', 'EU', 'CA'], required: true },
     { key: 'originalBox', label: 'Original box included', type: 'yesno', options: YES_NO, required: true },
     { key: 'material', label: 'Material', type: 'text', max: 80, hint: 'Optional.' },
   ],
   memorabilia: [
+    { key: 'itemType', label: 'Type', type: 'select', options: ITEM_TYPES.memorabilia, required: true },
     { key: 'sport', label: 'Sport', type: 'text', max: 60, required: true },
     { key: 'player', label: 'Player', type: 'text', max: 80, group: 'who' },
     { key: 'team', label: 'Team', type: 'text', max: 80, group: 'who' },
@@ -133,6 +143,7 @@ export const ITEM_SPECIFICS = {
     { key: 'gameUsed', label: 'Game-used or game-worn', type: 'yesno', options: YES_NO, required: true },
   ],
   cards: [
+    { key: 'itemType', label: 'Type', type: 'select', options: ITEM_TYPES.cards, required: true },
     { key: 'sport', label: 'Sport or game', type: 'text', max: 60, required: true },
     { key: 'player', label: 'Player or character', type: 'text', max: 80, required: true },
     { key: 'year', label: 'Year', type: 'text', max: 20, required: true },
@@ -144,7 +155,9 @@ export const ITEM_SPECIFICS = {
     { key: 'certNumber', label: 'Certificate number', type: 'text', max: 60, required: true, when: GRADED },
     { key: 'signed', label: 'Signed', type: 'yesno', options: YES_NO, required: true },
   ],
-  other: [],
+  other: [
+    { key: 'itemType', label: 'Type', type: 'select', options: ITEM_TYPES.other, required: true },
+  ],
 };
 
 // Shopify's own category for each kind, searched by name. The match must
@@ -189,7 +202,9 @@ export const PHOTO_HINTS = {
 export const MIN_PHOTOS = 3;
 
 export function specificFieldsFor(kind) {
-  return [...ITEM_SPECIFICS.common, ...(ITEM_SPECIFICS[kindOf(kind)] || [])];
+  // Type first: it's the first thing a buyer filters by.
+  const own = ITEM_SPECIFICS[kindOf(kind)] || [];
+  return [...own.filter((field) => field.key === 'itemType'), ...ITEM_SPECIFICS.common, ...own.filter((field) => field.key !== 'itemType')];
 }
 
 function shown(field, values) {
