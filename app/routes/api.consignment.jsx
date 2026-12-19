@@ -880,19 +880,24 @@ const TAGS_REMOVE = `#graphql
   mutation ImportTagsRemove($id: ID!, $tags: [String!]!) { tagsRemove(id: $id, tags: $tags) { userErrors { message } } }
 `;
 
-// A row for an item that was already imported, with a different category
-// or type: moves the item (and its Shopify product) there. Returns true if
-// it changed anything.
+// A row for an item that was already imported: moves it to the row's
+// category and type if they changed, and sets its Shopify brand (the
+// row's brand, or the seller's shop name). Returns true if it changed
+// anything.
 async function moveImportedItem(admin, existing, consignor, row, current, shop) {
   const category = String(row.category || '').trim() || existing.category;
   const type = String(row.item_type || row.itemType || '').trim() || existing.type;
-  if (category === existing.category && type === existing.type) return false;
-  const specifics = importedSpecifics(row, category, current.sellerProgram)
-    || (existing.specifics ? { ...existing.specifics, itemType: type } : null);
+  const moved = category !== existing.category || type !== existing.type;
+  const specifics = moved
+    ? importedSpecifics(row, category, current.sellerProgram) || (existing.specifics ? { ...existing.specifics, itemType: type } : null)
+    : null;
   const updated = { ...existing, category, type, ...(specifics ? { specifics } : {}) };
-  await upsert(admin, 'consignment_item', existing.handle, itemFields(updated));
+  if (moved) await upsert(admin, 'consignment_item', existing.handle, itemFields(updated));
   const productId = String(existing.shopifyProductId || '');
-  if (productId.startsWith('gid://shopify/Product/')) {
+  if (!productId.startsWith('gid://shopify/Product/')) return moved;
+  const vendor = String(row.brand || '').trim() || existing.vendor || existing.brand
+    || (consignor?.sellerStatus === 'approved' ? consignor?.sellerApplication?.shopName : '') || '';
+  if (moved) {
     const oldTag = categoryTag(existing.category);
     const newTag = categoryTag(category);
     if (oldTag && oldTag !== newTag) await adminGraphql(admin, TAGS_REMOVE, { id: productId, tags: [oldTag] }).catch(() => null);
@@ -901,9 +906,11 @@ async function moveImportedItem(admin, existing, consignor, row, current, shop) 
       await ensureCategoryCollection(admin, newTag, setup.onlineStorePublication?.id, shop);
       await adminGraphql(admin, TAGS_ADD, { id: productId, tags: [newTag] });
     }
-    await adminGraphql(admin, PRODUCT_UPDATE_MUTATION, { product: { id: productId, productType: type || category } }).catch(() => null);
     await setItemProductFields(admin, productId, updated, consignor, shop);
   }
+  await adminGraphql(admin, PRODUCT_UPDATE_MUTATION, {
+    product: { id: productId, productType: type || category, ...(vendor ? { vendor } : {}) },
+  }).catch(() => null);
   return true;
 }
 
