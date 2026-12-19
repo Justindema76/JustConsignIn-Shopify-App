@@ -1,0 +1,91 @@
+// The watch list page, returned as Liquid through the app proxy so it sits
+// inside the store's theme. Text from products is put on the page with
+// textContent, never as HTML.
+
+export const WATCHLIST_PAGE_LIQUID = String.raw`
+{% raw %}
+<style>
+  .jci-watch { max-width: 1100px; margin: 0 auto; padding: 32px 16px 64px; font-family: 'Open Sans', sans-serif; color: #14162b; }
+  .jci-watch h1 { margin: 0 0 6px; font-family: Montserrat, sans-serif; font-weight: 900; font-style: italic; font-size: 38px; line-height: 1.05; }
+  .jci-watch p { margin: 0 0 16px; color: #5a5d75; }
+  .jci-watch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 18px; }
+  .jci-watch-card { display: flex; flex-direction: column; gap: 6px; background: #fff; border: 1px solid #ece9f6; border-radius: 10px; padding: 12px; }
+  .jci-watch-card a { color: inherit; text-decoration: none; }
+  .jci-watch-card img, .jci-watch-card .jci-noimg { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; background: #ece6fb; display: block; }
+  .jci-watch-card b { font-size: 15px; }
+  .jci-watch-card small { color: #5a5d75; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; font-weight: 700; }
+  .jci-watch-price { font-family: Montserrat, sans-serif; font-weight: 900; font-style: italic; font-size: 18px; color: #5b2fd6; }
+  .jci-watch-sold { font-size: 12px; font-weight: 700; background: #14162b; color: #fff; border-radius: 999px; padding: 3px 10px; align-self: flex-start; }
+  .jci-watch-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 20px; border: 0; border-radius: 6px; background: linear-gradient(90deg,#5b2fd6,#e8399a); color: #fff; font-family: Montserrat, sans-serif; font-weight: 700; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; text-decoration: none; cursor: pointer; }
+  .jci-watch-remove { min-height: 40px; border: 0; background: none; color: #5b2fd6; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; align-self: flex-start; padding: 0; }
+</style>
+<div class="jci-watch" id="jci-watch" aria-live="polite"><p>Loading...</p></div>
+<script>
+(function () {
+  var root = document.getElementById('jci-watch');
+  var base = window.location.pathname.replace(/\/$/, '');
+  function h(tag, attrs, children) {
+    var el = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (key) {
+      var value = attrs[key];
+      if (value === null || value === undefined || value === false) return;
+      if (key === 'text') el.textContent = value;
+      else if (key.slice(0, 2) === 'on') el.addEventListener(key.slice(2), value);
+      else el.setAttribute(key, value);
+    });
+    (children || []).forEach(function (child) { if (child) el.appendChild(typeof child === 'string' ? document.createTextNode(child) : child); });
+    return el;
+  }
+  function money(value, currency) {
+    try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: currency || 'CAD' }).format(value || 0); }
+    catch (e) { return '$' + Number(value || 0).toFixed(2); }
+  }
+  function show(children) { root.innerHTML = ''; children.forEach(function (c) { root.appendChild(c); }); }
+  function load() {
+    fetch(base + '?format=json', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(function (res) { return res.json(); })
+      .then(render)
+      .catch(function () { show([h('h1', { text: 'Your watch list' }), h('p', { text: 'Could not load your watch list. Please refresh.' })]); });
+  }
+  function remove(id) {
+    fetch(base, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ productId: id, on: false }) })
+      .then(load);
+  }
+  function render(data) {
+    if (!data || !data.signedIn) {
+      show([
+        h('h1', { text: 'Your watch list' }),
+        h('p', { text: 'Sign in to save items and find them here later.' }),
+        h('a', { class: 'jci-watch-btn', href: '/customer_authentication/login?return_to=' + encodeURIComponent(base), text: 'Sign in' })
+      ]);
+      return;
+    }
+    var products = data.products || [];
+    if (!products.length) {
+      show([
+        h('h1', { text: 'Your watch list' }),
+        h('p', { text: 'Nothing saved yet. Tap the heart on any item to save it here.' }),
+        h('a', { class: 'jci-watch-btn', href: '/collections/all', text: 'Shop all' })
+      ]);
+      return;
+    }
+    show([
+      h('h1', { text: 'Your watch list' }),
+      h('p', { text: products.length + (products.length === 1 ? ' item. ' : ' items. ') + 'Every item is one of a kind, so buy it before someone else does.' }),
+      h('div', { class: 'jci-watch-grid' }, products.map(function (p) {
+        return h('div', { class: 'jci-watch-card' }, [
+          h('a', { href: p.url }, [p.image ? h('img', { src: p.image, alt: p.imageAlt || p.title, loading: 'lazy' }) : h('span', { class: 'jci-noimg' })]),
+          p.brand ? h('small', { text: p.brand }) : null,
+          h('a', { href: p.url }, [h('b', { text: p.title })]),
+          h('span', { class: 'jci-watch-price', text: money(p.price, p.currency) }),
+          p.available ? null : h('span', { class: 'jci-watch-sold', text: 'Sold' }),
+          h('button', { type: 'button', class: 'jci-watch-remove', onclick: function () { remove(p.id); }, text: 'Remove' })
+        ]);
+      }))
+    ]);
+  }
+  load();
+})();
+</script>
+{% endraw %}
+`;
