@@ -319,6 +319,13 @@ export async function getSellerState(admin, customerId) {
   const status = seller.details.sellerStatus || 'approved';
   const own = status === 'approved' ? portal.items.filter((item) => item.consignorId === seller.id) : [];
   await withShipping(admin, own, portal.program);
+  return { ...base, ...summarizeSeller(seller, own) };
+}
+
+// One seller's dashboard: their items in plain stages and their totals.
+// The seller page and the owner's Sellers screen both use this.
+function summarizeSeller(seller, own) {
+  const status = seller.details.sellerStatus || 'approved';
   const items = status === 'approved'
     ? own
       .map(forSeller)
@@ -333,7 +340,6 @@ export async function getSellerState(admin, customerId) {
     .reduce((sum, item) => sum + (item.earnings || 0), 0);
 
   return {
-    ...base,
     seller: {
       firstName: seller.firstName,
       status,
@@ -348,6 +354,36 @@ export async function getSellerState(admin, customerId) {
       sold: items.filter((item) => item.stage === 'sold' || item.stage === 'paid').length,
       toShip: items.filter((item) => ['to_ship', 'late'].includes(item.shipping?.status)).length,
     },
+  };
+}
+
+// Every seller's dashboard, for the store owner.
+export async function getSellerDashboards(admin) {
+  const portal = await loadPortal(admin);
+  const sellers = portal.consignors.filter((entry) => entry.details.customerId);
+  const ids = new Set(sellers.map((entry) => entry.id));
+  const theirs = portal.items.filter((item) => ids.has(item.consignorId));
+  await withShipping(admin, theirs, portal.program);
+  return {
+    currencyCode: portal.shop.currencyCode,
+    sellers: sellers
+      .map((seller) => {
+        const view = summarizeSeller(seller, theirs.filter((item) => item.consignorId === seller.id));
+        const application = seller.details.sellerApplication || {};
+        return {
+          id: seller.id,
+          handle: seller.handle,
+          number: seller.number,
+          name: `${seller.firstName} ${seller.lastName}`.trim(),
+          email: seller.email,
+          phone: seller.phone,
+          dateJoined: seller.dateJoined,
+          instagram: application.instagram || '',
+          facebook: application.facebook || '',
+          ...view,
+        };
+      })
+      .sort((a, b) => b.number - a.number),
   };
 }
 
