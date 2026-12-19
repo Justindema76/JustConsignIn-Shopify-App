@@ -35,7 +35,10 @@ export function cleanCategories(value) {
     const name = String(raw.name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
     if (!name || seen.has(name.toLowerCase())) continue;
     seen.add(name.toLowerCase());
-    categories.push({ name, kind: raw.kind ? kindOf(raw.kind) : guessKind(name) });
+    // "Other" is the catch-all: a category saved as Other whose name says
+    // what it is (Collectibles, Books, ...) gets that kind's questions.
+    const saved = raw.kind ? kindOf(raw.kind) : '';
+    categories.push({ name, kind: saved && saved !== 'other' ? saved : guessKind(name) });
   }
   return categories.length ? categories.slice(0, 50) : SELLER_PROGRAM_DEFAULTS.categories.map((entry) => ({ ...entry }));
 }
