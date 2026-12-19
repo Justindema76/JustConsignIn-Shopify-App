@@ -268,6 +268,18 @@ export async function publicQuestions(admin, productIdValue, shop) {
     .map(publicView);
 }
 
+// True when the signed-in shopper is the online seller of this item, so the
+// item page can leave out the "Ask the seller" button.
+export async function isOwnItem(admin, customerIdValue, productIdValue) {
+  const customerId = customerNumber(customerIdValue);
+  const productId = productGid(productIdValue);
+  if (!customerId || !productId) return false;
+  const portal = await loadSellerPortal(admin);
+  const seller = findSellerByCustomer(portal, customerId);
+  if (!seller) return false;
+  return portal.items.some((entry) => entry.productId === productId && entry.consignorId === seller.id);
+}
+
 // --- Seller and store ---------------------------------------------------------
 
 // Questions on one online seller's items, for their seller page.

@@ -1,6 +1,6 @@
 // "Ask the seller", at https://<store>/apps/sell/question.
 //
-// GET  ?productId=123&format=json   { signedIn, questions } answered questions
+// GET  ?productId=123&format=json   { signedIn, isOwnItem, questions } answered questions
 //                                   shown on that item page (public, no names)
 // GET  ?mine=1&format=json          the signed-in shopper's own questions
 // POST { productId, question, name } asks the seller a question
@@ -8,7 +8,7 @@
 // Messages stay in the store: no emails or phone numbers are shared.
 
 import { authenticate } from '../shopify.server';
-import { QuestionError, askQuestion, myQuestions, publicQuestions } from '../questions.server';
+import { QuestionError, askQuestion, isOwnItem, myQuestions, publicQuestions } from '../questions.server';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
@@ -30,8 +30,12 @@ export async function loader({ request }) {
       if (!customerId) return Response.json({ signedIn: false, questions: [] }, { headers: NO_STORE });
       return Response.json({ signedIn: true, questions: await myQuestions(admin, customerId, session?.shop) }, { headers: NO_STORE });
     }
-    const questions = await publicQuestions(admin, url.searchParams.get('productId'), session?.shop);
-    return Response.json({ signedIn: Boolean(customerId), questions }, { headers: NO_STORE });
+    const productId = url.searchParams.get('productId');
+    const [questions, own] = await Promise.all([
+      publicQuestions(admin, productId, session?.shop),
+      isOwnItem(admin, customerId, productId).catch(() => false),
+    ]);
+    return Response.json({ signedIn: Boolean(customerId), isOwnItem: own, questions }, { headers: NO_STORE });
   } catch (error) {
     return errorResponse(error);
   }
