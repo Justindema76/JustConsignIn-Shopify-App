@@ -214,6 +214,11 @@ function SubmissionCard({ item, seller, tier2Enabled, weightUnit, onApprove, onD
           Seller gets {money((priceNumber * share) / 100)} ({share}%), you keep {money((priceNumber * (100 - share)) / 100)}.
         </p>
       )}
+      {item.quantity > 1 && (
+        <p className="consignment-approval-meta">
+          The seller has {item.quantity} of these. The listing stays up until all {item.quantity} sell.
+        </p>
+      )}
 
       {declining ? (
         <div className="consignment-approval-decline">

@@ -507,6 +507,9 @@ export function parseItemDetails(rawValue) {
     specifics: null,
     shipment: null,
     acceptOffers: false,
+    quantity: 1,
+    unitsSold: 1,
+    soldFrom: '',
   };
   if (!rawValue) return fallback;
   try {
@@ -520,10 +523,19 @@ export function parseItemDetails(rawValue) {
       parcel: cleanParcel(parsed.parcel),
       specifics: parsed.specifics && typeof parsed.specifics === 'object' ? parsed.specifics : null,
       notes: parsed.notes || '',
+      quantity: cleanQuantity(parsed.quantity),
+      unitsSold: cleanQuantity(parsed.unitsSold),
     };
   } catch {
     return fallback;
   }
+}
+
+// How many of an item a seller has. One unless they said more.
+export const MAX_QUANTITY = 99;
+export function cleanQuantity(value) {
+  const number = Math.floor(Number(value));
+  return Number.isFinite(number) && number >= 1 ? Math.min(number, MAX_QUANTITY) : 1;
 }
 
 export function itemDetails(value) {
@@ -567,5 +579,10 @@ export function itemDetails(value) {
     specifics: value.specifics && typeof value.specifics === 'object' ? value.specifics : null,
     shipment: value.shipment && typeof value.shipment === 'object' ? value.shipment : null,
     acceptOffers: value.acceptOffers === true,
+    quantity: cleanQuantity(value.quantity),
+    // On a sale record split off a listing with more than one: how many
+    // that order bought, and the listing it came from.
+    unitsSold: cleanQuantity(value.unitsSold),
+    soldFrom: value.soldFrom || '',
   });
 }

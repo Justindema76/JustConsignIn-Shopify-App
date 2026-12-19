@@ -29,7 +29,10 @@ import {
   PHOTO_HINTS,
   SIZED_KINDS,
   cleanSpecifics,
+  cleanQuantity,
+  MAX_QUANTITY,
 } from './lib/recordDetails.js';
+import { readLiveListing, updateLiveListing } from './seller-listing.server.js';
 import { CARRIERS, cleanTracking, fulfillItem, itemShipping, loadOrders } from './seller-orders.server.js';
 import { catchUpSales } from './order-sync.server.js';
 
@@ -59,7 +62,7 @@ const PORTAL_QUERY = `#graphql
           jsonValue
           reference {
             ... on MediaImage { id image { url } }
-            ... on Product { id status handle }
+            ... on Product { id status handle totalInventory }
           }
         }
       }
@@ -194,6 +197,7 @@ function mapItem(node) {
     itemNumber: value.item_number || node.handle,
     consignorId: value.consignor || '',
     title: value.shopify_title || value.description || '',
+    category: value.category || '',
     brand: value.brand || details.brand || '',
     size: value.size || '',
     condition: value.condition || '',
@@ -204,6 +208,7 @@ function mapItem(node) {
     productId: product?.id || '',
     productHandle: product?.handle || '',
     productActive: product?.status === 'ACTIVE',
+    stockLeft: product?.totalInventory == null ? null : Number(product.totalInventory),
     salePrice: value.sale_price == null ? null : Number(value.sale_price),
     dateSold: value.date_sold || '',
     orderId: value.order_id || '',
@@ -245,6 +250,11 @@ function forSeller(item) {
     earnings: sold ? Math.round(salePrice * item.commissionPct) / 100 : null,
     shipping: item.shipping || null,
     acceptOffers: item.details.acceptOffers === true,
+    quantity: item.details.quantity || 1,
+    // Live listings with more than one: how many are still for sale.
+    left: stage === 'live' && (item.details.quantity || 1) > 1 ? item.stockLeft : null,
+    unitsSold: sold ? item.details.unitsSold || 1 : null,
+    canEdit: ['waiting', 'declined', 'live'].includes(stage),
   };
 }
 
@@ -700,20 +710,9 @@ async function uploadPhoto(admin, file, alt) {
   return id;
 }
 
-export async function submitItem(admin, customerId, form) {
-  if (!customerId) throw new SellerError('Sign in first.', 401);
-  const portal = await loadPortal(admin);
-  if (!portal.program.enabled) throw new SellerError('This store is not taking new items right now.', 403);
-  const seller = findSeller(portal, customerId);
-  if (!seller || (seller.details.sellerStatus || 'approved') !== 'approved') {
-    throw new SellerError('Your seller account is not active.', 403);
-  }
-
-  const mine = portal.items.filter((item) => item.consignorId === seller.id);
-  if (mine.filter((item) => item.status === SUBMITTED).length >= portal.program.maxWaiting) {
-    throw new SellerError(`You have ${portal.program.maxWaiting} items waiting for approval. Please wait until some are reviewed.`);
-  }
-
+// What the seller filled in on the item form, checked. Photos are
+// checked by the caller.
+function readListing(form, portal, seller) {
   const title = text(form.get('title'), 120);
   const brand = text(form.get('brand'), 80);
   const size = text(form.get('size'), 40);
@@ -724,6 +723,7 @@ export async function submitItem(admin, customerId, form) {
   const category = chosen.name;
   const shipsFrom = [seller.details.city, seller.details.province].filter(Boolean).join(', ');
   const price = Math.round(Number(form.get('price')) * 100) / 100;
+  const askedQuantity = Number(form.get('quantity') || 1);
   // Collect everything missing so the seller sees it all at once.
   const missing = [];
   if (!title) missing.push('Title');
@@ -732,6 +732,9 @@ export async function submitItem(admin, customerId, form) {
   if (!condition) missing.push('Condition');
   if (description.length < MIN_DESCRIPTION) missing.push(`a description of at least ${MIN_DESCRIPTION} characters`);
   if (!Number.isFinite(price) || price <= 0) missing.push('a price above $0.00');
+  if (!Number.isInteger(askedQuantity) || askedQuantity < 1 || askedQuantity > MAX_QUANTITY) {
+    missing.push(`a quantity from 1 to ${MAX_QUANTITY}`);
+  }
 
   // The extra questions for this kind of item.
   const answers = cleanSpecifics(
@@ -756,22 +759,84 @@ export async function submitItem(admin, customerId, form) {
   if (!parcel.lengthCm || !parcel.widthCm || !parcel.heightCm) missing.push('the package length, width and height');
   if (!parcel.weightG) missing.push('the package weight');
 
-  const photos = form.getAll('photos').filter((file) => file instanceof File && file.size > 0);
-  if (photos.length < MIN_PHOTOS) missing.push(`at least ${MIN_PHOTOS} photos`);
-  if (missing.length) throw new SellerError(`Still needed: ${missing.join(', ')}.`);
-  const parcelError = parcelProblem(parcel);
-  if (parcelError) throw new SellerError(parcelError);
-  if (photos.length > MAX_PHOTOS) throw new SellerError(`Add up to ${MAX_PHOTOS} photos.`);
+  return {
+    title, brand, size, condition, description, category, kind: chosen.kind, shipsFrom, price,
+    quantity: cleanQuantity(askedQuantity), specifics, parcel, missing,
+    acceptOffers: form.get('acceptOffers') === 'yes',
+  };
+}
+
+function newPhotos(form) {
+  return form.getAll('photos').filter((file) => file instanceof File && file.size > 0);
+}
+
+function checkPhotos(photos, kept = 0) {
+  const total = kept + photos.length;
+  if (total > MAX_PHOTOS) throw new SellerError(`Add up to ${MAX_PHOTOS} photos.`);
   for (const photo of photos) {
     if (!String(photo.type).startsWith('image/')) throw new SellerError('Photos must be images.');
     if (photo.size > MAX_PHOTO_BYTES) throw new SellerError('Each photo must be smaller than 10 MB.');
   }
+}
+
+// The fields saved on the item for what the seller posted.
+function listingFields(listing, photoIds) {
+  return [
+    field('description', listing.title),
+    field('category', listing.category),
+    field('size', listing.size),
+    field('condition', listing.condition),
+    field('price', listing.price.toFixed(2)),
+    field('brand', listing.brand),
+    field('photo', photoIds[0]),
+    field('shopify_title', listing.title),
+    field('shopify_price', listing.price.toFixed(2)),
+  ];
+}
+
+function listingDetails(listing, photoIds) {
+  return {
+    brand: listing.brand,
+    vendor: listing.brand,
+    productDescription: listing.description,
+    shopifyTitle: listing.title,
+    shopifyPrice: listing.price,
+    sellerPhotoIds: photoIds,
+    shipsFrom: listing.shipsFrom,
+    parcel: listing.parcel,
+    specifics: listing.specifics,
+    acceptOffers: listing.acceptOffers,
+    quantity: listing.quantity,
+  };
+}
+
+export async function submitItem(admin, customerId, form) {
+  if (!customerId) throw new SellerError('Sign in first.', 401);
+  const portal = await loadPortal(admin);
+  if (!portal.program.enabled) throw new SellerError('This store is not taking new items right now.', 403);
+  const seller = findSeller(portal, customerId);
+  if (!seller || (seller.details.sellerStatus || 'approved') !== 'approved') {
+    throw new SellerError('Your seller account is not active.', 403);
+  }
+
+  const mine = portal.items.filter((item) => item.consignorId === seller.id);
+  if (mine.filter((item) => item.status === SUBMITTED).length >= portal.program.maxWaiting) {
+    throw new SellerError(`You have ${portal.program.maxWaiting} items waiting for approval. Please wait until some are reviewed.`);
+  }
+
+  const listing = readListing(form, portal, seller);
+  const photos = newPhotos(form);
+  if (photos.length < MIN_PHOTOS) listing.missing.push(`at least ${MIN_PHOTOS} photos`);
+  if (listing.missing.length) throw new SellerError(`Still needed: ${listing.missing.join(', ')}.`);
+  const parcelError = parcelProblem(listing.parcel);
+  if (parcelError) throw new SellerError(parcelError);
+  checkPhotos(photos);
 
   const setup = await ensureMetaobjectsInstalled(admin);
   if (!setup.ok) throw new Error(setup.errors.map((error) => error.message).join(', '));
 
   const photoIds = [];
-  for (const photo of photos) photoIds.push(await uploadPhoto(admin, photo, title));
+  for (const photo of photos) photoIds.push(await uploadPhoto(admin, photo, listing.title));
 
   const sequence = mine
     .filter((item) => item.itemNumber.startsWith(`${seller.number}-`))
@@ -781,34 +846,154 @@ export async function submitItem(admin, customerId, form) {
   await upsert(admin, 'consignment_item', itemNumber, [
     field('item_number', itemNumber),
     field('consignor', seller.id),
-    field('description', title),
-    field('category', category),
-    field('size', size),
-    field('condition', condition),
-    field('price', price.toFixed(2)),
+    ...listingFields(listing, photoIds),
     field('commission_pct', seller.commissionPct),
     field('status', SUBMITTED),
-    field('brand', brand),
-    field('photo', photoIds[0]),
-    field('shopify_title', title),
-    field('shopify_price', price.toFixed(2)),
     field('notes', itemDetails({
       itemNumber,
-      brand,
-      vendor: brand,
-      productDescription: description,
-      shopifyTitle: title,
-      shopifyPrice: price,
+      ...listingDetails(listing, photoIds),
       locationId: seller.details.locationId || '',
       source: 'seller',
       submittedAt: new Date().toISOString(),
-      sellerPhotoIds: photoIds,
-      shipsFrom,
-      parcel,
-      specifics,
-      acceptOffers: form.get('acceptOffers') === 'yes',
     })),
   ]);
+}
+
+const PHOTO_URLS_QUERY = `#graphql
+  query SellerItemPhotos($ids: [ID!]!) {
+    nodes(ids: $ids) { id ... on MediaImage { image { url } } }
+  }
+`;
+
+function ownItem(portal, customerId, itemId) {
+  const seller = findSeller(portal, customerId);
+  if (!seller || (seller.details.sellerStatus || 'approved') !== 'approved') {
+    throw new SellerError('Your seller account is not active.', 403);
+  }
+  const item = portal.items.find((entry) => entry.handle === String(itemId || '') && entry.consignorId === seller.id);
+  if (!item) throw new SellerError('That item could not be found.', 404);
+  const stage = sellerStage(item);
+  if (!['waiting', 'declined', 'live'].includes(stage)) {
+    throw new SellerError('Sold items can no longer be changed.', 409);
+  }
+  return { seller, item, stage };
+}
+
+// One item as the edit form needs it, filled in with what is saved.
+export async function getEditItem(admin, customerId, itemId) {
+  if (!customerId) throw new SellerError('Sign in first.', 401);
+  const portal = await loadPortal(admin);
+  const { item, stage } = ownItem(portal, customerId, itemId);
+  const details = item.details;
+  let photos = [];
+  let quantity = details.quantity || 1;
+  if (stage === 'live' && item.productId) {
+    const live = await readLiveListing(admin, item.productId);
+    if (live) {
+      photos = live.photos;
+      quantity = live.available || 1;
+    }
+  }
+  if (!photos.length && details.sellerPhotoIds.length) {
+    const data = await graphql(admin, PHOTO_URLS_QUERY, { ids: details.sellerPhotoIds });
+    photos = (data.nodes || []).filter((node) => node?.image?.url).map((node) => ({ id: node.id, url: node.image.url }));
+  }
+  const specifics = details.specifics || {};
+  const imperial = specifics.measureUnit === 'in';
+  const parcel = details.parcel || {};
+  const fromCm = (value) => (value ? String(Math.round((imperial ? value / 2.54 : value) * 10) / 10) : '');
+  const spec = {};
+  for (const [key, value] of Object.entries(specifics)) {
+    if (['kind', 'measureUnit', 'colours'].includes(key) || value == null) continue;
+    spec[key] = String(value);
+  }
+  return {
+    id: item.handle,
+    stage,
+    category: portal.program.categories.some((entry) => entry.name === item.category) ? item.category : '',
+    title: item.title,
+    brand: item.brand,
+    size: item.size,
+    condition: item.condition,
+    price: String(item.price || ''),
+    quantity: String(quantity),
+    description: details.productDescription || '',
+    acceptOffers: details.acceptOffers === true,
+    spec,
+    colours: Array.isArray(specifics.colours) ? specifics.colours : [],
+    units: imperial ? 'imperial' : 'metric',
+    parcelType: parcel.type || '',
+    length: fromCm(parcel.lengthCm),
+    width: fromCm(parcel.widthCm),
+    height: fromCm(parcel.heightCm),
+    weight: parcel.weightG ? String(Math.round((imperial ? parcel.weightG / 453.59237 : parcel.weightG / 1000) * 100) / 100) : '',
+    photos,
+  };
+}
+
+// The seller changes an item they posted. Waiting items stay waiting; an
+// item the store did not approve goes back for approval; a live item
+// changes on the store right away.
+export async function editItem(admin, session, customerId, form, shop) {
+  if (!customerId) throw new SellerError('Sign in first.', 401);
+  const portal = await loadPortal(admin);
+  const { seller, item, stage } = ownItem(portal, customerId, form.get('itemId'));
+  const listing = readListing(form, portal, seller);
+
+  const live = stage === 'live' && item.productId ? await readLiveListing(admin, item.productId) : null;
+  const current = live ? live.photos.map((photo) => photo.id) : item.details.sellerPhotoIds;
+  const keep = form.getAll('keepPhotos').map(String).filter((id) => current.includes(id));
+  const photos = newPhotos(form);
+  if (keep.length + photos.length < MIN_PHOTOS) listing.missing.push(`at least ${MIN_PHOTOS} photos`);
+  if (listing.missing.length) throw new SellerError(`Still needed: ${listing.missing.join(', ')}.`);
+  const parcelError = parcelProblem(listing.parcel);
+  if (parcelError) throw new SellerError(parcelError);
+  checkPhotos(photos, keep.length);
+
+  const added = [];
+  for (const photo of photos) added.push(await uploadPhoto(admin, photo, listing.title));
+  const photoIds = [...keep, ...added];
+
+  // A live listing's quantity counts what already sold too.
+  const soldBefore = portal.items.filter((entry) => entry.details.soldFrom === item.handle)
+    .reduce((sum, entry) => sum + (entry.details.unitsSold || 1), 0);
+  const details = {
+    ...item.details,
+    ...listingDetails(listing, photoIds),
+    quantity: cleanQuantity(listing.quantity + (live ? soldBefore : 0)),
+  };
+  const fields = [...listingFields(listing, photoIds)];
+  if (stage === 'declined') {
+    details.declineReason = '';
+    details.submittedAt = new Date().toISOString();
+    fields.push(field('status', SUBMITTED));
+  }
+
+  if (live) {
+    await updateLiveListing(admin, session, {
+      productId: item.productId,
+      live,
+      item: {
+        ...details,
+        shopifyTitle: listing.title,
+        brand: listing.brand,
+        category: listing.category,
+        size: listing.size,
+        condition: listing.condition,
+        source: 'seller',
+      },
+      previousCategory: item.category,
+      price: listing.price,
+      available: listing.quantity,
+      keepPhotoIds: keep,
+      newPhotoIds: added,
+      consignor: { ...seller.details, ...seller },
+      shop,
+      weightUnit: portal.shop.weightUnit,
+    });
+  }
+  await upsert(admin, 'consignment_item', item.handle, [...fields, field('notes', itemDetails(details))]);
+  return stage;
 }
 
 // A seller can take back an item that is still waiting, or one that was

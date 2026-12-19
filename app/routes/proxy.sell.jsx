@@ -9,6 +9,8 @@ import { authenticate } from '../shopify.server';
 import {
   SellerError,
   applyToSell,
+  editItem,
+  getEditItem,
   getSellerState,
   shipItem,
   submitItem,
@@ -48,6 +50,10 @@ export async function loader({ request }) {
   }
   try {
     const customerId = url.searchParams.get('logged_in_customer_id') || '';
+    if (url.searchParams.get('edit')) {
+      const item = await getEditItem(admin, customerId, url.searchParams.get('edit'));
+      return Response.json({ item }, { headers: NO_STORE });
+    }
     const state = await getSellerState(admin, customerId);
     if (state.seller?.status === 'approved') {
       state.offers = await sellerOffers(admin, customerId, session?.shop).catch((error) => {
@@ -82,6 +88,13 @@ export async function action({ request }) {
       if (form.get('operation') === 'profile') {
         await updateProfile(admin, customerId, form);
         return Response.json({ ok: true, message: 'Profile saved. Your shop page is updated.' }, { headers: NO_STORE });
+      }
+      if (form.get('operation') === 'edit') {
+        const stage = await editItem(admin, session, customerId, form, session?.shop);
+        const message = stage === 'live'
+          ? 'Saved. Your changes are on the store now.'
+          : stage === 'declined' ? 'Saved and sent for approval again.' : 'Saved. It is still waiting for approval.';
+        return Response.json({ ok: true, message }, { headers: NO_STORE });
       }
       await submitItem(admin, customerId, form);
       return Response.json({ ok: true, message: 'Sent for approval.' }, { headers: NO_STORE });

@@ -170,6 +170,7 @@ export const SELLER_PAGE_LIQUID = String.raw`
   var notice = null;
   var filter = 'all';
   var showForm = false;
+  var editing = null;
   var showProfile = false;
   var profileDraft = null;
   var busy = false;
@@ -257,7 +258,7 @@ export const SELLER_PAGE_LIQUID = String.raw`
     notice = null;
     render();
     task()
-      .then(function (data) { notice = { tone: 'ok', text: data.message || 'Saved.' }; showForm = false; showProfile = false; profileDraft = null; return load(); })
+      .then(function (data) { notice = { tone: 'ok', text: data.message || 'Saved.' }; showForm = false; editing = null; postDraft = null; showProfile = false; profileDraft = null; return load(); })
       .catch(function (error) { notice = { tone: 'error', text: error.message }; })
       .then(function () { busy = false; render(); window.scrollTo({ top: root.offsetTop - 20, behavior: 'smooth' }); });
   }
@@ -426,9 +427,32 @@ export const SELLER_PAGE_LIQUID = String.raw`
   // round of photo picking doesn't lose anything.
   var postDraft = null;
 
+  // Opens the item form filled in with one of the seller's items.
+  function startEdit(item) {
+    if (busy) return;
+    busy = true;
+    notice = null;
+    render();
+    fetch(base + '?format=json&edit=' + encodeURIComponent(item.id), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(function (res) { return res.json().then(function (body) { if (!res.ok) throw new Error(body.error || 'Could not open the item.'); return body; }); })
+      .then(function (body) {
+        var e = body.item;
+        editing = e;
+        postDraft = {
+          files: [], keep: (e.photos || []).slice(), spec: e.spec || {}, colours: e.colours || [], category: e.category, title: e.title, brand: e.brand,
+          size: e.size, condition: e.condition, price: e.price, quantity: e.quantity, acceptOffers: e.acceptOffers, description: e.description,
+          units: e.units, parcelType: e.parcelType, length: e.length, width: e.width, height: e.height, weight: e.weight
+        };
+        showForm = true;
+      })
+      .catch(function (error) { notice = { tone: 'error', text: error.message }; })
+      .then(function () { busy = false; render(); window.scrollTo({ top: root.offsetTop - 20, behavior: 'smooth' }); });
+  }
+
   function renderPostForm() {
-    if (!postDraft) postDraft = { files: [], spec: {}, colours: [], category: '', title: '', brand: '', size: '', condition: '', price: '', acceptOffers: false, description: '', units: state.imperial ? 'imperial' : 'metric', parcelType: '', length: '', width: '', height: '', weight: '' };
+    if (!postDraft) postDraft = { files: [], keep: [], spec: {}, colours: [], category: '', title: '', brand: '', size: '', condition: '', price: '', quantity: '1', acceptOffers: false, description: '', units: state.imperial ? 'imperial' : 'metric', parcelType: '', length: '', width: '', height: '', weight: '' };
     var d = postDraft;
+    var isLive = editing && editing.stage === 'live';
     function keep(el, key) {
       el.value = d[key] || '';
       el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', function () { d[key] = el.value; });
@@ -444,6 +468,7 @@ export const SELLER_PAGE_LIQUID = String.raw`
       state.conditions.map(function (value) { return h('option', { value: value, text: value }); })
     )), 'condition');
     var price = keep(h('input', { name: 'price', type: 'number', min: '1', step: '0.01', inputmode: 'decimal', required: true }), 'price');
+    var quantity = keep(h('input', { name: 'quantity', type: 'number', min: '1', max: '99', step: '1', inputmode: 'numeric', required: true }), 'quantity');
     var payout = h('p', { class: 'jci-muted', style: 'margin:0' });
     var description = keep(h('textarea', { name: 'description', maxlength: '2000', rows: '5', required: true }), 'description');
     var category = keep(h('select', { name: 'category', required: true }, [h('option', { value: '', text: 'Choose\u2026' })].concat(
@@ -566,23 +591,31 @@ export const SELLER_PAGE_LIQUID = String.raw`
     var units = h('div', { class: 'jci-units', role: 'group', 'aria-label': 'Units' }, [unitButton('metric', 'cm / kg'), unitButton('imperial', 'in / lb')]);
     unitLabels();
 
+    function photoCount() { return d.keep.length + d.files.length; }
     function showPhotos() {
       thumbs.textContent = '';
-      d.files.forEach(function (file, index) {
+      d.keep.forEach(function (photo, index) {
         thumbs.appendChild(h('div', { class: 'jci-thumb' }, [
-          h('img', { src: URL.createObjectURL(file), alt: 'Photo ' + (index + 1) }),
-          h('button', { type: 'button', 'aria-label': 'Remove photo ' + (index + 1), text: '\u00d7', onclick: function () { d.files.splice(index, 1); showPhotos(); } })
+          h('img', { src: photo.url, alt: 'Photo ' + (index + 1) }),
+          h('button', { type: 'button', 'aria-label': 'Remove photo ' + (index + 1), text: '\u00d7', onclick: function () { d.keep.splice(index, 1); showPhotos(); } })
         ]));
       });
-      var left = state.maxPhotos - d.files.length;
-      photoLabel.textContent = d.files.length === 0
+      d.files.forEach(function (file, index) {
+        thumbs.appendChild(h('div', { class: 'jci-thumb' }, [
+          h('img', { src: URL.createObjectURL(file), alt: 'Photo ' + (d.keep.length + index + 1) }),
+          h('button', { type: 'button', 'aria-label': 'Remove photo ' + (d.keep.length + index + 1), text: '\u00d7', onclick: function () { d.files.splice(index, 1); showPhotos(); } })
+        ]));
+      });
+      var count = photoCount();
+      var left = state.maxPhotos - count;
+      photoLabel.textContent = count === 0
         ? 'Take or choose photos (up to ' + state.maxPhotos + ')'
-        : left > 0 ? 'Add more photos (' + d.files.length + ' of ' + state.maxPhotos + ')' : state.maxPhotos + ' photos added';
+        : left > 0 ? 'Add more photos (' + count + ' of ' + state.maxPhotos + ')' : state.maxPhotos + ' photos added';
       photos.disabled = left <= 0;
     }
     photos.addEventListener('change', function () {
       Array.prototype.slice.call(photos.files).forEach(function (file) {
-        if (d.files.length < state.maxPhotos) d.files.push(file);
+        if (photoCount() < state.maxPhotos) d.files.push(file);
       });
       photos.value = '';
       showPhotos();
@@ -600,10 +633,11 @@ export const SELLER_PAGE_LIQUID = String.raw`
       onsubmit: function (event) {
         event.preventDefault();
         var files = d.files.slice();
-        if (files.length < state.minPhotos) { notice = { tone: 'error', text: 'Add at least ' + state.minPhotos + ' photos.' }; render(); return; }
-        if (files.length > state.maxPhotos) { notice = { tone: 'error', text: 'Add up to ' + state.maxPhotos + ' photos.' }; render(); return; }
+        var kept = d.keep.map(function (photo) { return photo.id; });
+        if (photoCount() < state.minPhotos) { notice = { tone: 'error', text: 'Add at least ' + state.minPhotos + ' photos.' }; render(); return; }
+        if (photoCount() > state.maxPhotos) { notice = { tone: 'error', text: 'Add up to ' + state.maxPhotos + ' photos.' }; render(); return; }
         var values = {
-          category: category.value, title: title.value, brand: brand.value, size: size.value, condition: condition.value, price: price.value, description: description.value,
+          category: category.value, title: title.value, brand: brand.value, size: size.value, condition: condition.value, price: price.value, quantity: quantity.value, description: description.value,
           acceptOffers: d.acceptOffers ? 'yes' : '', units: d.units, parcelType: parcelType.value, length: length.value, width: width.value, height: height.value, weight: weight.value
         };
         var kind = kindNow();
@@ -614,6 +648,11 @@ export const SELLER_PAGE_LIQUID = String.raw`
         run(function () {
           return Promise.all(files.map(shrink)).then(function (blobs) {
             var data = new FormData();
+            if (editing) {
+              data.append('operation', 'edit');
+              data.append('itemId', editing.id);
+              kept.forEach(function (id) { data.append('keepPhotos', id); });
+            }
             Object.keys(values).forEach(function (key) { data.append(key, values[key]); });
             colours.forEach(function (name) { data.append('colours', name); });
             blobs.forEach(function (blob, index) { data.append('photos', blob, 'photo-' + (index + 1) + '.jpg'); });
@@ -633,6 +672,10 @@ export const SELLER_PAGE_LIQUID = String.raw`
       h('div', { class: 'jci-grid2' }, [field('Brand or maker', brand), sizeField]),
       h('div', { class: 'jci-grid2' }, [field('Condition', condition), field('Price', price)]),
       payout,
+      h('label', { class: 'jci-field' }, [
+        h('span', {}, [isLive ? 'How many left ' : 'Quantity ', h('span', { class: 'jci-hint', text: isLive ? 'How many you still have to sell.' : 'How many you have, if they are all the same.' })]),
+        quantity
+      ]),
       h('label', { class: 'jci-check' }, [
         (function () {
           var box = h('input', { type: 'checkbox', name: 'acceptOffers', value: 'yes', checked: d.acceptOffers });
@@ -655,12 +698,15 @@ export const SELLER_PAGE_LIQUID = String.raw`
         h('label', { class: 'jci-field' }, [weightLabel, weight])
       ]),
       h('div', { class: 'jci-actions' }, [
-        h('button', { class: 'jci-btn', type: 'submit', disabled: busy, text: busy ? 'Sending\u2026 (photos can take a moment)' : 'Send for approval' }),
-        h('button', { class: 'jci-btn secondary', type: 'button', disabled: busy, text: 'Cancel', onclick: function () { showForm = false; postDraft = null; render(); } })
+        h('button', { class: 'jci-btn', type: 'submit', disabled: busy, text: busy ? 'Saving\u2026 (photos can take a moment)' : !editing ? 'Send for approval' : editing.stage === 'declined' ? 'Save and send again' : 'Save changes' }),
+        h('button', { class: 'jci-btn secondary', type: 'button', disabled: busy, text: 'Cancel', onclick: function () { showForm = false; editing = null; postDraft = null; render(); } })
       ])
     ]);
     renderExtras();
-    return h('div', { class: 'jci-card' }, [h('h2', { text: 'Post an item' }), form]);
+    var intro = !editing ? null : h('p', { class: 'jci-muted', text: isLive
+      ? 'Changes show on the store as soon as you save. Lower the price and buyers see the old price crossed out.'
+      : editing.stage === 'declined' ? 'Fix what the store asked for, then send it again.' : 'It stays waiting for approval with your changes.' });
+    return h('div', { class: 'jci-card' }, [h('h2', { text: editing ? 'Edit item' : 'Post an item' }), intro, form]);
   }
 
   var LABELS = { waiting: 'Waiting for approval', live: 'Live', sold: 'Sold', paid: 'Paid', declined: 'Not approved' };
@@ -728,6 +774,9 @@ export const SELLER_PAGE_LIQUID = String.raw`
 
   function renderItem(item) {
     var lines = [money(item.price)];
+    if (item.left != null) lines.push(item.left + ' of ' + item.quantity + ' left');
+    else if (item.quantity > 1 && (item.stage === 'waiting' || item.stage === 'declined')) lines.push('Quantity ' + item.quantity);
+    if (item.unitsSold > 1) lines.push(item.unitsSold + ' sold together');
     if (item.size) lines.push('Size ' + item.size);
     if (item.condition) lines.push(item.condition);
     var detail = [];
@@ -739,6 +788,9 @@ export const SELLER_PAGE_LIQUID = String.raw`
 
     var actions = [];
     if (item.productUrl) actions.push(h('a', { class: 'jci-link', href: item.productUrl, text: 'View on store' }));
+    if (item.canEdit) {
+      actions.push(h('button', { class: 'jci-link', type: 'button', disabled: busy, text: item.stage === 'declined' ? 'Fix and send again' : 'Edit', onclick: function () { startEdit(item); } }));
+    }
     if (item.stage === 'live' || item.stage === 'waiting') {
       actions.push(h('button', {
         class: 'jci-link',
@@ -1030,7 +1082,7 @@ export const SELLER_PAGE_LIQUID = String.raw`
     return h('div', {}, [
       h('div', { class: 'jci-row', style: 'margin:0 0 16px' }, [
         h('h2', { text: 'Hi, ' + (state.seller.firstName || 'there'), style: 'margin:0' }),
-        showForm ? null : h('button', { class: 'jci-btn', type: 'button', text: '+ Post an item', onclick: function () { showForm = true; notice = null; render(); } })
+        showForm ? null : h('button', { class: 'jci-btn', type: 'button', text: '+ Post an item', onclick: function () { showForm = true; editing = null; postDraft = null; notice = null; render(); } })
       ]),
       showForm ? renderPostForm() : null,
       shipAlert,

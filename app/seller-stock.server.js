@@ -104,7 +104,9 @@ const quantity = (level, name) => level.quantities.find((entry) => entry.name ==
 // every other location, so no store shows it for pickup. Skips anything
 // already sold or reserved by an order. Never throws: returns what
 // happened so the caller can carry on.
-export async function moveSellerStock(admin, productId, locationId) {
+// most: how many the seller listed. Without it, the stock is never more
+// than the most any one location held, so stock counted twice is not added.
+export async function moveSellerStock(admin, productId, locationId, most) {
   if (!productId || !locationId) return { moved: false, reason: 'no location' };
   try {
     const data = await graphql(admin, LEVELS_QUERY, { id: productId });
@@ -127,8 +129,10 @@ export async function moveSellerStock(admin, productId, locationId) {
 
     const stock = others.reduce((sum, level) => sum + Math.max(0, quantity(level, 'available')), 0)
       + Math.max(0, quantity(target, 'available'));
+    const largest = Math.max(1, ...levels.map((level) => quantity(level, 'available')));
+    const cap = Number(most) >= 1 ? Math.floor(Number(most)) : largest;
     const quantities = [
-      { inventoryItemId: item.id, locationId, quantity: Math.min(stock, 1), changeFromQuantity: quantity(target, 'available') },
+      { inventoryItemId: item.id, locationId, quantity: Math.min(stock, cap), changeFromQuantity: quantity(target, 'available') },
       ...others.map((level) => ({
         inventoryItemId: item.id, locationId: level.location.id, quantity: 0, changeFromQuantity: quantity(level, 'available'),
       })),

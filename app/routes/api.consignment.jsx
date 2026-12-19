@@ -10,6 +10,7 @@ import { setSellerProductFields } from '../seller-metafields.server';
 import { setItemProductFields, fillAllItemFieldsOnce } from '../item-metafields.server';
 import { ensureCategoryCollection, categoryTag } from '../category-collections.server';
 import { clearProductStock, moveSellerStock } from '../seller-stock.server';
+import { setPackedDimensions } from '../packed-dimensions.server';
 import {
   DECLINED,
   SUBMITTED,
@@ -669,6 +670,9 @@ function mapItem(node) {
     specifics: savedDetails.specifics || null,
     shipment: savedDetails.shipment || null,
     acceptOffers: savedDetails.acceptOffers === true,
+    quantity: savedDetails.quantity || 1,
+    unitsSold: savedDetails.unitsSold || 1,
+    soldFrom: savedDetails.soldFrom || '',
   };
 }
 
@@ -1119,60 +1123,6 @@ async function activateForPos(admin, productId) {
   return updateData.productUpdate.product;
 }
 
-const PRODUCT_INVENTORY_ITEM_QUERY = `#graphql
-  query ProductInventoryItem($id: ID!) {
-    product(id: $id) { variants(first: 1) { nodes { inventoryItem { id } } } }
-  }
-`;
-
-// Shopify's "Packed dimensions" box only exists in its January 2027 API,
-// newer than the rest of the app uses, so this one update goes there
-// directly. If it fails, the listing still goes live; the size is kept in
-// JustConsignIn either way.
-const PACKED_DIMENSIONS_API = '2027-01';
-async function setPackedDimensions(admin, session, productId, parcel, weightUnit) {
-  try {
-    if (!session?.shop || !session?.accessToken || !parcel?.lengthCm) return false;
-    const data = await adminGraphql(admin, PRODUCT_INVENTORY_ITEM_QUERY, { id: productId });
-    const inventoryItemId = data.product?.variants?.nodes?.[0]?.inventoryItem?.id;
-    if (!inventoryItemId) return false;
-    const inches = ['POUNDS', 'OUNCES'].includes(weightUnit);
-    const size = (cm) => Math.ceil((inches ? cm / 2.54 : cm) * 10) / 10;
-    const response = await fetch(`https://${session.shop}/admin/api/${PACKED_DIMENSIONS_API}/graphql.json`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Shopify-Access-Token': session.accessToken },
-      body: JSON.stringify({
-        query: `mutation SetPackedDimensions($id: ID!, $input: InventoryItemInput!) {
-          inventoryItemUpdate(id: $id, input: $input) { userErrors { field message } }
-        }`,
-        variables: {
-          id: inventoryItemId,
-          input: {
-            measurement: {
-              packedDimensions: {
-                length: size(parcel.lengthCm),
-                width: size(parcel.widthCm),
-                height: size(parcel.heightCm),
-                unit: inches ? 'INCHES' : 'CENTIMETERS',
-              },
-            },
-          },
-        },
-      }),
-    });
-    const payload = await response.json().catch(() => ({}));
-    const problems = [...(payload.errors || []), ...(payload.data?.inventoryItemUpdate?.userErrors || [])];
-    if (!response.ok || problems.length) {
-      console.warn('Could not set packed dimensions', response.status, JSON.stringify(problems).slice(0, 500));
-      return false;
-    }
-    return true;
-  } catch (error) {
-    console.warn('Could not set packed dimensions', error?.message);
-    return false;
-  }
-}
-
 async function syncPosProduct(admin, item, consignor, merchantName, { consignment = true, shop = null } = {}) {
   const setup = await getProductSetup(admin);
   const { posPublication, onlineStorePublication, metaPublication } = setup;
@@ -1292,7 +1242,8 @@ async function syncPosProduct(admin, item, consignor, merchantName, { consignmen
         inventoryQuantities: [{
           locationId: location.id,
           name: 'available',
-          quantity: 1,
+          // A seller can list more than one of the same thing.
+          quantity: Math.max(1, Math.floor(Number(item.quantity)) || 1),
         }],
       }),
     }],
@@ -2283,7 +2234,7 @@ export async function action({ request }) {
       await setSellerProductFields(admin, [product.id], consignor, session?.shop);
       await ensureSellerStore(admin, consignor, [product.id]);
       if (current.sellerProgram?.sellerLocationId) {
-        const moved = await moveSellerStock(admin, product.id, current.sellerProgram.sellerLocationId);
+        const moved = await moveSellerStock(admin, product.id, current.sellerProgram.sellerLocationId, existing.quantity);
         if (moved.moved || moved.reason === 'already there') product.locationId = current.sellerProgram.sellerLocationId;
       }
       const saved = await upsert(
@@ -2606,7 +2557,7 @@ export async function action({ request }) {
         await setSellerProductFields(admin, [product.id], consignor, session?.shop);
         await ensureSellerStore(admin, consignor, [product.id]);
         if (current.sellerProgram?.sellerLocationId) {
-          const moved = await moveSellerStock(admin, product.id, current.sellerProgram.sellerLocationId);
+          const moved = await moveSellerStock(admin, product.id, current.sellerProgram.sellerLocationId, existing.quantity);
           if (moved.moved || moved.reason === 'already there') product.locationId = current.sellerProgram.sellerLocationId;
         }
       }
