@@ -67,7 +67,7 @@ export const PLANS = {
       'Full consignment management with Shopify products, POS, inventory and Online Store publishing.',
 
     features: [
-      'Everything in Manual',
+      'Everything in Free, with no item limit',
       'Create real Shopify products',
       'Upload product photos',
       'Shopify POS sync',
