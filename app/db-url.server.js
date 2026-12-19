@@ -40,6 +40,9 @@ export function appDatabaseUrl(raw = process.env.DATABASE_URL) {
     if (!decodeURIComponent(url.username).includes('.')) url.username = 'postgres.' + project;
   }
   url.searchParams.set('schema', 'shopify_app');
+  // Supabase's pooler can take longer than Prisma's 5 second default.
+  if (!url.searchParams.has('connect_timeout')) url.searchParams.set('connect_timeout', '30');
+  if (!url.searchParams.has('sslmode')) url.searchParams.set('sslmode', 'require');
   // Supabase's transaction pooler (port 6543) needs pgbouncer mode.
   if (url.port === '6543') {
     url.searchParams.set('pgbouncer', 'true');
