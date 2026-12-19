@@ -44,7 +44,7 @@ export function sellerStorePath(seller) {
 }
 
 // Links no seller can take: store pages and other sellers' number links.
-const RESERVED_HANDLES = ['all', 'frontpage', 'marketplace', 'consignment', 'vendors', 'types', 'new', 'sale', 'clothing', 'shoes', 'sports-memorabilia', 'collectibles', 'accessories', 'other'];
+const RESERVED_HANDLES = ['all', 'frontpage', 'marketplace', 'consignment', 'vendors', 'types', 'new', 'sale', 'clothing', 'shoes', 'sports-memorabilia', 'collectibles', 'accessories', 'art', 'music', 'home-and-kitchen', 'other'];
 
 const HANDLE_QUERY = `#graphql
   query ShopHandleTaken($identifier: CollectionIdentifierInput!) {

@@ -12,7 +12,7 @@ export const SUBMITTED = 'Submitted';
 export const DECLINED = 'Declined';
 
 // What sellers can tick for "What do you sell?" on the sign-up form.
-export const SELL_CATEGORIES = ['Clothing', 'Shoes', 'Sports memorabilia', 'Collectibles', 'Accessories', 'Art', 'Other'];
+export const SELL_CATEGORIES = ['Clothing', 'Shoes', 'Sports memorabilia', 'Collectibles', 'Accessories', 'Art', 'Music', 'Home & Kitchen', 'Other'];
 
 // The sign-up answers that are not already consignor fields.
 export function cleanSellerApplication(value) {
@@ -77,6 +77,8 @@ export const ITEM_KINDS = [
   { id: 'memorabilia', label: 'Sports memorabilia' },
   { id: 'cards', label: 'Trading cards' },
   { id: 'art', label: 'Art' },
+  { id: 'music', label: 'Music' },
+  { id: 'home', label: 'Home & Kitchen' },
   { id: 'other', label: 'Other' },
 ];
 const KIND_IDS = ITEM_KINDS.map((entry) => entry.id);
@@ -86,6 +88,8 @@ export function guessKind(name) {
   if (/shoe|sneaker|boot|cleat|skate/.test(text)) return 'shoes';
   if (/card/.test(text)) return 'cards';
   if (/\bart\b|artwork|painting|print|poster|sculpture|drawing|pottery|ceramic/.test(text)) return 'art';
+  if (/music|instrument|guitar|piano|keyboard|drum|synth/.test(text)) return 'music';
+  if (/kitchen|home|cookware|appliance|furniture|decor/.test(text)) return 'home';
   if (/memorabilia|autograph|signed|game.?used/.test(text)) return 'memorabilia';
   if (/cloth|apparel|jersey|shirt|hoodie|jacket|pants|dress|wear/.test(text)) return 'clothing';
   return 'other';
@@ -105,6 +109,8 @@ export const ITEM_TYPES = {
   memorabilia: ['Jerseys', 'Photos and prints', 'Balls and pucks', 'Sticks and bats', 'Helmets', 'Equipment', 'Tickets and programs', 'Other memorabilia'],
   cards: ['Single card', 'Lot or set', 'Sealed box or pack'],
   art: ['Paintings', 'Prints and posters', 'Photography', 'Drawings', 'Sculpture', 'Pottery and ceramics', 'Textile art', 'Frames and wall decor'],
+  music: ['Guitars and basses', 'Keyboards and pianos', 'Drums and percussion', 'Amps and effects', 'Wind and brass', 'Strings', 'DJ and recording gear', 'Records and vinyl', 'Other music'],
+  home: ['Cookware', 'Small appliances', 'Coffee and espresso', 'Dinnerware and glassware', 'Lighting', 'Home decor', 'Furniture', 'Bedding and linens', 'Other home'],
   other: ['Hats', 'Bags and backpacks', 'Jewellery', 'Watches', 'Sunglasses', 'Belts', 'Scarves and gloves', 'Toys and figures', 'Games', 'Single card', 'Lot or set', 'Sealed box or pack', 'Vintage', 'Home', 'Home decor', 'Kitchen', 'Music', 'Books', 'Kids gear', 'Outdoor', 'Other'],
 };
 const AUTHENTICATORS = ['PSA/DNA', 'JSA', 'Beckett (BAS)', 'Fanatics', 'Upper Deck Authenticated', 'Steiner Sports', 'Other', 'Not authenticated'];
@@ -175,6 +181,12 @@ export const ITEM_SPECIFICS = {
     { key: 'framed', label: 'Framed', type: 'yesno', options: YES_NO, required: true },
     { key: 'signed', label: 'Signed', type: 'yesno', options: YES_NO, required: true },
   ],
+  music: [
+    { key: 'itemType', label: 'Type', type: 'select', options: ITEM_TYPES.music, required: true },
+  ],
+  home: [
+    { key: 'itemType', label: 'Type', type: 'select', options: ITEM_TYPES.home, required: true },
+  ],
   other: [
     { key: 'itemType', label: 'Type', type: 'select', options: ITEM_TYPES.other, required: true },
   ],
@@ -189,6 +201,8 @@ export const KIND_SHOPIFY_CATEGORY = {
   memorabilia: 'Sports Collectibles',
   cards: 'Collectible Trading Cards',
   art: 'Artwork',
+  music: 'Musical Instruments',
+  home: '',
   other: '',
 };
 
@@ -219,6 +233,8 @@ export const PHOTO_HINTS = {
   memorabilia: 'The whole item, the signature up close, the certificate or sticker, and any flaws. The first photo is the main one.',
   cards: 'Front and back. Graded: show the label. The first photo is the main one.',
   art: 'The whole piece straight on, the signature, the back, any labels, and any flaws. The first photo is the main one.',
+  music: 'The whole instrument front and back, the brand or serial label, the case, and any flaws. The first photo is the main one.',
+  home: 'The whole item from a few angles, the brand or model label, and any flaws. The first photo is the main one.',
   other: 'The whole item from a few angles, any labels or markings, and any flaws. The first photo is the main one.',
 };
 export const MIN_PHOTOS = 3;
@@ -227,7 +243,7 @@ export function specificFieldsFor(kind) {
   // Type first: it's the first thing a buyer filters by.
   const own = ITEM_SPECIFICS[kindOf(kind)] || [];
   // Art isn't made for an age group.
-  const common = kindOf(kind) === 'art' ? ITEM_SPECIFICS.common.filter((field) => field.key !== 'ageGroup') : ITEM_SPECIFICS.common;
+  const common = ['art', 'music', 'home'].includes(kindOf(kind)) ? ITEM_SPECIFICS.common.filter((field) => field.key !== 'ageGroup') : ITEM_SPECIFICS.common;
   return [...own.filter((field) => field.key === 'itemType'), ...common, ...own.filter((field) => field.key !== 'itemType')];
 }
 
