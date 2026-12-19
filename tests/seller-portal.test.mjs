@@ -334,7 +334,7 @@ test('saved seller and item details keep every field when saved again', async ()
       payoutEmail: 'pay@x.ca', categories: ['Shoes'], categoryNote: 'note', link: '',
       instagram: 'https://instagram.com/a', facebook: 'https://facebook.com/a',
       tiktok: 'https://tiktok.com/@a', youtube: 'https://youtube.com/@a', website: 'https://a.ca',
-      shopName: 'A Shop', bio: 'Hi.', photoUrl: 'https://cdn.shopify.com/a.jpg',
+      shopName: 'A Shop', shopHandle: 'a-shop', oldShopHandles: ['seller-1'], bio: 'Hi.', photoUrl: 'https://cdn.shopify.com/a.jpg',
       otherSites: ['https://ebay.ca/a'], agreedAt: '2026-12-17T00:00:00Z',
     },
   };
@@ -509,4 +509,13 @@ test('a seller shop page shows their shop name, bio and every social they add', 
   const values = sellerProductValues(seller);
   assert.equal(values.shop_name, "Jane's Vintage");
   assert.equal(values.shop_url, '/collections/seller-4');
+});
+
+test('shop links are cleaned like Shopify handles and fall back to the seller number', async () => {
+  const { cleanShopHandle, sellerStoreHandle, sellerStorePath } = await import('../app/seller-store.server.js');
+  assert.equal(cleanShopHandle("Jane's Vintage Café!"), 'janes-vintage-cafe');
+  assert.equal(cleanShopHandle('  --  '), '');
+  assert.equal(sellerStoreHandle({ number: 3, sellerApplication: { shopHandle: 'test-shop' } }), 'test-shop');
+  assert.equal(sellerStorePath({ number: 3, sellerApplication: {} }), '/collections/seller-3');
+  assert.equal(sellerStorePath(3), '/collections/seller-3');
 });

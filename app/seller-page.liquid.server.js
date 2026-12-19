@@ -785,6 +785,39 @@ export const SELLER_PAGE_LIQUID = String.raw`
   // The seller's own page in the store, to share and push.
   // "Your profile": what buyers see on the seller's shop page, and the form
   // to change it.
+  // Like Shopify's URL handle box: the end of their shop page link.
+  function slugify(value) {
+    return String(value || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/['\u2019]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50).replace(/-+$/g, '');
+  }
+  function withShopLink(fields, d) {
+    if (!state.seller || !state.seller.storePath) return fields;
+    var base = window.location.host + '/collections/';
+    var saved = (state.seller.profile && state.seller.profile.shopHandle) || '';
+    var preview = h('p', { class: 'jci-hint', style: 'margin:4px 0 0;word-break:break-all' });
+    var box = h('input', { name: 'shopHandle', value: d.shopHandle || '', maxlength: '50', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-describedby': 'jci-link-preview' });
+    preview.id = 'jci-link-preview';
+    function show() {
+      var clean = slugify(box.value);
+      preview.textContent = base + (clean || saved);
+      if (clean && clean !== saved) preview.textContent += '  (your old link will send people here)';
+    }
+    box.addEventListener('input', function () { d.shopHandle = box.value; show(); });
+    box.addEventListener('blur', function () { var clean = slugify(box.value); if (clean) { box.value = clean; d.shopHandle = clean; show(); } });
+    var useName = h('button', { class: 'jci-link', type: 'button', text: 'Use my shop name', onclick: function () {
+      var clean = slugify(d.shopName);
+      if (clean) { box.value = clean; d.shopHandle = clean; show(); }
+    } });
+    show();
+    var linkField = h('label', { class: 'jci-field' }, [
+      h('span', {}, ['Shop link ', h('span', { class: 'jci-hint', text: 'letters, numbers and dashes' })]),
+      box,
+      preview,
+      h('div', { class: 'jci-actions', style: 'margin-top:4px' }, [useName])
+    ]);
+    return [fields[0], linkField].concat(fields.slice(1));
+  }
+
   function renderProfileCard() {
     var p = (state.seller && state.seller.profile) || {};
     if (!showProfile) {
@@ -822,6 +855,7 @@ export const SELLER_PAGE_LIQUID = String.raw`
           var data = new FormData();
           data.append('operation', 'profile');
           ['shopName', 'bio', 'instagram', 'tiktok', 'facebook', 'youtube', 'website', 'otherSites'].forEach(function (key) { data.append(key, d[key] || ''); });
+          if (state.seller.storePath) data.append('shopHandle', d.shopHandle || '');
           if (d.photo) data.append('photo', d.photo, d.photo.name || 'profile.jpg');
           if (d.removePhoto) data.append('removePhoto', 'true');
           return send(data);
@@ -836,7 +870,7 @@ export const SELLER_PAGE_LIQUID = String.raw`
         ])
       ]),
       h('p', { class: 'jci-hint', style: 'margin:0', text: 'A photo of you or your logo. It is the picture on your shop page.' })
-    ].concat(profileFields(d)).concat([
+    ].concat(withShopLink(profileFields(d), d)).concat([
       h('div', { class: 'jci-actions' }, [
         h('button', { class: 'jci-btn', type: 'submit', disabled: busy, text: busy ? 'Saving\u2026' : 'Save profile' }),
         h('button', { class: 'jci-btn secondary', type: 'button', disabled: busy, text: 'Cancel', onclick: function () { showProfile = false; profileDraft = null; render(); } })

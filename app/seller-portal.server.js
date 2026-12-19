@@ -7,7 +7,7 @@
 // Everything a seller does is checked here against the signed-in customer:
 // a seller only ever sees and changes their own record and items.
 
-import { ensureSellerStore, sellerStorePath } from './seller-store.server.js';
+import { cleanShopHandle, ensureSellerStore, sellerStoreHandle, sellerStorePath, shopHandleProblem } from './seller-store.server.js';
 import { setSellerProductFields } from './seller-metafields.server.js';
 import { setItemOffersField } from './item-metafields.server.js';
 import { ensureMetaobjectsInstalled } from './metaobjects.server.js';
@@ -349,7 +349,7 @@ function summarizeSeller(seller, own) {
       firstName: seller.firstName,
       status,
       sellerShare: seller.commissionPct,
-      storePath: status === 'approved' && seller.number ? sellerStorePath(seller.number) : '',
+      storePath: status === 'approved' && seller.number ? sellerStorePath({ ...seller.details, number: seller.number }) : '',
       profile: sellerProfile(seller),
     },
     items,
@@ -580,6 +580,7 @@ function sellerProfile(seller) {
     ...Object.fromEntries(PROFILE_FIELDS.map((key) => [key, application[key] || ''])),
     otherSites: application.otherSites.join('\n'),
     photoUrl: application.photoUrl || '',
+    shopHandle: sellerStoreHandle({ ...seller.details, number: seller.number }),
   };
 }
 
@@ -618,6 +619,23 @@ export async function updateProfile(admin, customerId, form) {
     otherSites: String(form.get('otherSites') || '').split(/[\n,]+/),
   });
   linkSocials(next);
+
+  // A new shop link, checked the way Shopify checks a collection's link.
+  const asked = form.get('shopHandle');
+  if (asked != null && status === 'approved') {
+    const me = { ...seller.details, number: seller.number };
+    const was = sellerStoreHandle(me);
+    const wanted = cleanShopHandle(asked) || `seller-${seller.number}`;
+    if (wanted !== was) {
+      const others = portal.consignors
+        .filter((entry) => entry.id !== seller.id)
+        .map((entry) => ({ ...entry.details, number: entry.number }));
+      const problem = await shopHandleProblem(admin, wanted, me, others);
+      if (problem) throw new SellerError(problem);
+      next.oldShopHandles = [...new Set([was, ...current.oldShopHandles])].filter((entry) => entry !== wanted).slice(0, 10);
+      next.shopHandle = wanted === `seller-${seller.number}` ? '' : wanted;
+    }
+  }
 
   const photo = form.get('photo');
   if (photo instanceof File && photo.size > 0) {

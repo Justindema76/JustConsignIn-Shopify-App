@@ -16,12 +16,57 @@ export function sellerTag(number) {
   return `seller-${Number(number) || 0}`;
 }
 
-export function sellerStoreHandle(number) {
-  return `seller-${Number(number) || 0}`;
+// Turns what a seller typed into a link ending, the way Shopify does:
+// "Jane's Vintage!" becomes "janes-vintage".
+export function cleanShopHandle(value) {
+  return String(value || '')
+    .toLowerCase()
+    .normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/['\u2019]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 50)
+    .replace(/-+$/g, '');
 }
 
-export function sellerStorePath(number) {
-  return `/collections/${sellerStoreHandle(number)}`;
+// The seller's page link: the one they chose, or seller-<number>.
+// Takes the seller (with sellerApplication) or just their number.
+export function sellerStoreHandle(seller) {
+  if (seller && typeof seller === 'object') {
+    const chosen = String(seller.sellerApplication?.shopHandle || '');
+    return chosen || `seller-${Number(seller.number) || 0}`;
+  }
+  return `seller-${Number(seller) || 0}`;
+}
+
+export function sellerStorePath(seller) {
+  return `/collections/${sellerStoreHandle(seller)}`;
+}
+
+// Links no seller can take: store pages and other sellers' number links.
+const RESERVED_HANDLES = ['all', 'frontpage', 'marketplace', 'consignment', 'vendors', 'types', 'new', 'sale', 'clothing', 'shoes', 'sports-memorabilia', 'collectibles', 'accessories', 'other'];
+
+const HANDLE_QUERY = `#graphql
+  query ShopHandleTaken($identifier: CollectionIdentifierInput!) {
+    collectionByIdentifier(identifier: $identifier) { id handle }
+  }
+`;
+
+// Why a seller can't have this link, or '' if they can. others: every
+// other seller (with sellerApplication).
+export async function shopHandleProblem(admin, handle, seller, others = []) {
+  if (handle.length < 3) return 'Your shop link needs at least 3 letters or numbers.';
+  const own = [sellerStoreHandle(seller), `seller-${Number(seller.number) || 0}`, ...(seller.sellerApplication?.oldShopHandles || [])];
+  if (own.includes(handle)) return '';
+  if (RESERVED_HANDLES.includes(handle) || /^seller-\d+$/.test(handle)) return 'That shop link is not available. Try another.';
+  const taken = others.some((entry) => {
+    const application = entry.sellerApplication || {};
+    return application.shopHandle === handle || (application.oldShopHandles || []).includes(handle);
+  });
+  if (taken) return 'Another seller has that shop link. Try another.';
+  const found = await graphql(admin, HANDLE_QUERY, { identifier: { handle } });
+  if (found.collectionByIdentifier?.id) return 'That shop link is already used on the store. Try another.';
+  return '';
 }
 
 // Their shop name if they gave one, otherwise "Jane D.'s shop".
@@ -157,9 +202,16 @@ async function ensureMarketplace(admin, publications) {
 export async function ensureSellerStore(admin, consignor, productIds = []) {
   if (!consignor?.number) return null;
   try {
-    const handle = sellerStoreHandle(consignor.number);
+    const handle = sellerStoreHandle(consignor);
     const tag = sellerTag(consignor.number);
-    const found = await graphql(admin, FIND_QUERY, { identifier: { handle } });
+    // Their page may still be under an older link: look there too, and move
+    // it to the new one.
+    const candidates = [...new Set([handle, ...(consignor.sellerApplication?.oldShopHandles || []), sellerStoreHandle(consignor.number)])];
+    let found = null;
+    for (const candidate of candidates) {
+      found = await graphql(admin, FIND_QUERY, { identifier: { handle: candidate } });
+      if (found.collectionByIdentifier?.id) break;
+    }
     const photoUrl = String(consignor.sellerApplication?.photoUrl || '');
     const fields = {
       title: sellerStoreTitle(consignor),
@@ -169,7 +221,10 @@ export async function ensureSellerStore(admin, consignor, productIds = []) {
     };
     let id = found.collectionByIdentifier?.id;
     if (id) {
-      const data = await graphql(admin, UPDATE_MUTATION, { input: { id, ...fields } });
+      // Like Shopify's "Create a URL redirect" box: the old link keeps
+      // working and sends people to the new one.
+      const move = found.collectionByIdentifier.handle !== handle ? { handle, redirectNewHandle: true } : {};
+      const data = await graphql(admin, UPDATE_MUTATION, { input: { id, ...fields, ...move } });
       const errors = data.collectionUpdate?.userErrors || [];
       if (errors.length) console.warn('Seller store update', errors.map((error) => error.message).join(', '));
     } else {
@@ -202,7 +257,7 @@ export async function ensureSellerStore(admin, consignor, productIds = []) {
       if (errors.length) console.warn('Seller store tag', errors.map((error) => error.message).join(', '));
       await graphql(admin, TAGS_REMOVE_MUTATION, { id: productId, tags: ['Consignment'] }).catch(() => null);
     }
-    return { handle, path: sellerStorePath(consignor.number) };
+    return { handle, path: sellerStorePath(consignor) };
   } catch (error) {
     console.warn('Could not set up the seller store page', error?.message);
     return null;

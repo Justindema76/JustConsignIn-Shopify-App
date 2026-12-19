@@ -91,7 +91,7 @@ export function sellerProductValues(consignor = {}) {
   return {
     ships_from: [consignor.city, consignor.province].filter(Boolean).join(', '),
     shop_name: consignor.number ? sellerStoreTitle(consignor) : '',
-    shop_url: consignor.number ? sellerStorePath(consignor.number) : '',
+    shop_url: consignor.number ? sellerStorePath(consignor) : '',
     name: [consignor.firstName, consignor.lastName].filter(Boolean).join(' '),
     number: consignor.number ? `#${consignor.number}` : '',
     phone: consignor.phone || '',

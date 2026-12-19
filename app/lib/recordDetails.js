@@ -34,6 +34,13 @@ export function cleanSellerApplication(value) {
     // Their public shop profile: a shop name, a few words about them and a
     // photo, shown on their page in the store.
     shopName: String(source.shopName || '').trim().slice(0, 60),
+    // The end of their shop page link, and the ones it used to be (those
+    // send people on to the current one).
+    shopHandle: /^[a-z0-9]+(-[a-z0-9]+)*$/.test(String(source.shopHandle || '')) ? String(source.shopHandle).slice(0, 50) : '',
+    oldShopHandles: (Array.isArray(source.oldShopHandles) ? source.oldShopHandles : [])
+      .map((entry) => String(entry || ''))
+      .filter((entry) => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(entry))
+      .slice(0, 10),
     bio: String(source.bio || '').trim().slice(0, 600),
     photoUrl: /^https:\/\/\S+$/i.test(String(source.photoUrl || '')) ? String(source.photoUrl).slice(0, 500) : '',
     otherSites: (Array.isArray(source.otherSites) ? source.otherSites : [])
