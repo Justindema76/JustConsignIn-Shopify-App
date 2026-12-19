@@ -90,7 +90,7 @@ function ItemEditor({ item, index, count, onChange, onMove, onRemove, listId }) 
   const [open, setOpen] = useState(!item.title);
   const groups = item.children || [];
   const setGroups = (next) => onChange({ ...item, children: next });
-  const where = [item.inBar && 'Top bar', item.inDrawer && 'All categories'].filter(Boolean).join(' + ') || 'Hidden';
+  const where = item.inDrawer ? 'In the ☰ menu' : 'Hidden';
   return (
     <article style={box}>
       <div style={{ ...row, justifyContent: 'space-between' }}>
@@ -115,7 +115,6 @@ function ItemEditor({ item, index, count, onChange, onMove, onRemove, listId }) 
             </label>
           </div>
           <div style={row}>
-            <label style={row}><input type="checkbox" checked={item.inBar} onChange={(event) => onChange({ ...item, inBar: event.target.checked })} /> Top bar, when no Shopify menu is picked</label>
             <label style={row}><input type="checkbox" checked={item.inDrawer} onChange={(event) => onChange({ ...item, inDrawer: event.target.checked })} /> Show in the ☰ menu (needs sub-links)</label>
             <label style={row}><input type="checkbox" checked={item.highlight} onChange={(event) => onChange({ ...item, highlight: event.target.checked })} /> Pink (stands out)</label>
             <label style={row}><input type="checkbox" checked={item.style === 'button'} onChange={(event) => onChange({ ...item, style: event.target.checked ? 'button' : 'link' })} /> Show as a button</label>
