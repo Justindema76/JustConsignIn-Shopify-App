@@ -457,6 +457,11 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
   function startNewItem() {
     setView('chooseItemType');
   }
+  // In-store consignment and online sellers are separate: online sellers
+  // (and the items they ship themselves) live on the Sellers screen.
+  const inStoreConsignors = consignors.filter((entry) => !entry.customerId);
+  const inStoreItems = items.filter((entry) => entry.source !== 'seller');
+
   return (
     <div className="consignment">
       {ready && (
@@ -519,8 +524,8 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
       )}
       {ready && view === 'home' && (
         <ConsignorsScreen
-          consignors={consignors}
-          items={items}
+          consignors={inStoreConsignors}
+          items={inStoreItems}
           query={query}
           setQuery={setQuery}
           tier2Enabled={tier2Enabled}
@@ -541,7 +546,7 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
       )}
       {ready && view === 'items' && (
         <ItemsScreen
-          items={items}
+          items={inStoreItems}
           consignors={consignors}
           tier2Enabled={tier2Enabled}
           onOpenItem={openItem}
@@ -690,7 +695,7 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
       )}
       {ready && view === 'chooseConsignor' && (
         <ChooseConsignorScreen
-          consignors={consignors}
+          consignors={inStoreConsignors}
           onBack={() => setView('dashboard')}
           onChoose={(consignorId) => {
             setActiveId(consignorId);

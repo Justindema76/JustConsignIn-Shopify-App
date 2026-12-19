@@ -364,7 +364,8 @@ test('a seller item gets a full Shopify listing, SEO included', async () => {
   assert.equal(listing.seoTitle, 'Bauer skates');
   assert.equal(listing.seoDescription, 'Worn twice. Bauer, size 9, Like new condition.');
   assert.equal(listing.productType, 'Sporting Goods');
-  assert.equal(listing.tags, 'Consignment, Marketplace, Ships from seller');
+  // Online seller items stay out of the in-store Consignment collection.
+  assert.equal(listing.tags, 'Marketplace, Ships from seller');
   assert.equal(listing.publishToPos, false);
   assert.equal(listing.media[0].id, 'gid://shopify/MediaImage/1');
   assert.equal(sellerSeo({ title: 'Leafs jersey', brand: 'CCM' }).seoTitle, 'Leafs jersey – CCM');
@@ -455,4 +456,18 @@ test('moving seller stock: zeroes the old store, stocks the seller location, tak
   const set = calls.find((call) => call.query.includes('SellerStockSet')).variables.input.quantities;
   assert.deepEqual(set.map((entry) => [entry.locationId, entry.quantity]), [['gid://shopify/Location/2', 1], ['gid://shopify/Location/1', 0]]);
   assert.equal(calls.find((call) => call.query.includes('SellerStockDeactivate')).variables.inventoryLevelId, 'L-ham');
+});
+
+test('each seller gets their own store page, with socials only when given', async () => {
+  const store = await import('../app/seller-store.server.js');
+  assert.equal(store.sellerTag(7), 'seller-7');
+  assert.equal(store.sellerStorePath(7), '/collections/seller-7');
+  assert.equal(store.sellerStoreTitle({ number: 7, firstName: 'Jane', lastName: 'Doe' }), "Jane D.'s shop");
+  const plain = store.sellerStoreDescription({ firstName: 'Jane', lastName: 'Doe', city: 'Hamilton', province: 'ON' });
+  assert.match(plain, /shipping from Hamilton, ON/);
+  assert.doesNotMatch(plain, /Follow/);
+  const social = store.sellerStoreDescription({ firstName: 'Jane', sellerApplication: { instagram: 'https://instagram.com/jane', facebook: 'not a link' } });
+  assert.match(social, /href="https:\/\/instagram.com\/jane"/);
+  assert.doesNotMatch(social, /Facebook/);
+  assert.doesNotMatch(store.sellerStoreDescription({ firstName: '<b>x</b>' }), /<b>/);
 });

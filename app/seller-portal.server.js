@@ -7,6 +7,7 @@
 // Everything a seller does is checked here against the signed-in customer:
 // a seller only ever sees and changes their own record and items.
 
+import { ensureSellerStore, sellerStorePath } from './seller-store.server.js';
 import { ensureMetaobjectsInstalled } from './metaobjects.server.js';
 import { parseSellerProgram, sellerRules } from './seller-program.server.js';
 import {
@@ -196,6 +197,7 @@ function mapItem(node) {
     commissionPct: Number(value.commission_pct ?? 50),
     status: value.status || 'Draft',
     photo: reference.photo?.image?.url || null,
+    productId: product?.id || '',
     productHandle: product?.handle || '',
     productActive: product?.status === 'ACTIVE',
     salePrice: value.sale_price == null ? null : Number(value.sale_price),
@@ -344,6 +346,7 @@ function summarizeSeller(seller, own) {
       firstName: seller.firstName,
       status,
       sellerShare: seller.commissionPct,
+      storePath: status === 'approved' && seller.number ? sellerStorePath(seller.number) : '',
     },
     items,
     totals: {
@@ -364,6 +367,15 @@ export async function getSellerDashboards(admin) {
   const ids = new Set(sellers.map((entry) => entry.id));
   const theirs = portal.items.filter((item) => ids.has(item.consignorId));
   await withShipping(admin, theirs, portal.program);
+  // Approved sellers who don't have their own page yet (approved before
+  // there were pages) get one now, with their live items on it.
+  for (const seller of sellers) {
+    if ((seller.details.sellerStatus || 'approved') !== 'approved') continue;
+    const productIds = theirs
+      .filter((item) => item.consignorId === seller.id && item.productId)
+      .map((item) => item.productId);
+    await ensureSellerStore(admin, { ...seller, ...seller.details }, productIds);
+  }
   return {
     currencyCode: portal.shop.currencyCode,
     sellers: sellers

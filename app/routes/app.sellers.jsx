@@ -11,8 +11,8 @@ import '../styles/consignment-approvals.css';
 // sees on their own "Sell with us" page.
 
 export const loader = async ({ request }) => {
-  const { admin } = await authenticate.admin(request);
-  return getSellerDashboards(admin);
+  const { admin, session } = await authenticate.admin(request);
+  return { ...(await getSellerDashboards(admin)), storeUrl: `https://${session.shop}` };
 };
 
 const STAGES = {
@@ -42,7 +42,7 @@ function Stat({ value, label }) {
   );
 }
 
-function SellerCard({ seller, currency }) {
+function SellerCard({ seller, currency, storeUrl }) {
   const [open, setOpen] = useState(false);
   const t = seller.totals;
   const socials = [
@@ -82,11 +82,16 @@ function SellerCard({ seller, currency }) {
         <Stat value={money(t.owed, currency)} label="Owed to seller" />
         <Stat value={money(t.paid, currency)} label="Paid out" />
       </div>
-      {seller.items.length > 0 && (
+      {(seller.items.length > 0 || seller.seller.storePath) && (
         <div className="consignment-approval-actions">
-          <button type="button" className="consignment-btn secondary" onClick={() => setOpen(!open)}>
+          {seller.seller.storePath && (
+            <a className="consignment-btn secondary" href={`${storeUrl}${seller.seller.storePath}`} target="_blank" rel="noreferrer">
+              Open their shop page
+            </a>
+          )}
+          {seller.items.length > 0 && <button type="button" className="consignment-btn secondary" onClick={() => setOpen(!open)}>
             {open ? 'Hide items' : `Show ${seller.items.length} item${seller.items.length === 1 ? '' : 's'}`}
-          </button>
+          </button>}
         </div>
       )}
       {open && (
@@ -121,7 +126,7 @@ function SellerCard({ seller, currency }) {
 
 export default function SellersRoute() {
   const navigate = useNavigate();
-  const { sellers, currencyCode } = useLoaderData();
+  const { sellers, currencyCode, storeUrl } = useLoaderData();
   const approved = sellers.filter((entry) => entry.seller.status === 'approved').length;
   return (
     <div className="consignment">
@@ -132,7 +137,7 @@ export default function SellersRoute() {
             ? `${sellers.length} seller${sellers.length === 1 ? '' : 's'}, ${approved} approved. These are the same numbers each seller sees on their page.`
             : 'No one has applied to sell yet.'}
         </p>
-        {sellers.map((seller) => <SellerCard key={seller.id} seller={seller} currency={currencyCode} />)}
+        {sellers.map((seller) => <SellerCard key={seller.id} seller={seller} currency={currencyCode} storeUrl={storeUrl} />)}
       </div>
     </div>
   );

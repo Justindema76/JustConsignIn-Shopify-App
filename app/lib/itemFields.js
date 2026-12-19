@@ -58,9 +58,11 @@ export function buildShopifyAutoFill(item = {}) {
   };
 }
 
-// Tags every seller-shipped item carries. "Consignment" puts it in the
-// store's Consignment collection like every other consignment item.
-export const SELLER_ITEM_TAGS = ['Consignment', 'Marketplace', 'Ships from seller'];
+// Tags every seller-shipped item carries. "Marketplace" puts it in the
+// store's Marketplace collection, kept apart from in-store consignment.
+export const SELLER_ITEM_TAGS = ['Marketplace', 'Ships from seller'];
+// Tags seller-shipped items must never carry.
+export const NOT_SELLER_ITEM_TAGS = ['Consignment'];
 
 function clip(text, max) {
   const value = String(text || '').replace(/\s+/g, ' ').trim();
@@ -119,7 +121,7 @@ export function sellerListing(item = {}, weight = '', weightUnit = 'KILOGRAMS') 
     vendor: item.brand || '',
     productType: item.category || '',
     tags: SELLER_ITEM_TAGS.join(', '),
-    collections: ['Consignment'],
+    collections: [],
     shopifyCategoryId: item.shopifyCategoryId || '',
     shopifyCategoryName: item.shopifyCategoryName || '',
     shopifyHandle: '',

@@ -4,7 +4,8 @@ import { requireTier2 } from '../billing.server';
 import { consignmentLocations, resolveEnabledIds } from '../locations.server';
 import { toCountryCode } from '../lib/addressFormats';
 import { isSold } from '../lib/consignmentHelpers';
-import { SELLER_ITEM_TAGS, sellerListing, sellerSeo } from '../lib/itemFields';
+import { NOT_SELLER_ITEM_TAGS, SELLER_ITEM_TAGS, sellerListing, sellerSeo } from '../lib/itemFields';
+import { ensureSellerStore } from '../seller-store.server';
 import { setSellerProductFields } from '../seller-metafields.server';
 import { moveSellerStock } from '../seller-stock.server';
 import {
@@ -1576,6 +1577,7 @@ export async function action({ request }) {
           .filter((entry) => entry.consignorId === existing.id && entry.source === 'seller' && entry.shopifyProductId)
           .map((entry) => entry.shopifyProductId);
         await setSellerProductFields(admin, productIds, updated, session?.shop);
+        if (existing.sellerStatus === 'approved') await ensureSellerStore(admin, updated, productIds);
       }
       return Response.json(updated);
     }
@@ -1951,7 +1953,15 @@ export async function action({ request }) {
         existing.handle,
         consignorFields(existing, { sellerStatus: body.status }),
       );
-      return Response.json(mapConsignor(saved));
+      const updated = mapConsignor(saved);
+      if (body.status === 'approved') {
+        // Their own page in the store, with any items they already have.
+        const productIds = current.items
+          .filter((entry) => entry.consignorId === existing.id && entry.shopifyProductId)
+          .map((entry) => entry.shopifyProductId);
+        await ensureSellerStore(admin, updated, productIds);
+      }
+      return Response.json(updated);
     }
 
     if (request.method === 'POST' && body.operation === 'approveSubmission') {
@@ -1995,7 +2005,7 @@ export async function action({ request }) {
       const media = sentMedia.length
         ? sentMedia.map((entry) => ({ id: entry.id }))
         : (existing.sellerPhotoIds || []).filter(Boolean).map((id) => ({ id }));
-      const tags = String(pick('tags') || '').split(',').map((tag) => tag.trim()).filter(Boolean);
+      const tags = String(pick('tags') || '').split(',').map((tag) => tag.trim()).filter((tag) => tag && !NOT_SELLER_ITEM_TAGS.includes(tag));
       for (const tag of SELLER_ITEM_TAGS) if (!tags.includes(tag)) tags.push(tag);
       const seo = sellerSeo({
         title, brand: pick('vendor'), size: existing.size, condition: existing.condition,
@@ -2070,9 +2080,11 @@ export async function action({ request }) {
         },
         consignor,
         current.shop?.name,
+        { consignment: false },
       );
       await setPackedDimensions(admin, session, product.id, parcel, current.shop?.weightUnit);
       await setSellerProductFields(admin, [product.id], consignor, session?.shop);
+      await ensureSellerStore(admin, consignor, [product.id]);
       if (current.sellerProgram?.sellerLocationId) {
         const moved = await moveSellerStock(admin, product.id, current.sellerProgram.sellerLocationId);
         if (moved.moved || moved.reason === 'already there') product.locationId = current.sellerProgram.sellerLocationId;
@@ -2372,14 +2384,15 @@ export async function action({ request }) {
         // and they keep the tags that mark them as seller-shipped.
         productSource.publishToPos = false;
         productSource.publishOnline = true;
-        const tags = String(productSource.tags || '').split(',').map((tag) => tag.trim()).filter(Boolean);
+        const tags = String(productSource.tags || '').split(',').map((tag) => tag.trim()).filter((tag) => tag && !NOT_SELLER_ITEM_TAGS.includes(tag));
         for (const tag of SELLER_ITEM_TAGS) if (!tags.includes(tag)) tags.push(tag);
         productSource.tags = tags.join(', ');
       }
-      const product = await syncPosProduct(admin, productSource, consignor, current.shop?.name);
+      const product = await syncPosProduct(admin, productSource, consignor, current.shop?.name, { consignment: existing.source !== 'seller' });
       if (existing.source === 'seller') {
         await setPackedDimensions(admin, session, product.id, existing.parcel, current.shop?.weightUnit);
         await setSellerProductFields(admin, [product.id], consignor, session?.shop);
+        await ensureSellerStore(admin, consignor, [product.id]);
         if (current.sellerProgram?.sellerLocationId) {
           const moved = await moveSellerStock(admin, product.id, current.sellerProgram.sellerLocationId);
           if (moved.moved || moved.reason === 'already there') product.locationId = current.sellerProgram.sellerLocationId;

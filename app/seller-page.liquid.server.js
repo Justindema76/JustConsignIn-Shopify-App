@@ -690,6 +690,32 @@ export const SELLER_PAGE_LIQUID = String.raw`
     ]);
   }
 
+  // The seller's own page in the store, to share and push.
+  function renderShopCard() {
+    var path = state.seller && state.seller.storePath;
+    if (!path) return null;
+    var url = window.location.origin + path;
+    var copied = h('span', { class: 'jci-hint', text: '' });
+    function share() {
+      if (navigator.share) {
+        navigator.share({ title: 'My shop on ' + (state.shopName || 'the store'), url: url }).catch(function () {});
+        return;
+      }
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(url).then(function () { copied.textContent = 'Link copied.'; });
+      }
+    }
+    return h('div', { class: 'jci-card' }, [
+      h('h2', { text: 'Your shop' }),
+      h('p', { text: 'All your live items are on your own page in the store. Share the link on your socials so people can shop your items.' }),
+      h('div', { class: 'jci-row', style: 'justify-content:flex-start' }, [
+        h('a', { class: 'jci-btn secondary', href: path, text: 'See my shop' }),
+        h('button', { class: 'jci-btn', type: 'button', text: 'Share my shop', onclick: share }),
+        copied
+      ])
+    ]);
+  }
+
   function renderDashboard() {
     var t = state.totals;
     var stats = h('div', { class: 'jci-stats' }, [
@@ -733,6 +759,7 @@ export const SELLER_PAGE_LIQUID = String.raw`
       showForm ? renderPostForm() : null,
       shipAlert,
       stats,
+      renderShopCard(),
       chips,
       shown.length
         ? h('div', { class: 'jci-items' }, shown.map(renderItem))
