@@ -29,6 +29,16 @@ function safeDecode(v) {
 export function appDatabaseUrl(raw = process.env.DATABASE_URL) {
   if (!raw) throw new Error('DATABASE_URL is not set');
   const url = parseLoose(raw);
+  // Supabase's direct address (db.<project>.supabase.co) only works over
+  // IPv6, which Render can't reach. Use the project's session pooler
+  // instead: same database, reachable over IPv4.
+  const direct = url.hostname.match(/^db\.([a-z0-9]+)\.supabase\.co$/i);
+  if (direct) {
+    const project = direct[1];
+    url.hostname = process.env.SUPABASE_POOLER_HOST || 'aws-0-ca-central-1.pooler.supabase.com';
+    url.port = '5432';
+    if (!decodeURIComponent(url.username).includes('.')) url.username = 'postgres.' + project;
+  }
   url.searchParams.set('schema', 'shopify_app');
   // Supabase's transaction pooler (port 6543) needs pgbouncer mode.
   if (url.port === '6543') {
