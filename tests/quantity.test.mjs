@@ -65,3 +65,9 @@ test('a sale on a listing of 3 gets its own record and the listing stays up', as
   assert.equal(JSON.parse(value('notes')).soldFrom, '6-010');
   assert.ok(!admin.calls.some((call) => call.query.includes('RetireSoldConsignmentProduct')));
 });
+
+test('the edit form shows only the seller’s own words', async () => {
+  const { sellerWords } = await import('../app/seller-portal.server.js');
+  assert.equal(sellerWords('Nice shoes.\n\nCondition: Like new\nSize: 10'), 'Nice shoes.');
+  assert.equal(sellerWords('Nice shoes.'), 'Nice shoes.');
+});

@@ -879,6 +879,13 @@ function ownItem(portal, customerId, itemId) {
   return { seller, item, stage };
 }
 
+// Once approved, the saved description also lists the item's details
+// (condition, size, ...) after a blank line. The form shows only the
+// seller's own words; the details are added back from the form's answers.
+export function sellerWords(description) {
+  return String(description || '').split(/\n\s*\nCondition: /)[0].trim();
+}
+
 // One item as the edit form needs it, filled in with what is saved.
 export async function getEditItem(admin, customerId, itemId) {
   if (!customerId) throw new SellerError('Sign in first.', 401);
@@ -917,7 +924,7 @@ export async function getEditItem(admin, customerId, itemId) {
     condition: item.condition,
     price: String(item.price || ''),
     quantity: String(quantity),
-    description: details.productDescription || '',
+    description: sellerWords(details.productDescription),
     acceptOffers: details.acceptOffers === true,
     spec,
     colours: Array.isArray(specifics.colours) ? specifics.colours : [],
