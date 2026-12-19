@@ -105,7 +105,7 @@ export const ITEM_TYPES = {
   memorabilia: ['Jerseys', 'Photos and prints', 'Balls and pucks', 'Sticks and bats', 'Helmets', 'Equipment', 'Tickets and programs', 'Other memorabilia'],
   cards: ['Single card', 'Lot or set', 'Sealed box or pack'],
   art: ['Paintings', 'Prints and posters', 'Photography', 'Drawings', 'Sculpture', 'Pottery and ceramics', 'Textile art', 'Frames and wall decor'],
-  other: ['Hats', 'Bags and backpacks', 'Jewellery', 'Watches', 'Sunglasses', 'Belts', 'Scarves and gloves', 'Toys and figures', 'Games', 'Vintage', 'Home', 'Other'],
+  other: ['Hats', 'Bags and backpacks', 'Jewellery', 'Watches', 'Sunglasses', 'Belts', 'Scarves and gloves', 'Toys and figures', 'Games', 'Vintage', 'Home', 'Home decor', 'Kitchen', 'Music', 'Books', 'Kids gear', 'Outdoor', 'Other'],
 };
 const AUTHENTICATORS = ['PSA/DNA', 'JSA', 'Beckett (BAS)', 'Fanatics', 'Upper Deck Authenticated', 'Steiner Sports', 'Other', 'Not authenticated'];
 const GRADERS = ['PSA', 'BGS (Beckett)', 'SGC', 'CGC', 'Other'];
