@@ -115,7 +115,7 @@ function ItemEditor({ item, index, count, onChange, onMove, onRemove, listId }) 
             </label>
           </div>
           <div style={row}>
-            <label style={row}><input type="checkbox" checked={item.inBar} onChange={(event) => onChange({ ...item, inBar: event.target.checked })} /> Show in the top bar</label>
+            <label style={row}><input type="checkbox" checked={item.inBar} onChange={(event) => onChange({ ...item, inBar: event.target.checked })} /> Top bar, when no Shopify menu is picked</label>
             <label style={row}><input type="checkbox" checked={item.inDrawer} onChange={(event) => onChange({ ...item, inDrawer: event.target.checked })} /> Show in All categories</label>
             <label style={row}><input type="checkbox" checked={item.highlight} onChange={(event) => onChange({ ...item, highlight: event.target.checked })} /> Pink (stands out)</label>
             <label style={row}><input type="checkbox" checked={item.style === 'button'} onChange={(event) => onChange({ ...item, style: event.target.checked ? 'button' : 'link' })} /> Show as a button</label>
@@ -186,7 +186,7 @@ export default function StoreMenuRoute() {
       <Header eyebrow="Your store" title="Store menu" onBack={() => navigate('/app')} />
       <div className="consignment-body" style={{ display: 'grid', gap: 12 }}>
         <p className="consignment-approval-meta">
-          This is the menu across the top of your store and inside the All categories button. Change the order with the arrows, pick where each link shows, and add sub-links under any of them. Adding a category in Settings adds it here too.
+          This is the menu inside the All categories button on your store. Change the order with the arrows and add sub-links under any link. Adding a category in Settings adds it here too. The links across the top of your store come from Shopify: Content, then Menus, using the menu picked in your theme's header. If no menu is picked there, the links ticked for the top bar below are used.
         </p>
         <datalist id={listId}>
           {data.pages.map((page) => <option key={page.url} value={page.url}>{page.title}</option>)}
