@@ -8,6 +8,7 @@ import { NOT_SELLER_ITEM_TAGS, SELLER_ITEM_TAGS, sellerListing, sellerSeo } from
 import { ensureSellerStore } from '../seller-store.server';
 import { setSellerProductFields } from '../seller-metafields.server';
 import { setItemProductFields, fillAllItemFieldsOnce } from '../item-metafields.server';
+import { ensureCategoryCollection, categoryTag } from '../category-collections.server';
 import { clearProductStock, moveSellerStock } from '../seller-stock.server';
 import {
   DECLINED,
@@ -1133,12 +1134,21 @@ async function syncPosProduct(admin, item, consignor, merchantName, { consignmen
     : item.photoId
       ? [{ id: item.photoId }]
       : undefined;
-  const customTags = Array.isArray(item.tags)
+  const listedTags = Array.isArray(item.tags)
     ? item.tags
     : String(item.tags || '')
       .split(',')
       .map((tag) => tag.trim())
       .filter(Boolean);
+  // Its category as a tag, so it lands in that category's store
+  // collection (the store menu follows the categories).
+  const itemCategoryTag = categoryTag(item.category);
+  const customTags = itemCategoryTag && !listedTags.some((tag) => tag.toLowerCase() === itemCategoryTag.toLowerCase())
+    ? [...listedTags, itemCategoryTag]
+    : listedTags;
+  if (itemCategoryTag) {
+    await ensureCategoryCollection(admin, itemCategoryTag, onlineStorePublication?.id, shop);
+  }
   if (item.weight !== '' && item.weight != null && (!Number.isFinite(Number(item.weight)) || Number(item.weight) < 0)) {
     throw new Error('Enter a valid weight of zero or greater.');
   }

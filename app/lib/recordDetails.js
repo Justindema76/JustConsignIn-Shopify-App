@@ -89,6 +89,7 @@ export function kindOf(kind) {
 export const COLOURS = ['Black', 'White', 'Grey', 'Blue', 'Navy', 'Red', 'Green', 'Yellow', 'Orange', 'Purple', 'Pink', 'Brown', 'Beige', 'Gold', 'Silver', 'Multicolour'];
 const YES_NO = ['Yes', 'No'];
 const DEPARTMENTS = ['Men', 'Women', 'Unisex', 'Kids'];
+export const AGE_GROUPS = ['Baby (0-2)', 'Little kids (3-6)', 'Kids (7-9)', 'Pre-teens (10-12)', 'Teens (13-17)', 'Adults (18+)', 'All ages'];
 const AUTHENTICATORS = ['PSA/DNA', 'JSA', 'Beckett (BAS)', 'Fanatics', 'Upper Deck Authenticated', 'Steiner Sports', 'Other', 'Not authenticated'];
 const GRADERS = ['PSA', 'BGS (Beckett)', 'SGC', 'CGC', 'Other'];
 const SIGNED = { key: 'signed', is: ['Yes'] };
@@ -100,6 +101,7 @@ const GRADED = { key: 'graded', is: ['Yes'] };
 // answer matches. group 'measurements': at least one is needed.
 export const ITEM_SPECIFICS = {
   common: [
+    { key: 'ageGroup', label: 'Age', type: 'select', options: AGE_GROUPS, required: true, hint: 'Who is this for?' },
     { key: 'colours', label: 'Colour', type: 'colours', options: COLOURS, required: true, hint: 'Up to 2.' },
     { key: 'flaws', label: 'Flaws', type: 'textarea', required: 'unlessNew', max: 1000, hint: 'Every flaw: stains, marks, holes, pilling, fading, scuffs, missing parts. Write "None" if there are none.' },
     { key: 'retailPrice', label: 'Original retail price', type: 'money', hint: 'Optional.' },

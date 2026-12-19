@@ -7,6 +7,7 @@
 // Everything here is shown to buyers. Nothing private goes in.
 
 import { specificFieldsFor } from './lib/recordDetails.js';
+import { ensureCategoryCollection, categoryTag } from './category-collections.server.js';
 
 const NAMESPACE = 'item';
 
@@ -16,6 +17,8 @@ export const ITEM_PRODUCT_FIELDS = [
   { key: 'brand', name: 'Brand', type: 'single_line_text_field' },
   { key: 'colour', name: 'Colour', type: 'single_line_text_field' },
   { key: 'department', name: 'For', type: 'single_line_text_field' },
+  { key: 'age_group', name: 'Age', type: 'single_line_text_field' },
+  { key: 'category', name: 'Category', type: 'single_line_text_field' },
   { key: 'material', name: 'Material', type: 'single_line_text_field' },
   { key: 'flaws', name: 'Flaws', type: 'multi_line_text_field' },
   { key: 'features', name: 'Features and specs', type: 'multi_line_text_field' },
@@ -121,6 +124,8 @@ export function itemProductValues(item = {}, consignor = null) {
     brand: text(item.brand || item.vendor),
     colour: colours,
     department: text(specifics.department),
+    age_group: text(specifics.ageGroup),
+    category: text(item.category),
     material: text(specifics.material),
     flaws,
     features: text(specifics.features),
@@ -189,11 +194,14 @@ export async function setSellerCollectionFields(admin, collectionId, consignor, 
 // One-time fill for products listed before these fields existed. Runs in
 // the background the first time the app loads, then marks the shop done so
 // it never runs again.
-const FILL_MARK = { namespace: 'jci_app', key: 'item_fields_filled', value: 'v1' };
+const FILL_MARK = { namespace: 'jci_app', key: 'item_fields_filled', value: 'v2' };
 const FILL_CHECK = `#graphql
-  query ItemFieldsFilled { shop { id metafield(namespace: "jci_app", key: "item_fields_filled") { value } } }
+  query ItemFieldsFilled { shop { id metafield(namespace: "jci_app", key: "item_fields_filled") { value } } publications(first: 20) { nodes { id name } } }
 `;
 const filling = new Set();
+const TAGS_ADD = `#graphql
+  mutation TagCategory($id: ID!, $tags: [String!]!) { tagsAdd(id: $id, tags: $tags) { userErrors { message } } }
+`;
 
 export async function fillAllItemFieldsOnce(admin, items, consignors, shop) {
   const key = shop || 'shop';
@@ -202,11 +210,17 @@ export async function fillAllItemFieldsOnce(admin, items, consignors, shop) {
   try {
     const check = await graphql(admin, FILL_CHECK, {});
     if (check.shop?.metafield?.value === FILL_MARK.value) return { skipped: 'done' };
+    const online = (check.publications?.nodes || []).find((entry) => /online store/i.test(entry.name || ''));
     const byId = new Map((consignors || []).map((entry) => [entry.id, entry]));
     let count = 0;
     for (const item of items || []) {
       if (!String(item.shopifyProductId || '').startsWith('gid://shopify/Product/')) continue;
       await setItemProductFields(admin, item.shopifyProductId, item, byId.get(item.consignorId) || null, shop);
+      const tag = categoryTag(item.category);
+      if (tag) {
+        await ensureCategoryCollection(admin, tag, online?.id, shop);
+        await graphql(admin, TAGS_ADD, { id: item.shopifyProductId, tags: [tag] }).catch(() => null);
+      }
       count += 1;
     }
     await graphql(admin, SET_MUTATION, {
