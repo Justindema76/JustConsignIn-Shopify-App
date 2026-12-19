@@ -427,7 +427,7 @@ export const SELLER_PAGE_LIQUID = String.raw`
   var postDraft = null;
 
   function renderPostForm() {
-    if (!postDraft) postDraft = { files: [], spec: {}, colours: [], category: '', title: '', brand: '', size: '', condition: '', price: '', description: '', units: state.imperial ? 'imperial' : 'metric', parcelType: '', length: '', width: '', height: '', weight: '' };
+    if (!postDraft) postDraft = { files: [], spec: {}, colours: [], category: '', title: '', brand: '', size: '', condition: '', price: '', acceptOffers: false, description: '', units: state.imperial ? 'imperial' : 'metric', parcelType: '', length: '', width: '', height: '', weight: '' };
     var d = postDraft;
     function keep(el, key) {
       el.value = d[key] || '';
@@ -604,7 +604,7 @@ export const SELLER_PAGE_LIQUID = String.raw`
         if (files.length > state.maxPhotos) { notice = { tone: 'error', text: 'Add up to ' + state.maxPhotos + ' photos.' }; render(); return; }
         var values = {
           category: category.value, title: title.value, brand: brand.value, size: size.value, condition: condition.value, price: price.value, description: description.value,
-          units: d.units, parcelType: parcelType.value, length: length.value, width: width.value, height: height.value, weight: weight.value
+          acceptOffers: d.acceptOffers ? 'yes' : '', units: d.units, parcelType: parcelType.value, length: length.value, width: width.value, height: height.value, weight: weight.value
         };
         var kind = kindNow();
         ((state.specifics.common || []).concat(state.specifics[kind] || [])).forEach(function (def) {
@@ -633,6 +633,14 @@ export const SELLER_PAGE_LIQUID = String.raw`
       h('div', { class: 'jci-grid2' }, [field('Brand or maker', brand), sizeField]),
       h('div', { class: 'jci-grid2' }, [field('Condition', condition), field('Price', price)]),
       payout,
+      h('label', { class: 'jci-check' }, [
+        (function () {
+          var box = h('input', { type: 'checkbox', name: 'acceptOffers', value: 'yes', checked: d.acceptOffers });
+          box.addEventListener('change', function () { d.acceptOffers = box.checked; });
+          return box;
+        })(),
+        h('span', {}, ['Take offers ', h('span', { class: 'jci-hint', text: 'Shoppers can offer a lower price. You accept or decline each one. You can change this later.' })])
+      ]),
       h('label', { class: 'jci-field' }, [
         h('span', {}, ['Description ', h('span', { class: 'jci-hint', text: 'What it is, how it fits or works, its history, and anything a buyer should know.' })]),
         description
@@ -726,10 +734,20 @@ export const SELLER_PAGE_LIQUID = String.raw`
     if (item.stage === 'waiting' && item.submittedAt) detail.push('Sent ' + date(item.submittedAt));
     if ((item.stage === 'sold' || item.stage === 'paid') && item.dateSold) detail.push('Sold ' + date(item.dateSold) + ' for ' + money(item.salePrice));
     if (item.stage === 'sold') detail.push('You get ' + money(item.earnings) + ' after delivery');
+    if (item.stage === 'live' || item.stage === 'waiting') detail.push(item.acceptOffers ? 'Taking offers' : 'No offers');
     if (item.stage === 'paid') detail.push('You were paid ' + money(item.earnings));
 
     var actions = [];
     if (item.productUrl) actions.push(h('a', { class: 'jci-link', href: item.productUrl, text: 'View on store' }));
+    if (item.stage === 'live' || item.stage === 'waiting') {
+      actions.push(h('button', {
+        class: 'jci-link',
+        type: 'button',
+        disabled: busy,
+        text: item.acceptOffers ? 'Turn off offers' : 'Take offers',
+        onclick: function () { run(function () { return send({ operation: 'offers-setting', itemId: item.id, on: !item.acceptOffers }); }); }
+      }));
+    }
     if (item.stage === 'waiting' || item.stage === 'declined') {
       var sure = confirmRemove === item.id;
       actions.push(h('button', {

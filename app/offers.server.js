@@ -213,6 +213,10 @@ export async function makeOffer(admin, customerIdValue, input, shop) {
   if (!item || !forSale(product)) throw new OfferError('This item is not for sale any more.');
   const seller = findSellerByCustomer(portal, customerId);
   if (seller && seller.id === item.consignorId) throw new OfferError("You can't make an offer on your own item.");
+  const owner = portal.consignors.find((entry) => entry.id === item.consignorId);
+  if (owner?.details?.customerId && item.details.acceptOffers !== true) {
+    throw new OfferError('The seller is not taking offers on this item.');
+  }
   const listPrice = Number(product.variants?.nodes?.[0]?.price ?? item.price);
   const amount = checkOfferAmount(input.amount, listPrice);
   const mine = offers.filter((offer) => offer.customerId === customerId && offer.productId === productId);

@@ -665,6 +665,8 @@ function mapItem(node) {
     shipsFrom: savedDetails.shipsFrom || '',
     parcel: savedDetails.parcel,
     specifics: savedDetails.specifics || null,
+    shipment: savedDetails.shipment || null,
+    acceptOffers: savedDetails.acceptOffers === true,
   };
 }
 

@@ -14,6 +14,7 @@ import {
   submitItem,
   updateProfile,
   withdrawItem,
+  setItemOffers,
 } from '../seller-portal.server';
 import { SELLER_PAGE_LIQUID } from '../seller-page.liquid.server';
 import { OfferError, decideOffer, sellerOffers } from '../offers.server';
@@ -99,6 +100,10 @@ export async function action({ request }) {
           ? 'Offer accepted. The buyer was emailed a checkout link, and the item is held for them for 48 hours.'
           : 'Offer accepted. The item is held for the buyer for 48 hours.';
       return Response.json({ ok: true, message }, { headers: NO_STORE });
+    }
+    if (body.operation === 'offers-setting') {
+      const on = await setItemOffers(admin, customerId, body, session?.shop);
+      return Response.json({ ok: true, message: on ? 'Shoppers can now make offers on this item.' : 'Offers are off for this item.' }, { headers: NO_STORE });
     }
     if (body.operation === 'withdraw') {
       await withdrawItem(admin, customerId, String(body.itemId || ''));

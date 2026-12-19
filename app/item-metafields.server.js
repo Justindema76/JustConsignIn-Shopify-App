@@ -26,6 +26,7 @@ export const ITEM_PRODUCT_FIELDS = [
   { key: 'measurements', name: 'Measurements', type: 'multi_line_text_field' },
   { key: 'original_retail', name: 'Original retail price', type: 'number_decimal' },
   { key: 'fulfillment', name: 'Ships from seller or in store', type: 'single_line_text_field' },
+  { key: 'accepts_offers', name: 'Takes offers', type: 'single_line_text_field' },
   { key: 'sport', name: 'Sport', type: 'single_line_text_field' },
   { key: 'player', name: 'Player', type: 'single_line_text_field' },
   { key: 'team', name: 'Team', type: 'single_line_text_field' },
@@ -134,6 +135,8 @@ export function itemProductValues(item = {}, consignor = null) {
     measurements,
     original_retail: Number.isFinite(retail) && retail > 0 ? retail.toFixed(2) : '',
     fulfillment: online ? 'Ships from seller' : 'In store',
+    // Online sellers choose per item; the store's own items always take offers.
+    accepts_offers: !online || item.acceptOffers === true ? 'Yes' : 'No',
     sport: text(specifics.sport),
     player: text(specifics.player),
     team: text(specifics.team),
@@ -175,6 +178,17 @@ export async function setItemProductFields(admin, productId, item, consignor, sh
   }
 }
 
+// The seller turned offers on or off for one listed item.
+export async function setItemOffersField(admin, productId, on, shop) {
+  if (!String(productId || '').startsWith('gid://shopify/Product/')) return;
+  try {
+    await ensureItemDefinitions(admin, shop);
+    await writeValues(admin, productId, NAMESPACE, ITEM_PRODUCT_FIELDS, { accepts_offers: on ? 'Yes' : 'No' });
+  } catch (error) {
+    console.warn('Could not save offers setting on the product', error?.message);
+  }
+}
+
 export function sellerCollectionValues(consignor = {}) {
   const joined = /^\d{4}-\d{2}-\d{2}/.test(String(consignor.dateJoined || '')) ? String(consignor.dateJoined).slice(0, 10) : '';
   return {
@@ -196,7 +210,7 @@ export async function setSellerCollectionFields(admin, collectionId, consignor, 
 // One-time fill for products listed before these fields existed. Runs in
 // the background the first time the app loads, then marks the shop done so
 // it never runs again.
-const FILL_MARK = { namespace: 'jci_app', key: 'item_fields_filled', value: 'v3' };
+const FILL_MARK = { namespace: 'jci_app', key: 'item_fields_filled', value: 'v4' };
 const FILL_CHECK = `#graphql
   query ItemFieldsFilled { shop { id metafield(namespace: "jci_app", key: "item_fields_filled") { value } } publications(first: 20) { nodes { id name } } }
 `;

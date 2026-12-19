@@ -9,6 +9,7 @@
 
 import { ensureSellerStore, sellerStorePath } from './seller-store.server.js';
 import { setSellerProductFields } from './seller-metafields.server.js';
+import { setItemOffersField } from './item-metafields.server.js';
 import { ensureMetaobjectsInstalled } from './metaobjects.server.js';
 import { parseSellerProgram, sellerRules } from './seller-program.server.js';
 import {
@@ -241,6 +242,7 @@ function forSeller(item) {
     salePrice,
     earnings: sold ? Math.round(salePrice * item.commissionPct) / 100 : null,
     shipping: item.shipping || null,
+    acceptOffers: item.details.acceptOffers === true,
   };
 }
 
@@ -433,6 +435,25 @@ export async function shipItem(admin, customerId, input) {
   });
   assertNoErrors(saved.metaobjectUpsert, 'Shipped, but could not save the tracking on the item');
   return shipment;
+}
+
+// The seller turns "Take offers" on or off for one of their items.
+export async function setItemOffers(admin, customerId, input, shop) {
+  if (!customerId) throw new SellerError('Sign in first.', 401);
+  const portal = await loadPortal(admin);
+  const seller = findSeller(portal, customerId);
+  const item = seller && (seller.details.sellerStatus || 'approved') === 'approved' && portal.items.find(
+    (entry) => entry.handle === String(input.itemId || '') && entry.consignorId === seller.id,
+  );
+  if (!item) throw new SellerError('That item could not be found.', 404);
+  const on = input.on === true;
+  const saved = await graphql(admin, UPSERT_MUTATION, {
+    handle: { type: 'consignment_item', handle: item.handle },
+    metaobject: { fields: [field('notes', itemDetails({ ...item.details, acceptOffers: on }))] },
+  });
+  assertNoErrors(saved.metaobjectUpsert, 'Could not save');
+  if (item.productId) await setItemOffersField(admin, item.productId, on, shop);
+  return on;
 }
 
 // Every seller item that sold and still needs shipping or payout, for the
@@ -762,6 +783,7 @@ export async function submitItem(admin, customerId, form) {
       shipsFrom,
       parcel,
       specifics,
+      acceptOffers: form.get('acceptOffers') === 'yes',
     })),
   ]);
 }

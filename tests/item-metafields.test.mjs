@@ -27,3 +27,10 @@ test('in-store items say In store; clothing measurements are listed', () => {
 test('seller shop page fields', () => {
   assert.deepEqual(sellerCollectionValues({ city: 'Hamilton', province: 'ON', dateJoined: '2026-12-18' }), { ships_from: 'Hamilton, ON', joined: '2026-12-18' });
 });
+
+test('takes offers: sellers choose, store items always do', async () => {
+  const { itemProductValues } = await import('../app/item-metafields.server.js');
+  assert.equal(itemProductValues({ source: 'seller', acceptOffers: true }).accepts_offers, 'Yes');
+  assert.equal(itemProductValues({ source: 'seller' }).accepts_offers, 'No');
+  assert.equal(itemProductValues({}).accepts_offers, 'Yes');
+});
