@@ -65,7 +65,8 @@ import IntakeScreen from './pages/consignment/IntakeScreen';
 /* ---------- screens ---------- */
 
 export default function ConsignmentIntakeApp({ activePlan = null }) {
-  const tier2Enabled = activePlan === 'TIER2';
+  // The Shopify and Marketplace plans both include Shopify products.
+  const tier2Enabled = activePlan === 'TIER2' || activePlan === 'MARKETPLACE';
   const routerNavigate = useNavigate();
   const [ready, setReady] = useState(false);
   const [consignors, setConsignors] = useState([]);

@@ -46,18 +46,28 @@ JustConsignIn keeps consignors, items, sales and payouts **inside Shopify**, con
 - Transactions and reports screens
 - **CSV import / export** of consignors and items (templates included: `consignors-and-items-import-template.csv`)
 
-### Social posting (Growth plan)
+### Social posting (Shopify plan)
 - Connect a **Buffer** account and post an item to social media while creating it
 - A Meta (Facebook / Instagram) product post composer that works with existing Shopify products
+
+### Online sellers (Marketplace plan)
+- **Sell with us** page on the store (`/apps/sell`): people sign up, the store approves them, and they post items from their phone
+- Each approved seller gets a **shop page** on the store, with a link they can change
+- Sellers ship their own sales and add tracking; the store sees them under **Seller orders**
+- **Make an offer**: shoppers offer a price, the seller or store accepts or declines, and an accepted offer becomes a checkout link at that price
+- **Watch list**: shoppers save items and see their offers in one place
 
 ## Plans
 
 | Plan | Price | Includes |
 |---|---|---|
-| **Starter** (Tier 1) | $19 / month | Manual workflow: consignors, manual items, manual sales, payouts |
-| **Growth** (Tier 2) | $29 / month | Everything in Starter + Shopify products, photos, barcode labels, POS, social posting |
+| **Free** | $0 | In-store consignment: consignors, items, manual sales, payouts, reports. Up to 50 items for sale at a time |
+| **Shopify** | $29 / month | No item limit, plus Shopify products, photos, barcode labels, POS, CSV import, social posting |
+| **Marketplace** | $49 / month | Everything in Shopify, plus Sell with us, seller shop pages, Make an offer, the watch list and seller orders |
 
-Both plans come with a free trial. Billing uses Shopify's App Pricing (`app/billing.server.js`, `app/routes/app.plans.jsx`).
+Paid plans come with a 30-day free trial. **Founding stores** (a private plan) get Marketplace free for 6 months in return for a review and feedback. Stores on the old Starter plan keep their manual features; stores on the old Growth plan keep everything.
+
+Billing uses Shopify's App Pricing: the plans are set up in the Partner Dashboard, and the app reads the plan name (`app/billing.server.js`, `app/routes/app.plans.jsx`).
 
 ## Screenshots
 

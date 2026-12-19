@@ -1,6 +1,6 @@
 import { authenticate } from '../shopify.server';
 import { ensureMetaobjectsInstalled } from '../metaobjects.server';
-import { requireTier2 } from '../billing.server';
+import { getActivePlan, itemLimit, requireTier2 } from '../billing.server';
 import { consignmentLocations, resolveEnabledIds } from '../locations.server';
 import { toCountryCode } from '../lib/addressFormats';
 import { isSold } from '../lib/consignmentHelpers';
@@ -1537,6 +1537,18 @@ export async function action({ request }) {
     const body = await request.json();
     const current = await loadData(admin);
 
+    // The Free plan holds a set number of items for sale at a time.
+    const roomLeft = async (adding) => {
+      const limit = itemLimit(await getActivePlan(admin));
+      if (!limit) return null;
+      const forSale = current.items.filter((entry) => !entry.dateSold
+        && !['Sold', 'Paid', 'Returned', 'Donated', 'Declined'].includes(entry.status)).length;
+      if (forSale + adding <= limit) return null;
+      return Response.json({
+        error: `The Free plan holds up to ${limit} items for sale at a time, and you have ${forSale}. Upgrade under Pricing for no limit.`,
+      }, { status: 402 });
+    };
+
     if (request.method === 'POST' && body.operation === 'createConsignor') {
       const suggestedNumber = Math.max(0, ...current.consignors.map((entry) => entry.number)) + 1;
       const input = withDefaultLocation(body.consignor, current);
@@ -1608,6 +1620,14 @@ export async function action({ request }) {
       if (!['consignors', 'items'].includes(kind) || !rows.length) {
         return Response.json({ error: 'Choose a valid CSV file with at least one row.' }, { status: 400 });
       }
+      const incomingForSale = rows.filter((row) => {
+        const rawStatus = String(row.status || '').trim();
+        const sold = rawStatus === 'Sold' || Boolean(String(row.sale_date || row.date_sold || '').trim());
+        const hasItem = String(row.item_description || row.description || row.title || '').trim();
+        return hasItem && !sold && !['Returned', 'Donated'].includes(rawStatus);
+      }).length;
+      const full = await roomLeft(incomingForSale);
+      if (full) return full;
 
       const text = (value) => String(value ?? '').trim();
       const normalizeEmail = (value) => text(value).toLowerCase();
@@ -2146,6 +2166,8 @@ export async function action({ request }) {
     }
 
     if (request.method === 'POST' && body.operation === 'createItems') {
+      const full = await roomLeft(Array.isArray(body.items) ? body.items.length : 1);
+      if (full) return full;
       const consignor = current.consignors.find((entry) => entry.id === body.consignorId);
       if (!consignor) {
         return Response.json({ error: 'Consignor not found' }, { status: 404 });

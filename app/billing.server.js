@@ -8,10 +8,33 @@
 // Shopify Billing API only.
 // No Stripe, PayPal, or external billing.
 
+// Plans merchants pick on Shopify's hosted pricing page (set up in the
+// Partner Dashboard): Free, Shopify and Marketplace. TIER1 is the old $19
+// plan, kept so stores already on it keep working.
+export const FREE_ITEM_LIMIT = 50;
+
 export const PLANS = {
+  FREE: {
+    key: 'FREE',
+    name: 'Free',
+    displayName: 'Free',
+    amount: 0,
+    currencyCode: 'USD',
+    interval: 'EVERY_30_DAYS',
+    trialDays: 0,
+    description: 'In-store consignment for stores getting started.',
+    features: [
+      'Consignors and items',
+      `Up to ${FREE_ITEM_LIMIT} items for sale at a time`,
+      'Manual sales and payouts',
+      'Reports',
+    ],
+  },
+
   TIER1: {
     key: 'TIER1',
     name: 'JustConsignIn - Manual',
+    displayName: 'Manual',
     amount: 19,
     currencyCode: 'USD',
     interval: 'EVERY_30_DAYS',
@@ -34,6 +57,7 @@ export const PLANS = {
   TIER2: {
     key: 'TIER2',
     name: 'JustConsignIn - Manual + Shopify Sync',
+    displayName: 'Shopify',
     amount: 29,
     currencyCode: 'USD',
     interval: 'EVERY_30_DAYS',
@@ -52,7 +76,39 @@ export const PLANS = {
       'Automatic Shopify sale tracking',
     ],
   },
+
+  MARKETPLACE: {
+    key: 'MARKETPLACE',
+    name: 'Marketplace',
+    displayName: 'Marketplace',
+    amount: 49,
+    currencyCode: 'USD',
+    interval: 'EVERY_30_DAYS',
+    trialDays: 30,
+    description:
+      'Everything in Shopify, plus online sellers who post their own items on your store.',
+    features: [
+      'Everything in Shopify',
+      'Sell with us: online sellers post their own items',
+      'A shop page for every seller',
+      'Make an offer',
+      'Watch list',
+      'Seller orders and shipping tracking',
+    ],
+  },
 };
+
+// What each plan can do.
+export function planAllows(planKey, feature) {
+  if (feature === 'shopify') return planKey === 'TIER2' || planKey === 'MARKETPLACE';
+  if (feature === 'marketplace') return planKey === 'MARKETPLACE';
+  return Boolean(planKey);
+}
+
+// How many items can be for sale at once, or null for no limit.
+export function itemLimit(planKey) {
+  return planKey === 'FREE' ? FREE_ITEM_LIMIT : null;
+}
 
 
 /* =========================================================
@@ -149,11 +205,17 @@ const CANCEL_SUBSCRIPTION_MUTATION = `#graphql
  * If a plan is renamed in the Partner Dashboard, update this map.
  */
 const SUBSCRIPTION_NAME_TO_PLAN = {
+  // Stores from before the hosted pricing page keep everything.
   [PLANS.TIER1.name]: 'TIER1',
-  [PLANS.TIER2.name]: 'TIER2',
+  [PLANS.TIER2.name]: 'MARKETPLACE',
   Starter: 'TIER1',
-  Growth: 'TIER2',
-  'Beta Tester': 'TIER2',
+  // Growth stores signed up when it had everything, so they keep it.
+  Growth: 'MARKETPLACE',
+  'Beta Tester': 'MARKETPLACE',
+  Free: 'FREE',
+  Shopify: 'TIER2',
+  Marketplace: 'MARKETPLACE',
+  'Founding store': 'MARKETPLACE',
 };
 
 function planKeyFromSubscriptionName(name) {
@@ -422,11 +484,11 @@ export async function requireTier2(admin) {
   const plan =
     await getActivePlan(admin);
 
-  if (plan !== 'TIER2') {
+  if (!planAllows(plan, 'shopify')) {
     throw new Response(
       JSON.stringify({
         error:
-          'This feature requires the Manual + Shopify Sync plan.',
+          'This needs the Shopify or Marketplace plan. Change your plan under Pricing.',
       }),
       {
         status: 402,
@@ -469,4 +531,29 @@ export async function requireActivePlan(admin) {
   }
 
   return plan;
+}
+
+/* =========================================================
+   MARKETPLACE (Sell with us, offers, watch list)
+   ========================================================= */
+
+// Storefront requests ask this often, so the answer is kept for a few
+// minutes per store.
+const planCache = new Map();
+export async function activePlanCached(admin, shop) {
+  const key = shop || 'shop';
+  const hit = planCache.get(key);
+  if (hit && Date.now() - hit.at < 5 * 60 * 1000) return hit.plan;
+  const plan = await getActivePlan(admin);
+  planCache.set(key, { plan, at: Date.now() });
+  return plan;
+}
+
+export async function hasMarketplace(admin, shop) {
+  try {
+    return planAllows(await activePlanCached(admin, shop), 'marketplace');
+  } catch (error) {
+    console.warn('Could not check the plan', error?.message);
+    return false;
+  }
 }

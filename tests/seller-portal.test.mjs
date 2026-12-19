@@ -60,7 +60,9 @@ function fakeStore({ program = { enabled: true, sellerShare: 75 }, consignors = 
   const admin = {
     graphql: async (query, { variables } = {}) => {
       let data;
-      if (query.includes('query SellerPortal')) {
+      if (query.includes('query ActiveSubscriptions')) {
+        data = { currentAppInstallation: { activeSubscriptions: [{ id: 'sub', name: 'Marketplace', status: 'ACTIVE' }] } };
+      } else if (query.includes('query SellerPortal')) {
         data = {
           shop: {
             name: 'Test Store',

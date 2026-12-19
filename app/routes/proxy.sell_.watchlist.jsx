@@ -7,6 +7,9 @@
 import { authenticate } from '../shopify.server';
 import { WatchlistError, getWatchedIds, setWatched, watchedProducts } from '../watchlist.server';
 import { WATCHLIST_PAGE_LIQUID } from '../watchlist-page.liquid.server';
+import { hasMarketplace } from '../billing.server';
+
+const OFF = { error: 'The watch list is not available on this store.' };
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
@@ -25,6 +28,7 @@ export async function loader({ request }) {
     return liquid(WATCHLIST_PAGE_LIQUID, { layout: true, headers: NO_STORE });
   }
   if (!admin) return Response.json({ error: 'Not available.' }, { status: 503, headers: NO_STORE });
+  if (!(await hasMarketplace(admin, session?.shop))) return Response.json(OFF, { status: 403, headers: NO_STORE });
   try {
     const customerId = url.searchParams.get('logged_in_customer_id') || '';
     if (!customerId) return Response.json({ signedIn: false, productIds: [], products: [] }, { headers: NO_STORE });
@@ -39,6 +43,7 @@ export async function loader({ request }) {
 export async function action({ request }) {
   const { admin, session } = await authenticate.public.appProxy(request);
   if (!admin) return Response.json({ error: 'Not available.' }, { status: 503, headers: NO_STORE });
+  if (!(await hasMarketplace(admin, session?.shop))) return Response.json(OFF, { status: 403, headers: NO_STORE });
   const customerId = new URL(request.url).searchParams.get('logged_in_customer_id') || '';
   try {
     const body = await request.json().catch(() => ({}));

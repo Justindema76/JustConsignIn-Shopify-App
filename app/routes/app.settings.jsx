@@ -5,7 +5,7 @@ import { ITEM_KINDS, guessKind } from '../lib/recordDetails';
 import { CreditCard, MapPin, Store } from 'lucide-react';
 import { useFetcher, useLoaderData, useNavigate } from 'react-router';
 import { authenticate } from '../shopify.server';
-import { PLANS, getActivePlan } from '../billing.server';
+import { PLANS, getActivePlan, planAllows } from '../billing.server';
 import {
   getConsignmentLocations,
   saveConsignmentLocations,
@@ -41,7 +41,8 @@ export const loader = async ({ request }) => {
     console.error('Could not load seller settings', error);
   }
 
-  return { activePlan, plans: PLANS, locationData, locationError, sellerProgram };
+  const marketplace = planAllows(activePlan, 'marketplace');
+  return { activePlan, marketplace, plans: PLANS, locationData, locationError, sellerProgram };
 };
 
 export const action = async ({ request }) => {
@@ -50,6 +51,10 @@ export const action = async ({ request }) => {
 
   if (formData.get('intent') === 'save-seller-program') {
     try {
+      const wanted = JSON.parse(String(formData.get('settings') || '{}'));
+      if (wanted.enabled && !planAllows(await getActivePlan(admin), 'marketplace')) {
+        return { ok: false, intent: 'save-seller-program', error: 'Sell with us is part of the Marketplace plan. Change your plan under Pricing to turn it on.' };
+      }
       const before = (await getSellerProgram(admin)).settings;
       const settings = await saveSellerProgram(
         admin,
@@ -187,7 +192,7 @@ function SellerLocationPicker({ locations, value, disabled, onChange }) {
   );
 }
 
-function SellerProgramSection({ sellerProgram }) {
+function SellerProgramSection({ sellerProgram, marketplace }) {
   const fetcher = useFetcher();
   const withRules = (value) => (value ? { ...value, terms: value.terms || sellerProgram?.defaultRules || '' } : null);
   const [settings, setSettings] = useState(withRules(sellerProgram?.settings));
@@ -246,6 +251,11 @@ function SellerProgramSection({ sellerProgram }) {
             <p className="consignment-form-help" style={{ marginTop: 4 }}>
               Seller page: {pageUrl}. Add it to your store menu as a link.
             </p>
+            {!marketplace && (
+              <p className="consignment-form-help" style={{ marginTop: 4, fontWeight: 600 }}>
+                Sell with us, Make an offer and the watch list come with the Marketplace plan.
+              </p>
+            )}
           </div>
         </label>
 
@@ -503,22 +513,17 @@ function LocationsSection({ locationData, locationError }) {
 
 export default function SettingsRoute() {
   const navigate = useNavigate();
-  const { activePlan, plans, locationData, locationError, sellerProgram } = useLoaderData();
+  const { activePlan, marketplace, plans, locationData, locationError, sellerProgram } = useLoaderData();
 
   const activePlanDetails = activePlan ? plans[activePlan] : null;
 
-  const planLabel =
-    activePlan === 'TIER2'
-      ? 'Manual + Shopify Sync'
-      : activePlan === 'TIER1'
-        ? 'Manual'
-        : 'No active plan';
+  const planLabel = activePlanDetails?.displayName || 'No active plan';
 
   const planActionLabel =
-    activePlan === 'TIER1'
-      ? 'Upgrade to Shopify Sync'
-      : activePlan === 'TIER2'
-        ? 'Manage plan'
+    activePlan === 'MARKETPLACE'
+      ? 'Manage plan'
+      : activePlan
+        ? 'Upgrade'
         : 'Choose plan';
 
   return (
@@ -552,11 +557,15 @@ export default function SettingsRoute() {
                   <span className="consignment-label">Current plan</span>
                   <strong>{planLabel}</strong>
                   <p className="consignment-form-help">
-                    {activePlan === 'TIER2'
-                      ? 'Shopify product sync, POS and online publishing are enabled.'
-                      : activePlan === 'TIER1'
-                        ? 'Manual consignment workflow is enabled.'
-                        : 'Choose a plan to continue using JustConsignIn.'}
+                    {activePlan === 'MARKETPLACE'
+                      ? 'Everything is on: Shopify products, POS, Sell with us, offers and the watch list.'
+                      : activePlan === 'TIER2'
+                        ? 'Shopify products, POS and online publishing are on. Sell with us, offers and the watch list come with Marketplace.'
+                        : activePlan === 'FREE'
+                          ? 'In-store consignment, up to 50 items for sale at a time.'
+                          : activePlan === 'TIER1'
+                            ? 'Manual consignment workflow is on.'
+                            : 'Choose a plan to continue using JustConsignIn.'}
                   </p>
                 </div>
 
@@ -590,7 +599,7 @@ export default function SettingsRoute() {
             locationError={locationError}
           />
 
-          <SellerProgramSection sellerProgram={sellerProgram} />
+          <SellerProgramSection sellerProgram={sellerProgram} marketplace={marketplace} />
         </div>
       </div>
     </div>

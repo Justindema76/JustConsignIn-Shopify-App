@@ -10,6 +10,7 @@
 import { cleanShopHandle, ensureSellerStore, sellerStoreHandle, sellerStorePath, shopHandleProblem } from './seller-store.server.js';
 import { setSellerProductFields } from './seller-metafields.server.js';
 import { setItemOffersField } from './item-metafields.server.js';
+import { hasMarketplace } from './billing.server.js';
 import { ensureMetaobjectsInstalled } from './metaobjects.server.js';
 import { parseSellerProgram, sellerRules } from './seller-program.server.js';
 import {
@@ -41,6 +42,7 @@ const PORTAL_QUERY = `#graphql
   query SellerPortal {
     shop {
       name
+      myshopifyDomain
       currencyCode
       weightUnit
       sellerProgramSetting: metafield(namespace: "justconsignin", key: "seller_program") { value }
@@ -273,9 +275,12 @@ async function withShipping(admin, items, program) {
 
 async function loadPortal(admin) {
   const data = await graphql(admin, PORTAL_QUERY);
+  const program = parseSellerProgram(data.shop.sellerProgramSetting?.value);
+  // Sell with us is part of the Marketplace plan.
+  if (program.enabled && !(await hasMarketplace(admin, data.shop.myshopifyDomain))) program.enabled = false;
   return {
     shop: data.shop,
-    program: parseSellerProgram(data.shop.sellerProgramSetting?.value),
+    program,
     consignors: data.consignors.nodes.map(mapConsignor),
     items: data.items.nodes.map(mapItem),
   };

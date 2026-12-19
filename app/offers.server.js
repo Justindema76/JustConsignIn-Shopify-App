@@ -7,6 +7,7 @@
 // link. Offers are kept in the app's own records (one metaobject each).
 
 import { loadSellerPortal, findSellerByCustomer } from './seller-portal.server.js';
+import { hasMarketplace } from './billing.server.js';
 
 const TYPE = 'jci_offer';
 export const OFFER_HOLD_HOURS = 48;
@@ -198,6 +199,7 @@ function describe(offer, portal) {
 
 export async function makeOffer(admin, customerIdValue, input, shop) {
   const customerId = customerNumber(customerIdValue);
+  if (!(await hasMarketplace(admin, shop))) throw new OfferError('This store is not taking offers.', 403);
   if (!customerId) throw new OfferError('Sign in to make an offer.', 401);
   const productId = productGid(input.productId);
   if (!productId) throw new OfferError('That item could not be found.');
