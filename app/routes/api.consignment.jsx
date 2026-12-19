@@ -1241,7 +1241,9 @@ async function syncPosProduct(admin, item, consignor, merchantName, { consignmen
         item.size ? `<p><strong>Size:</strong> ${escapeHtml(item.size)}</p>` : '',
       ].join(''),
     productType: item.productType || item.type || item.category,
-    vendor: item.vendor || merchantName || (consignment ? 'Consignment' : ''),
+    // No brand: an online seller's item shows their shop name, never the
+    // store's own name.
+    vendor: item.vendor || item.brand || (consignor?.sellerStatus === 'approved' && consignor?.sellerApplication?.shopName) || merchantName || (consignment ? 'Consignment' : ''),
     // Merchants can save a product as Draft from the item page; anything
     // else (new items, imports) stays Active as before.
     status: item.shopifyStatus === 'DRAFT' ? 'DRAFT' : 'ACTIVE',
