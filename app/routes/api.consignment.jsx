@@ -884,6 +884,17 @@ const TAGS_REMOVE = `#graphql
 // category and type if they changed, and sets its Shopify brand (the
 // row's brand, or the seller's shop name). Returns true if it changed
 // anything.
+// A brand that is just the store's own name (Shopify's default vendor) is
+// treated as no brand, so a seller's item shows the seller's shop name.
+function realBrand(value, shop, merchantName) {
+  const text = String(value || '').trim();
+  if (!text) return '';
+  const handle = String(shop || '').replace(/\.myshopify\.com$/i, '').toLowerCase();
+  const lower = text.toLowerCase();
+  if ((handle && lower === handle) || (merchantName && lower === String(merchantName).trim().toLowerCase())) return '';
+  return text;
+}
+
 async function moveImportedItem(admin, existing, consignor, row, current, shop) {
   const category = String(row.category || '').trim() || existing.category;
   const type = String(row.item_type || row.itemType || '').trim() || existing.type;
@@ -895,7 +906,7 @@ async function moveImportedItem(admin, existing, consignor, row, current, shop) 
   if (moved) await upsert(admin, 'consignment_item', existing.handle, itemFields(updated));
   const productId = String(existing.shopifyProductId || '');
   if (!productId.startsWith('gid://shopify/Product/')) return moved;
-  const vendor = String(row.brand || '').trim() || existing.vendor || existing.brand
+  const vendor = String(row.brand || '').trim() || realBrand(existing.vendor, shop) || realBrand(existing.brand, shop)
     || (consignor?.sellerStatus === 'approved' ? consignor?.sellerApplication?.shopName : '') || '';
   if (moved) {
     const oldTag = categoryTag(existing.category);
@@ -1250,7 +1261,7 @@ async function syncPosProduct(admin, item, consignor, merchantName, { consignmen
     productType: item.productType || item.type || item.category,
     // No brand: an online seller's item shows their shop name, never the
     // store's own name.
-    vendor: item.vendor || item.brand || (consignor?.sellerStatus === 'approved' && consignor?.sellerApplication?.shopName) || merchantName || (consignment ? 'Consignment' : ''),
+    vendor: realBrand(item.vendor, shop, merchantName) || realBrand(item.brand, shop, merchantName) || (consignor?.sellerStatus === 'approved' && consignor?.sellerApplication?.shopName) || merchantName || (consignment ? 'Consignment' : ''),
     // Merchants can save a product as Draft from the item page; anything
     // else (new items, imports) stays Active as before.
     status: item.shopifyStatus === 'DRAFT' ? 'DRAFT' : 'ACTIVE',
