@@ -12,7 +12,7 @@ export const SUBMITTED = 'Submitted';
 export const DECLINED = 'Declined';
 
 // What sellers can tick for "What do you sell?" on the sign-up form.
-export const SELL_CATEGORIES = ['Clothing', 'Shoes', 'Sports memorabilia', 'Collectibles', 'Accessories', 'Art', 'Music', 'Home & Kitchen', 'Other'];
+export const SELL_CATEGORIES = ['Clothing', 'Shoes', 'Sports memorabilia', 'Collectibles', 'Accessories', 'Art', 'Music', 'Home & Kitchen', 'Books', 'Sports & Outdoors'];
 
 // The sign-up answers that are not already consignor fields.
 export function cleanSellerApplication(value) {
@@ -77,7 +77,11 @@ export const ITEM_KINDS = [
   { id: 'memorabilia', label: 'Sports memorabilia' },
   { id: 'cards', label: 'Trading cards' },
   { id: 'art', label: 'Art' },
+  { id: 'collectibles', label: 'Collectibles' },
+  { id: 'accessories', label: 'Accessories' },
+  { id: 'books', label: 'Books' },
   { id: 'music', label: 'Music' },
+  { id: 'outdoors', label: 'Sports & Outdoors' },
   { id: 'home', label: 'Home & Kitchen' },
   { id: 'other', label: 'Other' },
 ];
@@ -88,6 +92,10 @@ export function guessKind(name) {
   if (/shoe|sneaker|boot|cleat|skate/.test(text)) return 'shoes';
   if (/card/.test(text)) return 'cards';
   if (/\bart\b|artwork|painting|print|poster|sculpture|drawing|pottery|ceramic/.test(text)) return 'art';
+  if (/outdoor|camping|cycling|fitness/.test(text)) return 'outdoors';
+  if (/collectible|toy/.test(text)) return 'collectibles';
+  if (/accessor|jewel|watch|bag/.test(text)) return 'accessories';
+  if (/book/.test(text)) return 'books';
   if (/music|instrument|guitar|piano|keyboard|drum|synth/.test(text)) return 'music';
   if (/kitchen|home|cookware|appliance|furniture|decor/.test(text)) return 'home';
   if (/memorabilia|autograph|signed|game.?used/.test(text)) return 'memorabilia';
@@ -109,6 +117,10 @@ export const ITEM_TYPES = {
   memorabilia: ['Jerseys', 'Photos and prints', 'Balls and pucks', 'Sticks and bats', 'Helmets', 'Equipment', 'Tickets and programs', 'Other memorabilia'],
   cards: ['Single card', 'Lot or set', 'Sealed box or pack'],
   art: ['Paintings', 'Prints and posters', 'Photography', 'Drawings', 'Sculpture', 'Pottery and ceramics', 'Textile art', 'Frames and wall decor'],
+  collectibles: ['Toys and figures', 'Single card', 'Lot or set', 'Sealed box or pack', 'Games', 'Vintage', 'Other collectibles'],
+  accessories: ['Hats', 'Bags and backpacks', 'Jewellery', 'Watches', 'Sunglasses', 'Belts', 'Scarves and gloves', 'Other accessories'],
+  books: ['First editions', 'Fiction', 'Non-fiction', 'Comics and graphic novels', 'Kids books', 'Cookbooks', 'Other books'],
+  outdoors: ['Camping and hiking', 'Cycling', 'Fitness', 'Golf', 'Water sports', 'Winter sports', 'Team sports gear', 'Other sports and outdoors'],
   music: ['Guitars and basses', 'Keyboards and pianos', 'Drums and percussion', 'Amps and effects', 'Wind and brass', 'Strings', 'DJ and recording gear', 'Records and vinyl', 'Other music'],
   home: ['Cookware', 'Small appliances', 'Coffee and espresso', 'Dinnerware and glassware', 'Lighting', 'Home decor', 'Furniture', 'Bedding and linens', 'Other home'],
   other: ['Hats', 'Bags and backpacks', 'Jewellery', 'Watches', 'Sunglasses', 'Belts', 'Scarves and gloves', 'Toys and figures', 'Games', 'Single card', 'Lot or set', 'Sealed box or pack', 'Vintage', 'Home', 'Home decor', 'Kitchen', 'Music', 'Books', 'Kids gear', 'Outdoor', 'Other'],
@@ -181,6 +193,19 @@ export const ITEM_SPECIFICS = {
     { key: 'framed', label: 'Framed', type: 'yesno', options: YES_NO, required: true },
     { key: 'signed', label: 'Signed', type: 'yesno', options: YES_NO, required: true },
   ],
+  collectibles: [
+    { key: 'itemType', label: 'Type', type: 'select', options: ITEM_TYPES.collectibles, required: true },
+  ],
+  accessories: [
+    { key: 'itemType', label: 'Type', type: 'select', options: ITEM_TYPES.accessories, required: true },
+  ],
+  books: [
+    { key: 'itemType', label: 'Type', type: 'select', options: ITEM_TYPES.books, required: true },
+    { key: 'author', label: 'Author', type: 'text', max: 80, hint: 'Optional.' },
+  ],
+  outdoors: [
+    { key: 'itemType', label: 'Type', type: 'select', options: ITEM_TYPES.outdoors, required: true },
+  ],
   music: [
     { key: 'itemType', label: 'Type', type: 'select', options: ITEM_TYPES.music, required: true },
   ],
@@ -201,6 +226,10 @@ export const KIND_SHOPIFY_CATEGORY = {
   memorabilia: 'Sports Collectibles',
   cards: 'Collectible Trading Cards',
   art: 'Artwork',
+  collectibles: '',
+  accessories: '',
+  books: 'Books',
+  outdoors: '',
   music: 'Musical Instruments',
   home: '',
   other: '',
@@ -233,6 +262,10 @@ export const PHOTO_HINTS = {
   memorabilia: 'The whole item, the signature up close, the certificate or sticker, and any flaws. The first photo is the main one.',
   cards: 'Front and back. Graded: show the label. The first photo is the main one.',
   art: 'The whole piece straight on, the signature, the back, any labels, and any flaws. The first photo is the main one.',
+  collectibles: 'The whole item, any box or packaging, labels or markings, and any flaws. The first photo is the main one.',
+  accessories: 'The whole item, the brand label or stamp, any serial number, and any flaws. The first photo is the main one.',
+  books: 'The cover, the spine, the title page, and any flaws. The first photo is the main one.',
+  outdoors: 'The whole item from a few angles, the brand and size label, and any wear or damage. The first photo is the main one.',
   music: 'The whole instrument front and back, the brand or serial label, the case, and any flaws. The first photo is the main one.',
   home: 'The whole item from a few angles, the brand or model label, and any flaws. The first photo is the main one.',
   other: 'The whole item from a few angles, any labels or markings, and any flaws. The first photo is the main one.',
@@ -243,7 +276,7 @@ export function specificFieldsFor(kind) {
   // Type first: it's the first thing a buyer filters by.
   const own = ITEM_SPECIFICS[kindOf(kind)] || [];
   // Art isn't made for an age group.
-  const common = ['art', 'music', 'home'].includes(kindOf(kind)) ? ITEM_SPECIFICS.common.filter((field) => field.key !== 'ageGroup') : ITEM_SPECIFICS.common;
+  const common = ['art', 'music', 'home', 'books'].includes(kindOf(kind)) ? ITEM_SPECIFICS.common.filter((field) => field.key !== 'ageGroup') : ITEM_SPECIFICS.common;
   return [...own.filter((field) => field.key === 'itemType'), ...common, ...own.filter((field) => field.key !== 'itemType')];
 }
 
