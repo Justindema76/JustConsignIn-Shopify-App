@@ -90,13 +90,13 @@ function ItemEditor({ item, index, count, onChange, onMove, onRemove, listId }) 
   const [open, setOpen] = useState(!item.title);
   const groups = item.children || [];
   const setGroups = (next) => onChange({ ...item, children: next });
-  const where = item.inDrawer ? 'In the ☰ menu' : 'Hidden';
+  const where = !item.inDrawer ? 'Hidden' : groups.length ? 'In the ☰ menu' : "Won't show: add sub-links";
   return (
     <article style={box}>
       <div style={{ ...row, justifyContent: 'space-between' }}>
         <div style={{ minWidth: 0 }}>
-          <strong style={{ color: item.highlight ? '#e8399a' : undefined }}>{item.title || 'New link'}</strong>
-          <span className="consignment-approval-meta" style={{ marginLeft: 8 }}>{where}{groups.length ? ` · ${groups.reduce((sum, group) => sum + group.links.length, 0)} sub-links` : ''}</span>
+          <strong>{item.title || 'New category'}</strong>
+          <span className="consignment-approval-meta" style={{ marginLeft: 8, color: item.inDrawer && !groups.length ? '#991b1b' : undefined }}>{where}{groups.length ? ` · ${groups.reduce((sum, group) => sum + group.links.length, 0)} sub-links` : ''}</span>
         </div>
         <div style={row}>
           <button className="consignment-btn secondary" type="button" disabled={index === 0} onClick={() => onMove(-1)} aria-label="Move up">↑</button>
@@ -116,11 +116,9 @@ function ItemEditor({ item, index, count, onChange, onMove, onRemove, listId }) 
           </div>
           <div style={row}>
             <label style={row}><input type="checkbox" checked={item.inDrawer} onChange={(event) => onChange({ ...item, inDrawer: event.target.checked })} /> Show in the ☰ menu (needs sub-links)</label>
-            <label style={row}><input type="checkbox" checked={item.highlight} onChange={(event) => onChange({ ...item, highlight: event.target.checked })} /> Pink (stands out)</label>
-            <label style={row}><input type="checkbox" checked={item.style === 'button'} onChange={(event) => onChange({ ...item, style: event.target.checked ? 'button' : 'link' })} /> Show as a button</label>
           </div>
           {item.collection && (
-            <p className="consignment-approval-meta">Hidden on the store while its collection has no items.</p>
+            <p className="consignment-approval-meta">Collection: {item.collection}. Its sub-links also make the drop-down under the top-bar link to /collections/{item.collection} on desktop. Hidden on the store while the collection has no items.</p>
           )}
           <strong>Sub-links</strong>
           {groups.map((group, groupIndex) => (
@@ -185,7 +183,7 @@ export default function StoreMenuRoute() {
       <Header eyebrow="Your store" title="Store menu" onBack={() => navigate('/app')} />
       <div className="consignment-body" style={{ display: 'grid', gap: 12 }}>
         <p className="consignment-approval-meta">
-          This is the category menu inside the ☰ All categories button on your store. Change the order with the arrows and add sub-links under any category. Adding a category in Settings adds it here too. Only entries with sub-links show in the ☰ menu; a plain link on its own is not shown there. The links across the top of your store come from Shopify: Content, then Menus, using the menu picked in your theme's header (the "Top bar" menu).
+          These are the categories in the ☰ All categories menu and the drop-down panels under each top-bar category on desktop. Change the order with the arrows and add sub-links under any category. Adding a category in Settings adds it here too. A category needs sub-links to show; one without them is marked "Won't show". The links across the top of your store, and the coloured strip above the logo (How it works, FAQ, Sell with us), are Shopify menus: Content, then Menus, "Top bar" and "Top links".
         </p>
         <datalist id={listId}>
           {data.pages.map((page) => <option key={page.url} value={page.url}>{page.title}</option>)}
@@ -195,7 +193,7 @@ export default function StoreMenuRoute() {
         )}
         <div style={{ ...row, position: 'sticky', top: 0, background: '#f6f6f7', padding: '8px 0', zIndex: 2 }}>
           <button className="consignment-btn primary" type="button" disabled={busy || !changed} onClick={() => submit('save')}>{busy ? 'Saving…' : 'Save menu'}</button>
-          <button className="consignment-btn secondary" type="button" disabled={busy} onClick={() => update([...items, { title: '', url: '', inBar: true, inDrawer: true, highlight: false, style: 'link', children: [] }])}>Add a link</button>
+          <button className="consignment-btn secondary" type="button" disabled={busy} onClick={() => update([...items, { title: '', url: '', inBar: true, inDrawer: true, highlight: false, style: 'link', children: [] }])}>Add a category</button>
           <button className="consignment-btn secondary" type="button" disabled={busy} onClick={() => submit('add-categories')}>Add missing categories</button>
           {confirmReset ? (
             <>
