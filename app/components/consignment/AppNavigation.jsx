@@ -3,6 +3,8 @@ import {
   BadgeCheck,
   LayoutDashboard,
   PackageSearch,
+  Store,
+  Truck,
   ReceiptText,
   Tag,
   TrendingUp,
@@ -14,7 +16,11 @@ import '../../styles/consignment-approvals.css';
 export default function AppNavigation({ view, onNavigate, approvalsCount = 0, showApprovals = false }) {
   const entries = [
     ['dashboard', 'Dashboard', LayoutDashboard],
-    ...(showApprovals ? [['approvals', 'Approve', BadgeCheck]] : []),
+    ...(showApprovals ? [
+      ['approvals', 'Approve', BadgeCheck],
+      ['sellers', 'Sellers', Store],
+      ['sellerOrders', 'Seller orders', Truck],
+    ] : []),
     ['home', 'Consignors', Users],
     ['items', 'Items', PackageSearch],
     ['sales', 'Sales', ReceiptText],
