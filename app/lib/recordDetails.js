@@ -28,6 +28,14 @@ export function cleanSellerApplication(value) {
     link: String(source.link || '').trim().slice(0, 300),
     instagram: String(source.instagram || '').trim().slice(0, 300),
     facebook: String(source.facebook || '').trim().slice(0, 300),
+    tiktok: String(source.tiktok || '').trim().slice(0, 300),
+    youtube: String(source.youtube || '').trim().slice(0, 300),
+    website: String(source.website || '').trim().slice(0, 300),
+    // Their public shop profile: a shop name, a few words about them and a
+    // photo, shown on their page in the store.
+    shopName: String(source.shopName || '').trim().slice(0, 60),
+    bio: String(source.bio || '').trim().slice(0, 600),
+    photoUrl: /^https:\/\/\S+$/i.test(String(source.photoUrl || '')) ? String(source.photoUrl).slice(0, 500) : '',
     otherSites: (Array.isArray(source.otherSites) ? source.otherSites : [])
       .map((entry) => String(entry || '').trim().slice(0, 300))
       .filter(Boolean)
@@ -43,9 +51,11 @@ const URL_PATTERN = /^https?:\/\/[^\s/]+\.[^\s]+$/i;
 export function toProfileLink(kind, value) {
   let entry = String(value || '').trim();
   if (!entry) return '';
-  const hosts = { instagram: 'instagram.com', facebook: 'facebook.com' };
-  if (hosts[kind] && /^@?[A-Za-z0-9._-]+$/.test(entry) && !entry.includes(hosts[kind]) && !/\.(com|ca|net|org)$/i.test(entry)) {
-    entry = `https://${hosts[kind]}/${entry.replace(/^@/, '')}`;
+  // A bare username becomes a profile link. TikTok and YouTube profiles
+  // keep the @ in the address.
+  const hosts = { instagram: 'instagram.com/', facebook: 'facebook.com/', tiktok: 'tiktok.com/@', youtube: 'youtube.com/@' };
+  if (hosts[kind] && /^@?[A-Za-z0-9._-]+$/.test(entry) && !entry.includes(hosts[kind].split('/')[0]) && !/\.(com|ca|net|org)$/i.test(entry)) {
+    entry = `https://${hosts[kind]}${entry.replace(/^@/, '')}`;
   }
   if (!/^https?:\/\//i.test(entry)) entry = `https://${entry}`;
   return URL_PATTERN.test(entry) ? entry : '';

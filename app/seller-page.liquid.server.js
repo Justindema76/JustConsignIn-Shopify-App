@@ -55,6 +55,9 @@ export const SELLER_PAGE_LIQUID = String.raw`
   .jci-optional[open] summary::after { content: '\2212'; }
   .jci-optional[open] { padding-bottom: 14px; }
   .jci-optional-title { font-weight: 700; font-size: 17px; }
+  .jci-profile-head { display: flex; align-items: center; gap: 14px; }
+  .jci-avatar { width: 72px; height: 72px; flex: 0 0 72px; border-radius: 999px; object-fit: cover; }
+  .jci-avatar.jci-noimg { display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 700; background: rgba(0,0,0,.08); }
   .jci-check { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; }
   .jci-check input { width: 22px; height: 22px; margin-top: 2px; flex: none; }
   .jci-fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 14px; }
@@ -117,6 +120,8 @@ export const SELLER_PAGE_LIQUID = String.raw`
   var notice = null;
   var filter = 'all';
   var showForm = false;
+  var showProfile = false;
+  var profileDraft = null;
   var busy = false;
   var confirmRemove = '';
   var shipForms = {};
@@ -202,7 +207,7 @@ export const SELLER_PAGE_LIQUID = String.raw`
     notice = null;
     render();
     task()
-      .then(function (data) { notice = { tone: 'ok', text: data.message || 'Saved.' }; showForm = false; return load(); })
+      .then(function (data) { notice = { tone: 'ok', text: data.message || 'Saved.' }; showForm = false; showProfile = false; profileDraft = null; return load(); })
       .catch(function (error) { notice = { tone: 'error', text: error.message }; })
       .then(function () { busy = false; render(); window.scrollTo({ top: root.offsetTop - 20, behavior: 'smooth' }); });
   }
@@ -230,6 +235,41 @@ export const SELLER_PAGE_LIQUID = String.raw`
     return h('label', { class: 'jci-field' }, [label, input]);
   }
 
+  function hinted(text, hint) {
+    return hint ? h('span', {}, [text, ' ', h('span', { class: 'jci-hint', text: hint })]) : text;
+  }
+
+  // The public shop profile: shop name, a few words, social media. Used on
+  // the sign-up form and on "Your profile". Writes into draft as they type.
+  function profileFields(d) {
+    var plain = { autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' };
+    function input(key, attrs) {
+      var el = h('input', Object.assign({ name: key, value: d[key] || '' }, attrs || {}));
+      el.addEventListener('input', function () { d[key] = el.value; });
+      return el;
+    }
+    function area(key, rows, attrs) {
+      var el = h('textarea', Object.assign({ name: key, rows: String(rows) }, attrs || {}));
+      el.value = d[key] || '';
+      el.addEventListener('input', function () { d[key] = el.value; });
+      return el;
+    }
+    return [
+      field(hinted('Shop name', 'the name of your shop page'), input('shopName', { maxlength: '60' })),
+      field(hinted('About you', 'what you sell and why buyers should follow you'), area('bio', 4, { maxlength: '600' })),
+      h('div', { class: 'jci-grid2' }, [
+        field(hinted('Instagram', '@username or link'), input('instagram', plain)),
+        field(hinted('TikTok', '@username or link'), input('tiktok', plain))
+      ]),
+      h('div', { class: 'jci-grid2' }, [
+        field(hinted('Facebook', 'name or page link'), input('facebook', plain)),
+        field(hinted('YouTube', '@channel or link'), input('youtube', plain))
+      ]),
+      field(hinted('Website', 'your own site'), input('website', Object.assign({ inputmode: 'url' }, plain))),
+      field(hinted('Other places you sell', 'eBay, Marketplace, Poshmark, one per line'), area('otherSites', 2, plain))
+    ];
+  }
+
   function renderSignIn() {
     return h('div', { class: 'jci-card' }, [
       h('h2', { text: 'Sign in to sell' }),
@@ -247,7 +287,7 @@ export const SELLER_PAGE_LIQUID = String.raw`
       applyDraft = {
         firstName: c.firstName || '', lastName: c.lastName || '', email: c.email || '', phone: c.phone || '',
         address: c.address || '', city: c.city || '', province: c.province || '', postalCode: c.postalCode || '',
-        country: c.country || 'Canada', payoutEmail: c.email || '', categories: [], categoryNote: '', instagram: '', facebook: '', otherSites: '', agree: false
+        country: c.country || 'Canada', payoutEmail: c.email || '', categories: [], categoryNote: '', shopName: '', bio: '', instagram: '', tiktok: '', facebook: '', youtube: '', website: '', otherSites: '', agree: false
       };
     }
     var d = applyDraft;
@@ -313,27 +353,10 @@ export const SELLER_PAGE_LIQUID = String.raw`
         h('div', { class: 'jci-tags' }, categoryBoxes),
         field(label('Tell us more', 'optional'), input('categoryNote')),
       ]),
-      (function () {
-        var open = !!(d.instagram || d.facebook || d.otherSites);
-        var box = h('details', { class: 'jci-optional' }, [
-          h('summary', {}, [
-            h('span', { class: 'jci-optional-title', text: 'Your social media' }),
-            h('span', { class: 'jci-hint', text: 'Optional. Sellers who add it get a follow link on their items.' })
-          ]),
-          h('div', { class: 'jci-fieldset' }, [
-            field(label('Instagram', 'just your @username'), input('instagram', { autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' })),
-            field(label('Facebook', 'your name or page link'), input('facebook', { autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' })),
-            field(label('Other places you sell', 'eBay, Marketplace, a website'), (function () {
-              var el = h('textarea', { name: 'otherSites', rows: '2', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' });
-              el.value = d.otherSites || '';
-              el.addEventListener('input', function () { d.otherSites = el.value; });
-              return el;
-            })())
-          ])
-        ]);
-        if (open) box.open = true;
-        return box;
-      })(),
+      h('fieldset', { class: 'jci-fieldset' }, [
+        h('legend', { text: 'Your shop profile' }),
+        h('p', { class: 'jci-hint', style: 'margin:0', text: 'Optional, but the more you add the better. It goes on your own shop page in the store so buyers can get to know you and follow you, and it helps us approve you faster. You can add a photo and change all of this later.' })
+      ].concat(profileFields(d))),
       h('fieldset', { class: 'jci-fieldset' }, [
         h('legend', { text: 'Seller rules' }),
         h('div', { class: 'jci-terms', text: state.terms || '' }),
@@ -691,6 +714,72 @@ export const SELLER_PAGE_LIQUID = String.raw`
   }
 
   // The seller's own page in the store, to share and push.
+  // "Your profile": what buyers see on the seller's shop page, and the form
+  // to change it.
+  function renderProfileCard() {
+    var p = (state.seller && state.seller.profile) || {};
+    if (!showProfile) {
+      var socials = ['instagram', 'tiktok', 'facebook', 'youtube', 'website'].filter(function (key) { return p[key]; }).length;
+      var missing = [];
+      if (!p.photoUrl) missing.push('a photo');
+      if (!p.bio) missing.push('a few words about you');
+      if (!socials) missing.push('your social media');
+      return h('div', { class: 'jci-card' }, [
+        h('div', { class: 'jci-profile-head' }, [
+          p.photoUrl ? h('img', { class: 'jci-avatar', src: p.photoUrl, alt: '' }) : h('div', { class: 'jci-avatar jci-noimg', text: (state.seller.firstName || '?').slice(0, 1) }),
+          h('div', {}, [
+            h('h2', { text: p.shopName || 'Your profile', style: 'margin:0' }),
+            h('p', { class: 'jci-muted', style: 'margin:4px 0 0', text: missing.length ? 'Add ' + missing.join(', ') + ' to your shop page.' : 'Your shop page shows your photo, your story and your links.' })
+          ])
+        ]),
+        h('div', { class: 'jci-row', style: 'justify-content:flex-start;margin-top:12px' }, [
+          h('button', { class: 'jci-btn secondary', type: 'button', text: 'Edit my profile', onclick: function () { showProfile = true; notice = null; render(); } })
+        ])
+      ]);
+    }
+
+    if (!profileDraft) profileDraft = Object.assign({ photo: null, removePhoto: false }, p);
+    var d = profileDraft;
+    var preview = d.photo ? URL.createObjectURL(d.photo) : (d.removePhoto ? '' : d.photoUrl);
+    var fileInput = h('input', { type: 'file', accept: 'image/*', style: 'position:absolute;inset:0;opacity:0;cursor:pointer' });
+    fileInput.addEventListener('change', function () {
+      if (fileInput.files && fileInput.files[0]) { d.photo = fileInput.files[0]; d.removePhoto = false; render(); }
+    });
+    var form = h('form', {
+      class: 'jci-form',
+      onsubmit: function (event) {
+        event.preventDefault();
+        run(function () {
+          var data = new FormData();
+          data.append('operation', 'profile');
+          ['shopName', 'bio', 'instagram', 'tiktok', 'facebook', 'youtube', 'website', 'otherSites'].forEach(function (key) { data.append(key, d[key] || ''); });
+          if (d.photo) data.append('photo', d.photo, d.photo.name || 'profile.jpg');
+          if (d.removePhoto) data.append('removePhoto', 'true');
+          return send(data);
+        });
+      }
+    }, [
+      h('div', { class: 'jci-profile-head' }, [
+        preview ? h('img', { class: 'jci-avatar', src: preview, alt: '' }) : h('div', { class: 'jci-avatar jci-noimg', text: (state.seller.firstName || '?').slice(0, 1) }),
+        h('div', { style: 'display:grid;gap:8px' }, [
+          h('label', { class: 'jci-photo-btn', style: 'min-height:44px' }, [preview ? 'Change photo' : 'Add a photo', fileInput]),
+          preview ? h('button', { class: 'jci-link', type: 'button', text: 'Remove photo', onclick: function () { d.photo = null; d.removePhoto = true; render(); } }) : null
+        ])
+      ]),
+      h('p', { class: 'jci-hint', style: 'margin:0', text: 'A photo of you or your logo. It is the picture on your shop page.' })
+    ].concat(profileFields(d)).concat([
+      h('div', { class: 'jci-actions' }, [
+        h('button', { class: 'jci-btn', type: 'submit', disabled: busy, text: busy ? 'Saving\u2026' : 'Save profile' }),
+        h('button', { class: 'jci-btn secondary', type: 'button', disabled: busy, text: 'Cancel', onclick: function () { showProfile = false; profileDraft = null; render(); } })
+      ])
+    ]));
+    return h('div', { class: 'jci-card' }, [
+      h('h2', { text: 'Your profile' }),
+      h('p', { class: 'jci-muted', text: 'This is what buyers see on your shop page. Your email, phone and address are never shown.' }),
+      form
+    ]);
+  }
+
   function renderShopCard() {
     var path = state.seller && state.seller.storePath;
     if (!path) return null;
@@ -760,6 +849,7 @@ export const SELLER_PAGE_LIQUID = String.raw`
       shipAlert,
       stats,
       renderShopCard(),
+      renderProfileCard(),
       chips,
       shown.length
         ? h('div', { class: 'jci-items' }, shown.map(renderItem))

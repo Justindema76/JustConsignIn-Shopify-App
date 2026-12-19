@@ -2,19 +2,28 @@
 // store can see who a product belongs to and how to reach them right from
 // the product in Shopify admin.
 //
-// Only "Ships from" is shown to buyers. Contact details and social media
+// Only "Ships from" and the seller's shop name and page are shown to buyers. Contact details and social media
 // stay in admin, so buyers can't go around the store to the seller.
+
+import { sellerStorePath, sellerStoreTitle } from './seller-store.server.js';
 
 const NAMESPACE = 'seller';
 
 export const SELLER_PRODUCT_FIELDS = [
   { key: 'ships_from', name: 'Ships from', type: 'single_line_text_field', storefront: 'PUBLIC_READ' },
+  // The seller's shop name and their page in the store, for a "Sold by"
+  // card on the product page.
+  { key: 'shop_name', name: 'Seller shop name', type: 'single_line_text_field', storefront: 'PUBLIC_READ' },
+  { key: 'shop_url', name: 'Seller shop page', type: 'single_line_text_field', storefront: 'PUBLIC_READ' },
   { key: 'name', name: 'Seller', type: 'single_line_text_field' },
   { key: 'number', name: 'Seller number', type: 'single_line_text_field' },
   { key: 'phone', name: 'Seller phone', type: 'single_line_text_field' },
   { key: 'email', name: 'Seller email', type: 'single_line_text_field' },
   { key: 'instagram', name: 'Seller Instagram', type: 'url' },
   { key: 'facebook', name: 'Seller Facebook', type: 'url' },
+  { key: 'tiktok', name: 'Seller TikTok', type: 'url' },
+  { key: 'youtube', name: 'Seller YouTube', type: 'url' },
+  { key: 'website', name: 'Seller website', type: 'url' },
   { key: 'other_sites', name: 'Seller also sells on', type: 'multi_line_text_field' },
 ];
 
@@ -81,12 +90,17 @@ export function sellerProductValues(consignor = {}) {
   const link = (value) => (/^https?:\/\/\S+$/i.test(String(value || '')) ? String(value) : '');
   return {
     ships_from: [consignor.city, consignor.province].filter(Boolean).join(', '),
+    shop_name: consignor.number ? sellerStoreTitle(consignor) : '',
+    shop_url: consignor.number ? sellerStorePath(consignor.number) : '',
     name: [consignor.firstName, consignor.lastName].filter(Boolean).join(' '),
     number: consignor.number ? `#${consignor.number}` : '',
     phone: consignor.phone || '',
     email: consignor.email || '',
     instagram: link(application.instagram),
     facebook: link(application.facebook),
+    tiktok: link(application.tiktok),
+    youtube: link(application.youtube),
+    website: link(application.website),
     other_sites: [...(application.otherSites || []), application.link].filter(Boolean).join('\n'),
   };
 }

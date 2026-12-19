@@ -23,11 +23,21 @@ export function sellerStorePath(number) {
   return `/collections/${sellerStoreHandle(number)}`;
 }
 
+// Their shop name if they gave one, otherwise "Jane D.'s shop".
 export function sellerStoreTitle(consignor = {}) {
+  const shopName = String(consignor.sellerApplication?.shopName || '').trim();
+  if (shopName) return shopName;
   const first = String(consignor.firstName || '').trim();
   const initial = String(consignor.lastName || '').trim().slice(0, 1);
   const name = [first, initial ? `${initial}.` : ''].filter(Boolean).join(' ');
   return name ? `${name}'s shop` : `Seller #${consignor.number}'s shop`;
+}
+
+// First name and last initial, for "Items from Jane D.".
+function sellerShortName(consignor = {}) {
+  const first = String(consignor.firstName || '').trim();
+  const initial = String(consignor.lastName || '').trim().slice(0, 1);
+  return [first, initial ? `${initial}.` : ''].filter(Boolean).join(' ') || `Seller #${consignor.number}`;
 }
 
 function escapeHtml(value) {
@@ -36,18 +46,39 @@ function escapeHtml(value) {
   })[char]);
 }
 
-// The page text: a line about the seller and, if they gave them, links to
-// their Instagram and Facebook.
+// The public links a seller chose to share, in the order shown.
+export const SELLER_SOCIALS = [
+  ['instagram', 'Instagram'],
+  ['tiktok', 'TikTok'],
+  ['facebook', 'Facebook'],
+  ['youtube', 'YouTube'],
+  ['website', 'Website'],
+];
+
+export function sellerSocialLinks(consignor = {}) {
+  const application = consignor.sellerApplication || {};
+  return SELLER_SOCIALS
+    .map(([key, label]) => ({ key, label, href: String(application[key] || '') }))
+    .filter((entry) => /^https?:\/\/\S+$/i.test(entry.href));
+}
+
+// The page text: their bio, where they ship from, and links to the social
+// media they chose to share. Classes let the theme style each part.
 export function sellerStoreDescription(consignor = {}) {
   const application = consignor.sellerApplication || {};
-  const link = (value) => (/^https?:\/\/\S+$/i.test(String(value || '')) ? String(value) : '');
-  const socials = [
-    link(application.instagram) && `<a href="${escapeHtml(link(application.instagram))}" target="_blank" rel="noopener nofollow">Instagram</a>`,
-    link(application.facebook) && `<a href="${escapeHtml(link(application.facebook))}" target="_blank" rel="noopener nofollow">Facebook</a>`,
-  ].filter(Boolean);
   const where = [consignor.city, consignor.province].filter(Boolean).join(', ');
-  const intro = `Items from ${escapeHtml(sellerStoreTitle(consignor).replace(/'s shop$/, ''))}${where ? `, shipping from ${escapeHtml(where)}` : ''}.`;
-  return `<p>${intro}</p>${socials.length ? `<p>Follow: ${socials.join(' · ')}</p>` : ''}`;
+  const bio = String(application.bio || '').trim();
+  const parts = [];
+  if (bio) {
+    const paragraphs = bio.split(/\n{2,}/).map((entry) => `<p>${escapeHtml(entry).replace(/\n/g, '<br>')}</p>`).join('');
+    parts.push(`<div class="jci-seller-bio">${paragraphs}</div>`);
+  }
+  parts.push(`<p class="jci-seller-from">Items from ${escapeHtml(sellerShortName(consignor))}${where ? `, shipping from ${escapeHtml(where)}` : ''}.</p>`);
+  const socials = sellerSocialLinks(consignor).map((entry) => (
+    `<a class="jci-follow jci-follow--${entry.key}" href="${escapeHtml(entry.href)}" target="_blank" rel="noopener nofollow">${entry.label}</a>`
+  ));
+  if (socials.length) parts.push(`<p class="jci-seller-follow">Follow: ${socials.join(' · ')}</p>`);
+  return parts.join('');
 }
 
 const FIND_QUERY = `#graphql
@@ -128,9 +159,12 @@ export async function ensureSellerStore(admin, consignor, productIds = []) {
     const handle = sellerStoreHandle(consignor.number);
     const tag = sellerTag(consignor.number);
     const found = await graphql(admin, FIND_QUERY, { identifier: { handle } });
+    const photoUrl = String(consignor.sellerApplication?.photoUrl || '');
     const fields = {
       title: sellerStoreTitle(consignor),
       descriptionHtml: sellerStoreDescription(consignor),
+      // Their profile photo is the page's picture.
+      ...(photoUrl ? { image: { src: photoUrl, altText: sellerStoreTitle(consignor) } } : {}),
     };
     let id = found.collectionByIdentifier?.id;
     if (id) {

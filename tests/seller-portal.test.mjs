@@ -333,6 +333,8 @@ test('saved seller and item details keep every field when saved again', async ()
     sellerApplication: {
       payoutEmail: 'pay@x.ca', categories: ['Shoes'], categoryNote: 'note', link: '',
       instagram: 'https://instagram.com/a', facebook: 'https://facebook.com/a',
+      tiktok: 'https://tiktok.com/@a', youtube: 'https://youtube.com/@a', website: 'https://a.ca',
+      shopName: 'A Shop', bio: 'Hi.', photoUrl: 'https://cdn.shopify.com/a.jpg',
       otherSites: ['https://ebay.ca/a'], agreedAt: '2026-12-17T00:00:00Z',
     },
   };
@@ -410,7 +412,8 @@ test('seller details for the product: ships-from public, the rest admin only', a
   assert.equal(values.facebook, '');
   assert.equal(values.other_sites, 'https://ebay.ca/sam');
   const publicOnes = SELLER_PRODUCT_FIELDS.filter((entry) => entry.storefront === 'PUBLIC_READ').map((entry) => entry.key);
-  assert.deepEqual(publicOnes, ['ships_from']);
+  assert.deepEqual(publicOnes, ['ships_from', 'shop_name', 'shop_url']);
+  assert.equal(values.shop_url, '/collections/seller-7');
 });
 
 test('Shopify category is picked only on an exact name match', async () => {
@@ -482,4 +485,28 @@ test('a missing-answers check lists every gap at once', async () => {
   assert.match(result.problem, /^Still needed: /);
   assert.ok(result.missing.length >= 2, result.problem);
   assert.match(result.problem, /measurement/);
+});
+
+test('a seller shop page shows their shop name, bio and every social they add', async () => {
+  const store = await import('../app/seller-store.server.js');
+  const { toProfileLink, cleanSellerApplication } = await import('../app/lib/recordDetails.js');
+  assert.equal(toProfileLink('tiktok', '@jane.sells'), 'https://tiktok.com/@jane.sells');
+  assert.equal(toProfileLink('youtube', 'janesells'), 'https://youtube.com/@janesells');
+  const application = cleanSellerApplication({
+    shopName: 'Jane\'s Vintage', bio: 'Vintage tees.\n\nShips fast.', tiktok: 'https://tiktok.com/@jane',
+    youtube: 'https://youtube.com/@jane', website: 'https://jane.ca', photoUrl: 'https://cdn.shopify.com/x.jpg',
+  });
+  const seller = { number: 4, firstName: 'Jane', lastName: 'Doe', city: 'Hamilton', province: 'ON', sellerApplication: application };
+  assert.equal(store.sellerStoreTitle(seller), "Jane's Vintage");
+  const html = store.sellerStoreDescription(seller);
+  assert.match(html, /class="jci-seller-bio"><p>Vintage tees.<\/p><p>Ships fast.<\/p>/);
+  assert.match(html, /class="jci-seller-from">Items from Jane D., shipping from Hamilton, ON/);
+  assert.match(html, /jci-follow--tiktok[^>]+tiktok.com\/@jane/);
+  assert.match(html, /YouTube/);
+  assert.match(html, /Website/);
+  assert.equal(cleanSellerApplication({ photoUrl: 'javascript:alert(1)' }).photoUrl, '');
+  const { sellerProductValues } = await import('../app/seller-metafields.server.js');
+  const values = sellerProductValues(seller);
+  assert.equal(values.shop_name, "Jane's Vintage");
+  assert.equal(values.shop_url, '/collections/seller-4');
 });

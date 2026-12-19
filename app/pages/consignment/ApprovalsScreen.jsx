@@ -30,6 +30,11 @@ function ApplicantCard({ applicant, onSetStatus }) {
     link: '',
     instagram: '',
     facebook: '',
+    tiktok: '',
+    youtube: '',
+    website: '',
+    shopName: '',
+    bio: '',
     otherSites: [],
     agreedAt: '',
     ...(applicant.sellerApplication || {}),
@@ -75,10 +80,20 @@ function ApplicantCard({ applicant, onSetStatus }) {
         <dd>{answers.payoutEmail || 'Not given'}</dd>
         <dt>Sells</dt>
         <dd>{[answers.categories.join(', '), answers.categoryNote].filter(Boolean).join(' · ') || 'Not given'}</dd>
+        <dt>Shop name</dt>
+        <dd>{answers.shopName || 'Not given'}</dd>
+        <dt>About them</dt>
+        <dd style={{ whiteSpace: 'pre-line' }}>{answers.bio || 'Not given'}</dd>
         <dt>Instagram</dt>
         <dd><ProfileLink href={answers.instagram} /></dd>
+        <dt>TikTok</dt>
+        <dd><ProfileLink href={answers.tiktok} /></dd>
         <dt>Facebook</dt>
         <dd><ProfileLink href={answers.facebook} /></dd>
+        <dt>YouTube</dt>
+        <dd><ProfileLink href={answers.youtube} /></dd>
+        <dt>Website</dt>
+        <dd><ProfileLink href={answers.website} /></dd>
         <dt>Also sells on</dt>
         <dd>
           {[...answers.otherSites, answers.link].filter(Boolean).length

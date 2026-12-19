@@ -12,6 +12,7 @@ import {
   getSellerState,
   shipItem,
   submitItem,
+  updateProfile,
   withdrawItem,
 } from '../seller-portal.server';
 import { SELLER_PAGE_LIQUID } from '../seller-page.liquid.server';
@@ -63,7 +64,12 @@ export async function action({ request }) {
   try {
     const type = request.headers.get('content-type') || '';
     if (type.includes('multipart/form-data')) {
-      await submitItem(admin, customerId, await request.formData());
+      const form = await request.formData();
+      if (form.get('operation') === 'profile') {
+        await updateProfile(admin, customerId, form);
+        return Response.json({ ok: true, message: 'Profile saved. Your shop page is updated.' }, { headers: NO_STORE });
+      }
+      await submitItem(admin, customerId, form);
       return Response.json({ ok: true, message: 'Sent for approval.' }, { headers: NO_STORE });
     }
 

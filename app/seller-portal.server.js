@@ -8,6 +8,7 @@
 // a seller only ever sees and changes their own record and items.
 
 import { ensureSellerStore, sellerStorePath } from './seller-store.server.js';
+import { setSellerProductFields } from './seller-metafields.server.js';
 import { ensureMetaobjectsInstalled } from './metaobjects.server.js';
 import { parseSellerProgram, sellerRules } from './seller-program.server.js';
 import {
@@ -347,6 +348,7 @@ function summarizeSeller(seller, own) {
       status,
       sellerShare: seller.commissionPct,
       storePath: status === 'approved' && seller.number ? sellerStorePath(seller.number) : '',
+      profile: sellerProfile(seller),
     },
     items,
     totals: {
@@ -485,6 +487,11 @@ export async function applyToSell(admin, customerId, input) {
     categoryNote: input.categoryNote,
     instagram: input.instagram,
     facebook: input.facebook,
+    tiktok: input.tiktok,
+    youtube: input.youtube,
+    website: input.website,
+    shopName: input.shopName,
+    bio: input.bio,
     otherSites: String(input.otherSites || '').split(/[\n,]+/),
     agreedAt: new Date().toISOString(),
   });
@@ -503,13 +510,7 @@ export async function applyToSell(admin, customerId, input) {
   // Social profiles so the store can look into who is applying.
   // Never reject what people type here: turn it into a link when we can,
   // otherwise keep their words as they wrote them.
-  if (application.instagram) {
-    application.instagram = toProfileLink('instagram', application.instagram) || application.instagram;
-  }
-  if (application.facebook) {
-    application.facebook = toProfileLink('facebook', application.facebook) || application.facebook;
-  }
-  application.otherSites = application.otherSites.map((entry) => toProfileLink('', entry) || entry);
+  linkSocials(application);
   if (input.agree !== true && input.agree !== 'true') throw new SellerError('Please read and agree to the seller rules.');
 
   const setup = await ensureMetaobjectsInstalled(admin);
@@ -536,6 +537,88 @@ export async function applyToSell(admin, customerId, input) {
       sellerApplication: application,
     })),
   ]);
+}
+
+// Social media and websites become links when we can tell what they are;
+// otherwise their words are kept as typed. Never rejects anything.
+function linkSocials(application) {
+  for (const kind of ['instagram', 'facebook', 'tiktok', 'youtube']) {
+    if (application[kind]) application[kind] = toProfileLink(kind, application[kind]) || application[kind];
+  }
+  if (application.website) application.website = toProfileLink('', application.website) || application.website;
+  application.otherSites = application.otherSites.map((entry) => toProfileLink('', entry) || entry);
+  return application;
+}
+
+const PROFILE_FIELDS = ['shopName', 'bio', 'instagram', 'tiktok', 'facebook', 'youtube', 'website'];
+
+// What a seller sees in their "Your profile" form.
+function sellerProfile(seller) {
+  const application = cleanSellerApplication(seller.details.sellerApplication);
+  return {
+    ...Object.fromEntries(PROFILE_FIELDS.map((key) => [key, application[key] || ''])),
+    otherSites: application.otherSites.join('\n'),
+    photoUrl: application.photoUrl || '',
+  };
+}
+
+const FILE_URL_QUERY = `#graphql
+  query SellerPhotoUrl($id: ID!) {
+    node(id: $id) { ... on MediaImage { fileStatus image { url } } }
+  }
+`;
+
+// Shopify takes a moment to process an upload before it has a link.
+async function photoUrlFor(admin, fileId) {
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const data = await graphql(admin, FILE_URL_QUERY, { id: fileId });
+    const url = data.node?.image?.url;
+    if (url) return url;
+    if (data.node?.fileStatus === 'FAILED') break;
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  throw new SellerError('The photo could not be processed. Try a different photo.');
+}
+
+// A seller updates their public profile: shop name, bio, social media and
+// photo. Their page in the store and their products update right away.
+export async function updateProfile(admin, customerId, form) {
+  if (!customerId) throw new SellerError('Sign in first.', 401);
+  const portal = await loadPortal(admin);
+  const seller = findSeller(portal, customerId);
+  if (!seller) throw new SellerError('Sign up to sell first.');
+  const status = seller.details.sellerStatus || 'approved';
+  if (status === 'blocked') throw new SellerError('Your seller account is not active.', 403);
+
+  const current = cleanSellerApplication(seller.details.sellerApplication);
+  const next = cleanSellerApplication({
+    ...current,
+    ...Object.fromEntries(PROFILE_FIELDS.map((key) => [key, form.get(key) ?? ''])),
+    otherSites: String(form.get('otherSites') || '').split(/[\n,]+/),
+  });
+  linkSocials(next);
+
+  const photo = form.get('photo');
+  if (photo instanceof File && photo.size > 0) {
+    if (!String(photo.type).startsWith('image/')) throw new SellerError('The photo must be an image.');
+    if (photo.size > MAX_PHOTO_BYTES) throw new SellerError('The photo must be smaller than 10 MB.');
+    const fileId = await uploadPhoto(admin, photo, next.shopName || `${seller.firstName} profile`);
+    next.photoUrl = await photoUrlFor(admin, fileId);
+  } else if (form.get('removePhoto') === 'true') {
+    next.photoUrl = '';
+  }
+
+  const details = { ...seller.details, sellerApplication: next };
+  await upsert(admin, 'consignor', seller.handle, [field('notes', consignorDetails(details))]);
+
+  if (status === 'approved') {
+    const consignor = { ...seller, ...details };
+    const productIds = portal.items
+      .filter((item) => item.consignorId === seller.id && item.productId)
+      .map((item) => item.productId);
+    await ensureSellerStore(admin, consignor, productIds);
+    await setSellerProductFields(admin, productIds, consignor);
+  }
 }
 
 async function uploadPhoto(admin, file, alt) {
