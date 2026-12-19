@@ -453,9 +453,6 @@ export async function applyToSell(admin, customerId, input) {
   application.categories = application.categories.filter((entry) => allowed.includes(entry));
   if (application.categories.length === 0) throw new SellerError('Tick at least one thing you sell.');
   // Social profiles so the store can look into who is applying.
-  if (!application.instagram && !application.facebook) {
-    throw new SellerError('Enter your Instagram or Facebook, so we can see who we are working with.');
-  }
   // Never reject what people type here: turn it into a link when we can,
   // otherwise keep their words as they wrote them.
   if (application.instagram) {

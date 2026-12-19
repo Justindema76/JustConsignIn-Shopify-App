@@ -193,7 +193,7 @@ test('applying needs sign-in, the program on, and the rules agreed', async () =>
   await assert.rejects(missing({ city: '' }), /full address/);
   await assert.rejects(missing({ payoutEmail: 'nope' }), /e-Transfer/);
   await assert.rejects(missing({ categories: [] }), /at least one/);
-  await assert.rejects(missing({ instagram: '', facebook: '' }), /Instagram or Facebook/);
+  await assert.doesNotReject(missing({ instagram: '', facebook: '', otherSites: '' }));
   // What people type for profiles and other places is never rejected.
   await assert.doesNotReject(missing({ instagram: 'not a profile' }));
   await assert.doesNotReject(missing({ otherSites: 'my shop' }));

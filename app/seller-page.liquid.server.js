@@ -48,6 +48,13 @@ export const SELLER_PAGE_LIQUID = String.raw`
     .jci-form .jci-btn[type=submit] { width: 100%; }
     .jci-terms { max-height: 45vh; }
   }
+  .jci-optional { border: 1px solid rgba(0,0,0,.14); border-radius: 12px; padding: 0 14px; }
+  .jci-optional summary { display: grid; gap: 2px; padding: 14px 28px 14px 0; cursor: pointer; list-style: none; position: relative; }
+  .jci-optional summary::-webkit-details-marker { display: none; }
+  .jci-optional summary::after { content: '+'; position: absolute; right: 0; top: 12px; font-size: 22px; line-height: 1; }
+  .jci-optional[open] summary::after { content: '\2212'; }
+  .jci-optional[open] { padding-bottom: 14px; }
+  .jci-optional-title { font-weight: 700; font-size: 17px; }
   .jci-check { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; }
   .jci-check input { width: 22px; height: 22px; margin-top: 2px; flex: none; }
   .jci-fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 14px; }
@@ -306,18 +313,27 @@ export const SELLER_PAGE_LIQUID = String.raw`
         h('div', { class: 'jci-tags' }, categoryBoxes),
         field(label('Tell us more', 'optional'), input('categoryNote')),
       ]),
-      h('fieldset', { class: 'jci-fieldset' }, [
-        h('legend', { text: 'Your social media' }),
-        h('p', { class: 'jci-hint', style: 'margin:0', text: 'We look at these before approving sellers. Enter at least one of Instagram or Facebook.' }),
-        field(label('Instagram', 'username or profile link'), input('instagram', { autocapitalize: 'off', spellcheck: 'false' })),
-        field(label('Facebook', 'link to your profile or page'), input('facebook', { inputmode: 'url', autocapitalize: 'off', spellcheck: 'false' })),
-        field(label('Other places you sell', 'optional: eBay, Marketplace, a website. One link per line, up to 5.'), (function () {
-          var el = h('textarea', { name: 'otherSites', rows: '3', autocapitalize: 'off', spellcheck: 'false' });
-          el.value = d.otherSites || '';
-          el.addEventListener('input', function () { d.otherSites = el.value; });
-          return el;
-        })())
-      ]),
+      (function () {
+        var open = !!(d.instagram || d.facebook || d.otherSites);
+        var box = h('details', { class: 'jci-optional' }, [
+          h('summary', {}, [
+            h('span', { class: 'jci-optional-title', text: 'Your social media' }),
+            h('span', { class: 'jci-hint', text: 'Optional. Sellers who add it get a follow link on their items.' })
+          ]),
+          h('div', { class: 'jci-fieldset' }, [
+            field(label('Instagram', 'just your @username'), input('instagram', { autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' })),
+            field(label('Facebook', 'your name or page link'), input('facebook', { autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' })),
+            field(label('Other places you sell', 'eBay, Marketplace, a website'), (function () {
+              var el = h('textarea', { name: 'otherSites', rows: '2', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' });
+              el.value = d.otherSites || '';
+              el.addEventListener('input', function () { d.otherSites = el.value; });
+              return el;
+            })())
+          ])
+        ]);
+        if (open) box.open = true;
+        return box;
+      })(),
       h('fieldset', { class: 'jci-fieldset' }, [
         h('legend', { text: 'Seller rules' }),
         h('div', { class: 'jci-terms', text: state.terms || '' }),
