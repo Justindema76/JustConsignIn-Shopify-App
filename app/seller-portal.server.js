@@ -676,7 +676,7 @@ export async function updateProfile(admin, customerId, form) {
   await upsert(admin, 'consignor', seller.handle, [field('notes', consignorDetails(details))]);
 
   if (status === 'approved') {
-    const consignor = { ...seller, ...details };
+    const consignor = { ...seller, ...details, profileSaved: true };
     const productIds = portal.items
       .filter((item) => item.consignorId === seller.id && item.productId)
       .map((item) => item.productId);

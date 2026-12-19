@@ -25,9 +25,12 @@ test('in-store items say In store; clothing measurements are listed', () => {
 });
 
 test('seller shop page fields', () => {
+  // Updating the page for an item leaves the banner as it is...
   assert.deepEqual(sellerCollectionValues({ city: 'Hamilton', province: 'ON', dateJoined: '2026-12-18' }), {
-    ships_from: 'Hamilton, ON', joined: '2026-12-18', cover: '', cover_focus: '', theme: '', links: '',
+    ships_from: 'Hamilton, ON', joined: '2026-12-18', cover: undefined, cover_focus: undefined, theme: undefined, links: undefined,
   });
+  // ...and the seller's own profile save can clear it.
+  assert.equal(sellerCollectionValues({ profileSaved: true }).cover, '');
   const full = sellerCollectionValues({ sellerApplication: {
     instagram: 'https://instagram.com/a', x: 'https://x.com/a', facebook: 'not a link', website: 'https://www.a.ca/',
     coverUrl: 'https://cdn.shopify.com/c.jpg', coverFocus: 'top', bannerTheme: 'ocean',

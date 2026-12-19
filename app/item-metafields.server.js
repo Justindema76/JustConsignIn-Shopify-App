@@ -157,7 +157,7 @@ async function writeValues(admin, ownerId, namespace, list, values) {
   const set = [];
   const clear = [];
   for (const [key, value] of Object.entries(values)) {
-    if (!typeOf[key]) continue;
+    if (!typeOf[key] || value === undefined) continue;
     if (value) set.push({ ownerId, namespace, key, type: typeOf[key], value: String(value) });
     else clear.push({ ownerId, namespace, key });
   }
@@ -203,13 +203,21 @@ export function sellerCollectionValues(consignor = {}) {
     .filter((entry) => /^https:\/\/\S+$/i.test(entry.url))
     .map((entry) => (entry.type === 'website' ? { ...entry, label: entry.url.replace(/^https:\/\/(www\.)?/i, '').replace(/\/$/, '') } : entry));
   const cover = /^https:\/\/\S+$/i.test(String(application.coverUrl || '')) ? application.coverUrl : '';
-  return {
-    ships_from: [consignor.city, consignor.province].filter(Boolean).join(', '),
-    joined,
+  const banner = {
     cover,
     cover_focus: cover && application.coverFocus && application.coverFocus !== 'center' ? application.coverFocus : '',
     theme: application.bannerTheme && application.bannerTheme !== 'brand' ? application.bannerTheme : '',
     links: links.length ? JSON.stringify(links) : '',
+  };
+  // The banner is the seller's own: only their profile save clears it, so a
+  // cover set another way stays when the page is updated for a new item.
+  if (!consignor.profileSaved) {
+    for (const key of Object.keys(banner)) if (!banner[key]) banner[key] = undefined;
+  }
+  return {
+    ships_from: [consignor.city, consignor.province].filter(Boolean).join(', '),
+    joined,
+    ...banner,
   };
 }
 
