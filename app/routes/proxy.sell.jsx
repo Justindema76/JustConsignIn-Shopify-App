@@ -18,11 +18,12 @@ import {
 } from '../seller-portal.server';
 import { SELLER_PAGE_LIQUID } from '../seller-page.liquid.server';
 import { OfferError, decideOffer, sellerOffers } from '../offers.server';
+import { QuestionError, answerQuestion, sellerQuestions } from '../questions.server';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
 function errorResponse(error) {
-  if (error instanceof SellerError || error instanceof OfferError) {
+  if (error instanceof SellerError || error instanceof OfferError || error instanceof QuestionError) {
     return Response.json({ error: error.message }, { status: error.status, headers: NO_STORE });
   }
   console.error('Seller page error', error);
@@ -51,6 +52,10 @@ export async function loader({ request }) {
     if (state.seller?.status === 'approved') {
       state.offers = await sellerOffers(admin, customerId, session?.shop).catch((error) => {
         console.warn('Could not load offers', error?.message);
+        return [];
+      });
+      state.questions = await sellerQuestions(admin, customerId, session?.shop).catch((error) => {
+        console.warn('Could not load questions', error?.message);
         return [];
       });
     }
@@ -100,6 +105,15 @@ export async function action({ request }) {
           ? 'Offer accepted. The buyer was emailed a checkout link, and the item is held for them for 48 hours.'
           : 'Offer accepted. The item is held for the buyer for 48 hours.';
       return Response.json({ ok: true, message }, { headers: NO_STORE });
+    }
+    if (body.operation === 'question-answer') {
+      const result = await answerQuestion(admin, {
+        questionId: body.questionId, answer: body.answer, showPublic: body.showPublic === true, by: 'seller', customerId,
+      }, session?.shop);
+      return Response.json({
+        ok: true,
+        message: result.isPublic ? 'Answer sent, and shown on the item page.' : 'Answer sent to the buyer.',
+      }, { headers: NO_STORE });
     }
     if (body.operation === 'offers-setting') {
       const on = await setItemOffers(admin, customerId, body, session?.shop);

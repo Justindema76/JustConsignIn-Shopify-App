@@ -939,6 +939,59 @@ export const SELLER_PAGE_LIQUID = String.raw`
     ]);
   }
 
+  // Questions shoppers asked about this seller's items. Unanswered first,
+  // each with an answer box and a "Show on item page" tick.
+  var answerDrafts = {};
+  function renderQuestions() {
+    var questions = state.questions || [];
+    if (!questions.length) return null;
+    var waiting = questions.filter(function (q) { return q.status !== 'answered'; });
+    var answered = questions.filter(function (q) { return q.status === 'answered'; }).slice(0, 5);
+    function row(q) {
+      var draft = answerDrafts[q.id] || (answerDrafts[q.id] = { text: q.answer || '', show: Boolean(q.isPublic), open: q.status !== 'answered' });
+      var parts = [
+        h('h3', { text: q.title || 'Your item' }),
+        h('small', { text: q.buyer + ' asked: "' + q.question + '"' })
+      ];
+      if (q.status === 'answered' && !draft.open) {
+        parts.push(h('small', { text: 'You answered: "' + q.answer + '"' }));
+        parts.push(h('span', { class: 'jci-badge ' + (q.isPublic ? 'live' : 'paid'), text: q.isPublic ? 'Shown on the item page' : 'Private' }));
+        parts.push(h('div', { class: 'jci-actions' }, [
+          h('button', { class: 'jci-btn secondary jci-btn--small', type: 'button', text: 'Edit answer', onclick: function () { draft.open = true; render(); } })
+        ]));
+      } else {
+        var box = h('textarea', { rows: '3', maxlength: '1000', 'aria-label': 'Your answer' });
+        box.value = draft.text;
+        box.addEventListener('input', function () { draft.text = box.value; });
+        parts.push(box);
+        if (q.privateOnly) {
+          parts.push(h('small', { class: 'jci-hint', text: 'Questions about price or meeting up stay private.' }));
+        } else {
+          var tick = h('input', { type: 'checkbox', checked: draft.show });
+          tick.addEventListener('change', function () { draft.show = tick.checked; });
+          parts.push(h('label', { class: 'jci-check' }, [tick, h('span', { text: 'Show on item page (without the buyer\'s name)' })]));
+        }
+        parts.push(h('div', { class: 'jci-actions' }, [
+          h('button', { class: 'jci-btn jci-btn--small', type: 'button', disabled: busy, text: q.status === 'answered' ? 'Save answer' : 'Send answer', onclick: function () {
+            run(function () {
+              return send({ operation: 'question-answer', questionId: q.id, answer: draft.text, showPublic: !q.privateOnly && draft.show })
+                .then(function (result) { draft.open = false; return result; });
+            });
+          } })
+        ]));
+      }
+      return h('div', { class: 'jci-item' }, [
+        q.photo ? h('img', { src: q.photo, alt: '' }) : h('span', { class: 'jci-noimg' }),
+        h('div', {}, parts)
+      ]);
+    }
+    return h('div', { class: 'jci-card' }, [
+      h('h2', { text: waiting.length ? 'Questions waiting for you (' + waiting.length + ')' : 'Questions' }),
+      h('p', { class: 'jci-hint', text: 'Answers go to the buyer through the store. Please leave out emails, phone numbers and links.' }),
+      h('div', { class: 'jci-items' }, waiting.concat(answered).map(row))
+    ]);
+  }
+
   function renderDashboard() {
     var t = state.totals;
     var stats = h('div', { class: 'jci-stats' }, [
@@ -982,6 +1035,7 @@ export const SELLER_PAGE_LIQUID = String.raw`
       showForm ? renderPostForm() : null,
       shipAlert,
       renderOffers(),
+      renderQuestions(),
       stats,
       renderShopCard(),
       renderProfileCard(),

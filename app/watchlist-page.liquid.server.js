@@ -47,6 +47,7 @@ export const WATCHLIST_PAGE_LIQUID = String.raw`
       .then(function (res) { return res.json(); })
       .then(render)
       .then(loadOffers)
+      .then(loadQuestions)
       .catch(function () { show([h('h1', { class: 'jc-h2', text: 'Your watch list' }), h('p', { text: 'Could not load your watch list. Please refresh.' })]); });
   }
   var OFFER_STATUS = { pending: 'Waiting for the seller', accepted: 'Accepted', declined: 'Declined', closed: 'Closed, the item sold' };
@@ -64,6 +65,28 @@ export const WATCHLIST_PAGE_LIQUID = String.raw`
             h('span', { class: 'jci-watch-price', text: 'You offered ' + money(o.amount) }),
             h('small', { text: OFFER_STATUS[o.status] || o.status }),
             o.checkoutUrl ? h('a', { class: 'jci-watch-btn', href: o.checkoutUrl, text: 'Check out at your price' }) : null
+          ]);
+        })));
+      })
+      .catch(function () {});
+  }
+  var questionBase = base.replace(/\/watchlist$/, '/question');
+  function loadQuestions() {
+    return fetch(questionBase + '?mine=1&format=json', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(function (res) { return res.json(); })
+      .then(function (data) {
+        var questions = (data && data.questions) || [];
+        if (!questions.length) return;
+        root.appendChild(h('h2', { text: 'Your questions', style: 'margin:32px 0 12px;font-family:Montserrat,sans-serif;font-weight:800' }));
+        root.appendChild(h('div', { class: 'jci-watch-grid' }, questions.map(function (q) {
+          return h('div', { class: 'jci-watch-card' }, [
+            q.productUrl ? h('a', { href: q.productUrl }, [q.photo ? h('img', { src: q.photo, alt: q.title, loading: 'lazy' }) : h('span', { class: 'jci-noimg' })]) : null,
+            h('b', { text: q.title || 'Item' }),
+            q.isNew ? h('span', { class: 'jci-watch-sold', style: 'background:#e8399a', text: 'New answer' }) : null,
+            h('p', { style: 'margin:0;color:#14162b', text: 'You asked: ' + q.question }),
+            q.answer
+              ? h('p', { style: 'margin:0;color:#14162b;font-weight:600', text: 'Seller: ' + q.answer })
+              : h('small', { text: 'Waiting for the seller' })
           ]);
         })));
       })
