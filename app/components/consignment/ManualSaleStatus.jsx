@@ -29,7 +29,10 @@ export default function ManualSaleStatus({
   const isPaid = item.paidOut === true;
   const recordedSalePrice = Number(item.salePrice ?? item.price ?? 0);
   const commissionRate = Number(item.commissionPct ?? 0);
-  const consignorDue = Number(item.payoutAmount ?? (recordedSalePrice * commissionRate) / 100);
+  // Before payout the amount owed comes from the sale; after, from what was paid.
+  const consignorDue = isPaid && item.payoutAmount != null
+    ? Number(item.payoutAmount)
+    : (recordedSalePrice * commissionRate) / 100;
   const saleSource = saleSourceLabel(saleSourceForItem(item));
   const orderReference = item.orderName || item.orderId || "";
 
