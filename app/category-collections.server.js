@@ -57,6 +57,16 @@ export async function ensureCategoryCollection(admin, name, onlineStorePublicati
   if (ready.has(key)) return handle;
   try {
     const found = await graphql(admin, FIND_QUERY, { identifier: { handle } });
+    if (found.collectionByIdentifier?.id && onlineStorePublicationId) {
+      // Made somewhere else (by hand or by the theme) and maybe never put
+      // on the Online Store: publish it so its page works.
+      const published = await graphql(admin, PUBLISH_MUTATION, {
+        id: found.collectionByIdentifier.id,
+        input: [{ publicationId: onlineStorePublicationId }],
+      }).catch(() => null);
+      const errors = published?.publishablePublish?.userErrors || [];
+      if (errors.length) console.warn('Category collection publish', name, errors.map((error) => error.message).join(', '));
+    }
     if (!found.collectionByIdentifier?.id) {
       const data = await graphql(admin, CREATE_MUTATION, {
         input: {
