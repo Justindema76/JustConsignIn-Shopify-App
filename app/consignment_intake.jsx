@@ -439,6 +439,7 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
     setError('');
     // Seller orders (items sellers ship themselves) has its own screen.
     if (viewName === 'sellerOrders') { routerNavigate('/app/seller-orders'); return; }
+    if (viewName === 'offers') { routerNavigate('/app/offers'); return; }
     setView(viewName);
   }
   function openConsignor(id) {

@@ -781,3 +781,7 @@ export async function withdrawItem(admin, customerId, handle) {
   const data = await graphql(admin, DELETE_MUTATION, { id: item.id });
   assertNoErrors(data.metaobjectDelete, 'Could not remove the item');
 }
+
+// For offers: the same view of consignors and items the seller page uses.
+export const loadSellerPortal = loadPortal;
+export const findSellerByCustomer = findSeller;

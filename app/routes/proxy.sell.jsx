@@ -16,11 +16,12 @@ import {
   withdrawItem,
 } from '../seller-portal.server';
 import { SELLER_PAGE_LIQUID } from '../seller-page.liquid.server';
+import { OfferError, decideOffer, sellerOffers } from '../offers.server';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
 function errorResponse(error) {
-  if (error instanceof SellerError) {
+  if (error instanceof SellerError || error instanceof OfferError) {
     return Response.json({ error: error.message }, { status: error.status, headers: NO_STORE });
   }
   console.error('Seller page error', error);
@@ -31,7 +32,7 @@ function errorResponse(error) {
 }
 
 export async function loader({ request }) {
-  const { admin, liquid } = await authenticate.public.appProxy(request);
+  const { admin, liquid, session } = await authenticate.public.appProxy(request);
   const url = new URL(request.url);
 
   if (url.searchParams.get('format') !== 'json') {
@@ -45,14 +46,21 @@ export async function loader({ request }) {
   }
   try {
     const customerId = url.searchParams.get('logged_in_customer_id') || '';
-    return Response.json(await getSellerState(admin, customerId), { headers: NO_STORE });
+    const state = await getSellerState(admin, customerId);
+    if (state.seller?.status === 'approved') {
+      state.offers = await sellerOffers(admin, customerId, session?.shop).catch((error) => {
+        console.warn('Could not load offers', error?.message);
+        return [];
+      });
+    }
+    return Response.json(state, { headers: NO_STORE });
   } catch (error) {
     return errorResponse(error);
   }
 }
 
 export async function action({ request }) {
-  const { admin } = await authenticate.public.appProxy(request);
+  const { admin, session } = await authenticate.public.appProxy(request);
   if (!admin) {
     return Response.json(
       { error: 'This store is not set up for sellers yet.' },
@@ -81,6 +89,16 @@ export async function action({ request }) {
     if (body.operation === 'ship') {
       await shipItem(admin, customerId, body);
       return Response.json({ ok: true, message: 'Marked as shipped. The buyer was emailed the tracking.' }, { headers: NO_STORE });
+    }
+    if (body.operation === 'offer-accept' || body.operation === 'offer-decline') {
+      const accept = body.operation === 'offer-accept';
+      const result = await decideOffer(admin, { offerId: body.offerId, accept, by: 'seller', customerId }, session?.shop);
+      const message = !accept
+        ? 'Offer declined.'
+        : result.emailed
+          ? 'Offer accepted. The buyer was emailed a checkout link, and the item is held for them for 48 hours.'
+          : 'Offer accepted. The item is held for the buyer for 48 hours.';
+      return Response.json({ ok: true, message }, { headers: NO_STORE });
     }
     if (body.operation === 'withdraw') {
       await withdrawItem(admin, customerId, String(body.itemId || ''));

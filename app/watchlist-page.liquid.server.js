@@ -41,11 +41,33 @@ export const WATCHLIST_PAGE_LIQUID = String.raw`
     catch (e) { return '$' + Number(value || 0).toFixed(2); }
   }
   function show(children) { root.innerHTML = ''; children.forEach(function (c) { root.appendChild(c); }); }
+  var offerBase = base.replace(/\/watchlist$/, '/offer');
   function load() {
     fetch(base + '?format=json', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
       .then(function (res) { return res.json(); })
       .then(render)
+      .then(loadOffers)
       .catch(function () { show([h('h1', { text: 'Your watch list' }), h('p', { text: 'Could not load your watch list. Please refresh.' })]); });
+  }
+  var OFFER_STATUS = { pending: 'Waiting for the seller', accepted: 'Accepted', declined: 'Declined', closed: 'Closed, the item sold' };
+  function loadOffers() {
+    return fetch(offerBase + '?format=json', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(function (res) { return res.json(); })
+      .then(function (data) {
+        var offers = (data && data.offers) || [];
+        if (!offers.length) return;
+        root.appendChild(h('h2', { text: 'Your offers', style: 'margin:32px 0 12px;font-family:Montserrat,sans-serif;font-weight:800' }));
+        root.appendChild(h('div', { class: 'jci-watch-grid' }, offers.map(function (o) {
+          return h('div', { class: 'jci-watch-card' }, [
+            o.productUrl ? h('a', { href: o.productUrl }, [o.photo ? h('img', { src: o.photo, alt: o.title, loading: 'lazy' }) : h('span', { class: 'jci-noimg' })]) : null,
+            h('b', { text: o.title || 'Item' }),
+            h('span', { class: 'jci-watch-price', text: 'You offered ' + money(o.amount) }),
+            h('small', { text: OFFER_STATUS[o.status] || o.status }),
+            o.checkoutUrl ? h('a', { class: 'jci-watch-btn', href: o.checkoutUrl, text: 'Check out at your price' }) : null
+          ]);
+        })));
+      })
+      .catch(function () {});
   }
   function remove(id) {
     fetch(base, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ productId: id, on: false }) })

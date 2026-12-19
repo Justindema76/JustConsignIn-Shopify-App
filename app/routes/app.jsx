@@ -192,6 +192,9 @@ export default function App() {
         <s-link href="/app/seller-orders">
           Seller orders
         </s-link>
+        <s-link href="/app/offers">
+          Offers
+        </s-link>
 
         <s-link href="/app/social">
           Social Media

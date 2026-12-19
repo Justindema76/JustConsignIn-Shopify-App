@@ -856,6 +856,37 @@ export const SELLER_PAGE_LIQUID = String.raw`
     ]);
   }
 
+  // Offers shoppers made on this seller's items. Waiting ones first, with
+  // Accept and Decline; the last few answered ones below.
+  function renderOffers() {
+    var offers = state.offers || [];
+    if (!offers.length) return null;
+    var waiting = offers.filter(function (o) { return o.status === 'pending'; });
+    var answered = offers.filter(function (o) { return o.status !== 'pending'; }).slice(0, 5);
+    var labels = { accepted: 'Accepted, waiting for the buyer to pay', declined: 'Declined', closed: 'Closed, the item sold' };
+    function row(o) {
+      return h('div', { class: 'jci-item' }, [
+        o.photo ? h('img', { src: o.photo, alt: '' }) : h('span', { class: 'jci-noimg' }),
+        h('div', {}, [
+          h('h3', { text: o.title || 'Your item' }),
+          h('small', { text: o.buyer + ' offered ' + money(o.amount) + ' (your price ' + money(o.price) + '). You would get ' + money(o.earnings) + '.' }),
+          o.note ? h('small', { text: '"' + o.note + '"' }) : null,
+          o.status === 'pending'
+            ? h('div', { class: 'jci-actions' }, [
+                h('button', { class: 'jci-btn jci-btn--small', type: 'button', disabled: busy, text: 'Accept', onclick: function () { run(function () { return send({ operation: 'offer-accept', offerId: o.id }); }); } }),
+                h('button', { class: 'jci-btn secondary jci-btn--small', type: 'button', disabled: busy, text: 'Decline', onclick: function () { run(function () { return send({ operation: 'offer-decline', offerId: o.id }); }); } })
+              ])
+            : h('span', { class: 'jci-badge ' + (o.status === 'accepted' ? 'live' : 'paid'), text: labels[o.status] || o.status })
+        ])
+      ]);
+    }
+    return h('div', { class: 'jci-card' }, [
+      h('h2', { text: waiting.length ? 'Offers waiting for you (' + waiting.length + ')' : 'Offers' }),
+      waiting.length ? h('p', { class: 'jci-hint', text: 'If you accept, the buyer gets a checkout link at that price and the item is held for them for 48 hours.' }) : null,
+      h('div', { class: 'jci-items' }, waiting.concat(answered).map(row))
+    ]);
+  }
+
   function renderDashboard() {
     var t = state.totals;
     var stats = h('div', { class: 'jci-stats' }, [
@@ -898,6 +929,7 @@ export const SELLER_PAGE_LIQUID = String.raw`
       ]),
       showForm ? renderPostForm() : null,
       shipAlert,
+      renderOffers(),
       stats,
       renderShopCard(),
       renderProfileCard(),

@@ -1,6 +1,7 @@
 /* eslint-disable react/prop-types, jsx-a11y/label-has-associated-control */
 import {
   BadgeCheck,
+  HandCoins,
   LayoutDashboard,
   PackageSearch,
   Truck,
@@ -19,6 +20,7 @@ export default function AppNavigation({ view, onNavigate, approvalsCount = 0, sh
       ['approvals', 'Approve', BadgeCheck],
       ['sellerOrders', 'Seller orders', Truck],
     ] : []),
+    ['offers', 'Offers', HandCoins],
     ['home', 'Consignors', Users],
     ['items', 'Items', PackageSearch],
     ['sales', 'Sales', ReceiptText],
