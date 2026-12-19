@@ -7,6 +7,7 @@ import { isSold } from '../lib/consignmentHelpers';
 import { NOT_SELLER_ITEM_TAGS, SELLER_ITEM_TAGS, sellerListing, sellerSeo } from '../lib/itemFields';
 import { ensureSellerStore } from '../seller-store.server';
 import { setSellerProductFields } from '../seller-metafields.server';
+import { setItemProductFields } from '../item-metafields.server';
 import { clearProductStock, moveSellerStock } from '../seller-stock.server';
 import {
   DECLINED,
@@ -1085,7 +1086,7 @@ async function setPackedDimensions(admin, session, productId, parcel, weightUnit
   }
 }
 
-async function syncPosProduct(admin, item, consignor, merchantName, { consignment = true } = {}) {
+async function syncPosProduct(admin, item, consignor, merchantName, { consignment = true, shop = null } = {}) {
   const setup = await getProductSetup(admin);
   const { posPublication, onlineStorePublication, metaPublication } = setup;
   const location = stockLocation(setup, item, consignor);
@@ -1226,6 +1227,9 @@ async function syncPosProduct(admin, item, consignor, merchantName, { consignmen
     );
   }
   await publishResource(admin, data.productSet.product.id, publications, 'product');
+  // Condition, size, colour, flaws and the rest as their own fields, for
+  // the product page's details table and the store's filters.
+  await setItemProductFields(admin, data.productSet.product.id, item, consignor, shop);
   return {
     ...data.productSet.product,
     locationId: item.shopifyProductId ? item.locationId || location.id : location.id,
@@ -1839,6 +1843,7 @@ export async function action({ request }) {
                 productSource,
                 consignor,
                 current.shop?.name,
+                { shop: session?.shop },
               );
               saved = await upsert(
                 admin,
@@ -2080,7 +2085,7 @@ export async function action({ request }) {
         },
         consignor,
         current.shop?.name,
-        { consignment: false },
+        { consignment: false, shop: session?.shop },
       );
       await setPackedDimensions(admin, session, product.id, parcel, current.shop?.weightUnit);
       await setSellerProductFields(admin, [product.id], consignor, session?.shop);
@@ -2332,7 +2337,7 @@ export async function action({ request }) {
         productSource,
         null,
         current.shop?.name,
-        { consignment: false },
+        { consignment: false, shop: session?.shop },
       );
       return Response.json({
         id: product.id,
@@ -2401,7 +2406,7 @@ export async function action({ request }) {
         for (const tag of SELLER_ITEM_TAGS) if (!tags.includes(tag)) tags.push(tag);
         productSource.tags = tags.join(', ');
       }
-      const product = await syncPosProduct(admin, productSource, consignor, current.shop?.name, { consignment: existing.source !== 'seller' });
+      const product = await syncPosProduct(admin, productSource, consignor, current.shop?.name, { consignment: existing.source !== 'seller', shop: session?.shop });
       if (existing.source === 'seller') {
         await setPackedDimensions(admin, session, product.id, existing.parcel, current.shop?.weightUnit);
         await setSellerProductFields(admin, [product.id], consignor, session?.shop);

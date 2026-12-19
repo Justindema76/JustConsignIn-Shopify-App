@@ -1,3 +1,4 @@
+import { setSellerCollectionFields } from './item-metafields.server.js';
 // Each approved seller's own page in the store: a smart collection that
 // holds every product tagged with their seller tag. Sellers share the link
 // to push their own items; their social links show on it as a perk.
@@ -77,7 +78,7 @@ export function sellerStoreDescription(consignor = {}) {
   const socials = sellerSocialLinks(consignor).map((entry) => (
     `<a class="jci-follow jci-follow--${entry.key}" href="${escapeHtml(entry.href)}" target="_blank" rel="noopener nofollow">${entry.label}</a>`
   ));
-  if (socials.length) parts.push(`<p class="jci-seller-follow">Follow: ${socials.join(' · ')}</p>`);
+  if (socials.length) parts.push(`<p class="jci-seller-follow">Follow: ${socials.join(' ')}</p>`);
   return parts.join('');
 }
 
@@ -189,6 +190,7 @@ export async function ensureSellerStore(admin, consignor, productIds = []) {
         if (errors2.length) console.warn('Seller store publish', errors2.map((error) => error.message).join(', '));
       }
     }
+    await setSellerCollectionFields(admin, id, consignor);
     await ensureMarketplace(admin, found.publications?.nodes).catch((error) => {
       console.warn('Could not set up the Marketplace collection', error?.message);
     });

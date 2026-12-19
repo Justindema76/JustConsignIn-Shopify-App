@@ -103,6 +103,7 @@ export const ITEM_SPECIFICS = {
     { key: 'colours', label: 'Colour', type: 'colours', options: COLOURS, required: true, hint: 'Up to 2.' },
     { key: 'flaws', label: 'Flaws', type: 'textarea', required: 'unlessNew', max: 1000, hint: 'Every flaw: stains, marks, holes, pilling, fading, scuffs, missing parts. Write "None" if there are none.' },
     { key: 'retailPrice', label: 'Original retail price', type: 'money', hint: 'Optional.' },
+    { key: 'features', label: 'Features and specs', type: 'textarea', max: 1000, hint: 'Optional. One per line: model, fit, what is included, anything special about it.' },
   ],
   clothing: [
     { key: 'department', label: 'For', type: 'select', options: DEPARTMENTS, required: true },
