@@ -2,6 +2,7 @@
 import { Check } from 'lucide-react';
 import ShopifyProductPanel from './ShopifyProductPanel';
 import { CATEGORIES, CONDITIONS } from '../../lib/itemFields';
+import { SELL_CATEGORIES } from '../../lib/recordDetails';
 
 export function ManualItemCore({
   form,
@@ -89,7 +90,9 @@ export function ManualItemCore({
             value={form.category}
             onChange={(event) => setCategory(event.target.value)}
           >
-            {CATEGORIES.map((category) => (
+            {/* The item's own category is always listed, so opening and
+                saving an item never quietly moves it to another one. */}
+            {[...new Set([...CATEGORIES, ...SELL_CATEGORIES, ...(form.category ? [form.category] : [])])].map((category) => (
               <option key={category} value={category}>
                 {category}
               </option>
