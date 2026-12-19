@@ -597,14 +597,14 @@ export async function submitItem(admin, customerId, form) {
   const category = chosen.name;
   const shipsFrom = [seller.details.city, seller.details.province].filter(Boolean).join(', ');
   const price = Math.round(Number(form.get('price')) * 100) / 100;
-  if (!title) throw new SellerError('Enter a title.');
-  if (!brand) throw new SellerError('Enter the brand or maker. Write "Unbranded" if there is none.');
-  if (SIZED_KINDS.includes(chosen.kind) && !size) throw new SellerError('Enter the size.');
-  if (!condition) throw new SellerError('Choose the condition.');
-  if (description.length < MIN_DESCRIPTION) {
-    throw new SellerError(`Describe the item in a bit more detail (at least ${MIN_DESCRIPTION} characters).`);
-  }
-  if (!Number.isFinite(price) || price <= 0) throw new SellerError('Enter a price greater than $0.00.');
+  // Collect everything missing so the seller sees it all at once.
+  const missing = [];
+  if (!title) missing.push('Title');
+  if (!brand) missing.push('Brand (write "Unbranded" if there is none)');
+  if (SIZED_KINDS.includes(chosen.kind) && !size) missing.push('Size');
+  if (!condition) missing.push('Condition');
+  if (description.length < MIN_DESCRIPTION) missing.push(`a description of at least ${MIN_DESCRIPTION} characters`);
+  if (!Number.isFinite(price) || price <= 0) missing.push('a price above $0.00');
 
   // The extra questions for this kind of item.
   const answers = cleanSpecifics(
@@ -612,7 +612,7 @@ export async function submitItem(admin, customerId, form) {
     (key) => (key === 'colours' ? form.getAll('colours') : form.get(key)),
     condition,
   );
-  if (answers.problem) throw new SellerError(answers.problem);
+  missing.push(...answers.missing);
   const specifics = { ...answers.specifics, measureUnit: form.get('units') === 'imperial' ? 'in' : 'cm' };
 
   // Package size and weight, in the seller's units; stored in cm and grams.
@@ -625,12 +625,15 @@ export async function submitItem(admin, customerId, form) {
     heightCm: toCm(form.get('height')),
     weightG: Number(form.get('weight')) * (imperial ? 453.59237 : 1000),
   };
-  if (!PARCEL_TYPES.some((entry) => entry.id === parcel.type)) throw new SellerError('Choose the package type.');
-  const parcelError = parcelProblem(parcel);
-  if (parcelError) throw new SellerError(parcelError);
+  if (!PARCEL_TYPES.some((entry) => entry.id === parcel.type)) missing.push('the package type');
+  if (!parcel.lengthCm || !parcel.widthCm || !parcel.heightCm) missing.push('the package length, width and height');
+  if (!parcel.weightG) missing.push('the package weight');
 
   const photos = form.getAll('photos').filter((file) => file instanceof File && file.size > 0);
-  if (photos.length < MIN_PHOTOS) throw new SellerError(`Add at least ${MIN_PHOTOS} photos.`);
+  if (photos.length < MIN_PHOTOS) missing.push(`at least ${MIN_PHOTOS} photos`);
+  if (missing.length) throw new SellerError(`Still needed: ${missing.join(', ')}.`);
+  const parcelError = parcelProblem(parcel);
+  if (parcelError) throw new SellerError(parcelError);
   if (photos.length > MAX_PHOTOS) throw new SellerError(`Add up to ${MAX_PHOTOS} photos.`);
   for (const photo of photos) {
     if (!String(photo.type).startsWith('image/')) throw new SellerError('Photos must be images.');

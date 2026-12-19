@@ -213,6 +213,9 @@ export function cleanSpecifics(kind, read, condition) {
     }
     values[field.key] = value;
   }
+  // Every missing answer at once, so a seller on a phone fixes them in one
+  // go instead of one error at a time.
+  const missing = [];
   for (const field of fields) {
     if (!shown(field, values)) {
       values[field.key] = field.type === 'colours' ? [] : '';
@@ -220,19 +223,20 @@ export function cleanSpecifics(kind, read, condition) {
     }
     const empty = field.type === 'colours' ? values[field.key].length === 0 : values[field.key] === '';
     const required = field.required === 'unlessNew' ? !NEW_CONDITIONS.includes(condition) : field.required === true;
-    if (required && empty) {
-      return { specifics: values, problem: field.type === 'colours' || field.options ? `Choose: ${field.label}.` : `Fill in: ${field.label}.` };
-    }
+    if (required && empty) missing.push(field.label);
   }
   if (fields.some((field) => field.group === 'measurements')
     && !fields.some((field) => field.group === 'measurements' && values[field.key] !== '')) {
-    return { specifics: values, problem: 'Add at least one measurement, measured flat.' };
+    missing.push('at least one measurement, measured flat');
   }
   if (fields.some((field) => field.group === 'who')
     && !fields.some((field) => field.group === 'who' && values[field.key] !== '')) {
-    return { specifics: values, problem: 'Fill in the player or the team.' };
+    missing.push('the player or the team');
   }
-  return { specifics: values, problem: '' };
+  if (missing.length) {
+    return { specifics: values, missing, problem: `Still needed: ${missing.join(', ')}.` };
+  }
+  return { specifics: values, missing: [], problem: '' };
 }
 
 // The answers as lines for the product description.

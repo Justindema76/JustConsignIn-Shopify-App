@@ -245,11 +245,11 @@ test('posting checks the seller, the photos and the details', async () => {
   const store = fakeStore({ consignors: [approvedSeller()] });
   await assert.rejects(submitItem(store.admin, '111', photoForm({ title: 'X', condition: 'Good', price: '5' }, 2)), /at least 3 photos/);
   await assert.rejects(submitItem(store.admin, '111', photoForm({ title: 'X', condition: 'Good', price: '5' }, 13)), /up to 12/);
-  await assert.rejects(submitItem(store.admin, '111', photoForm({ title: 'X', condition: 'Mint??', price: '5' })), /condition/);
+  await assert.rejects(submitItem(store.admin, '111', photoForm({ title: 'X', condition: 'Mint??', price: '5' })), /Condition/);
   await assert.rejects(submitItem(store.admin, '111', photoForm({ title: 'X', condition: 'Good', price: '0' })), /price/);
   await assert.rejects(submitItem(store.admin, '111', photoForm({ title: 'X', condition: 'Good', price: '5', parcelType: '' })), /package type/);
-  await assert.rejects(submitItem(store.admin, '111', photoForm({ title: 'X', condition: 'Good', price: '5', brand: '' })), /brand/);
-  await assert.rejects(submitItem(store.admin, '111', photoForm({ title: 'X', condition: 'Good', price: '5', description: 'Nice.' })), /more detail/);
+  await assert.rejects(submitItem(store.admin, '111', photoForm({ title: 'X', condition: 'Good', price: '5', brand: '' })), /Brand/);
+  await assert.rejects(submitItem(store.admin, '111', photoForm({ title: 'X', condition: 'Good', price: '5', description: 'Nice.' })), /description of at least/);
   await assert.rejects(submitItem(store.admin, '111', photoForm({ title: 'X', condition: 'Good', price: '5', colours: '' })), /Colour/);
   await assert.rejects(submitItem(store.admin, '111', photoForm({ title: 'X', condition: 'Good', price: '5', flaws: '' })), /Flaws/);
   await assert.rejects(submitItem(store.admin, '111', photoForm({ title: 'X', condition: 'Good', price: '5', chest: '' })), /measurement/);
@@ -258,6 +258,10 @@ test('posting checks the seller, the photos and the details', async () => {
   await assert.rejects(submitItem(store.admin, '111', photoForm({ title: 'X', condition: 'Good', price: '5', weight: '' })), /weight/);
   await assert.rejects(submitItem(store.admin, '111', photoForm({ title: 'X', condition: 'Good', price: '5', weight: '45' })), /too heavy/);
   await assert.rejects(submitItem(store.admin, '222', photoForm({ title: 'X', condition: 'Good', price: '5' })), /not active/);
+  await assert.rejects(
+    submitItem(store.admin, '111', photoForm({ title: '', condition: '', price: '5', brand: '', weight: '' })),
+    /Still needed: Title, Brand.*Condition.*package weight/,
+  );
   assert.equal(store.records.consignment_item.size, 0);
 });
 
@@ -470,4 +474,12 @@ test('each seller gets their own store page, with socials only when given', asyn
   assert.match(social, /href="https:\/\/instagram.com\/jane"/);
   assert.doesNotMatch(social, /Facebook/);
   assert.doesNotMatch(store.sellerStoreDescription({ firstName: '<b>x</b>' }), /<b>/);
+});
+
+test('a missing-answers check lists every gap at once', async () => {
+  const { cleanSpecifics } = await import('../app/lib/recordDetails.js');
+  const result = cleanSpecifics('clothing', () => '', 'Good');
+  assert.match(result.problem, /^Still needed: /);
+  assert.ok(result.missing.length >= 2, result.problem);
+  assert.match(result.problem, /measurement/);
 });
