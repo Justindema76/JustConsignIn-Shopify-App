@@ -8,7 +8,13 @@ function parseLoose(raw) {
   const text = String(raw).trim().replace(/^["']|["']$/g, '');
   const scheme = text.match(/^(postgres(?:ql)?):\/\//i);
   if (!scheme) {
-    throw new Error('DATABASE_URL must start with postgresql:// (got something else)');
+    // Only the database password was saved: build the address for the
+    // store's Supabase project around it.
+    if (/\s/.test(text) || text.includes('://')) {
+      throw new Error('DATABASE_URL must be a postgresql:// address or the Supabase database password');
+    }
+    const project = process.env.SUPABASE_PROJECT_REF || 'nowsajdmbpxvlvrhopjg';
+    return new URL('postgresql://postgres.' + project + ':' + encodeURIComponent(text) + '@db.' + project + '.supabase.co:5432/postgres');
   }
   const rest = text.slice(scheme[0].length);
   const at = rest.lastIndexOf('@');
