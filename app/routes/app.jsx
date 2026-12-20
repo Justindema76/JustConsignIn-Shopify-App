@@ -203,6 +203,7 @@ export default function App() {
     >
 
       <s-app-nav>
+        <s-link href="/app?view=approvals">Approve</s-link>
         <s-link href="/app/seller-orders">Seller orders</s-link>
         <s-link href="/app/offers">Offers</s-link>
         <s-link href="/app/questions">Questions</s-link>

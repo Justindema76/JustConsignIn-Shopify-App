@@ -63,8 +63,9 @@ export function navHref(key) {
   return page.route || (key === 'dashboard' ? '/app' : `/app?view=${key}`);
 }
 
-// The app's top tabs, in the original order.
-const TABS = ['dashboard', 'approvals', 'sellerOrders', 'offers', 'questions', 'storeMenu', 'home', 'items', 'sales', 'payouts', 'reports'];
+// The original flow only. Approve, Seller orders, Offers, Questions, Store
+// menu and the rest are in Shopify's side links (app/routes/app.jsx).
+const TABS = ['dashboard', 'home', 'items', 'sales', 'payouts', 'reports'];
 const TAB_LABELS = { dashboard: 'Dashboard', approvals: 'Approve', home: 'Consignors' };
 
 export default function AppNavigation({ view, onNavigate, approvalsCount = 0, showApprovals = true }) {
