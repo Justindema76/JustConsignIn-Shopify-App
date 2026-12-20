@@ -117,3 +117,18 @@ test('missed sales: only unsold items found in paid orders are recorded', async 
   assert.ok(upserts[0].metaobject.fields.some((f) => f.key === 'order_id' && f.value === 'gid://shopify/Order/7'));
   assert.equal(await catchUpSales(admin, [{ itemNumber: '6-001', status: 'Sold' }]), 0);
 });
+
+test('a voided label is dropped so a new one can be bought', () => {
+  const labelled = { ...ITEM, details: { shipment: { labelId: 'gid://shopify/ShippingLabel/5', labelUrl: 'https://label.example/5', labelBoughtAt: '2026-12-18', labelCost: 9.94 } } };
+  const voided = { ...ORDER, fulfillments: [{ status: 'CANCELLED', createdAt: '2026-12-18T10:00:00Z', trackingInfo: [{ number: '999' }], fulfillmentLineItems: { nodes: [{ lineItem: { sku: '6-003' } }] } }] };
+  const s = itemShipping(labelled, voided, { today: '2026-12-18' });
+  assert.equal(s.status, 'to_ship');
+  assert.equal(s.labelId, '');
+  assert.equal(s.labelUrl, '');
+  assert.equal(s.labelCost, 0);
+  assert.equal(s.labelVoided, true);
+  const live = { ...voided, fulfillments: [{ ...voided.fulfillments[0], status: 'SUCCESS' }] };
+  const kept = itemShipping(labelled, live, {});
+  assert.equal(kept.status, 'shipped');
+  assert.equal(kept.labelUrl, 'https://label.example/5');
+});

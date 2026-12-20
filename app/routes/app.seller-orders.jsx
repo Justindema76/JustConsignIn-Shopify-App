@@ -57,7 +57,10 @@ function LabelBox({ row }) {
           <button className="consignment-btn" type="submit" disabled={busy}>
             {busy ? 'Buying label…' : 'Buy shipping label'}
           </button>
-          <span>From the seller's address to the buyer, at your Shopify Shipping rates. Who pays for it is set in Settings, under Sell with us.</span>
+          <span>
+            {row.labelVoided ? 'The last label was voided in Shopify, so it can no longer be used. ' : ''}
+            From the seller's address to the buyer, at your Shopify Shipping rates. Who pays for it is set in Settings, under Sell with us.
+          </span>
         </fetcher.Form>
       )}
       {row.labelId && (

@@ -508,7 +508,7 @@ export async function buySellerLabel(admin, handle) {
   }
   const saved = await graphql(admin, UPSERT_MUTATION, {
     handle: { type: 'consignment_item', handle: item.handle },
-    metaobject: { fields: [field('notes', itemDetails({ ...item.details, shipment: { ...(item.details.shipment || {}), ...label, labelPaidBy: portal.program.labelPaidBy } }))] },
+    metaobject: { fields: [field('notes', itemDetails({ ...item.details, shipment: { ...(item.details.shipment || {}), labelCost: 0, ...label, labelPaidBy: portal.program.labelPaidBy } }))] },
   });
   assertNoErrors(saved.metaobjectUpsert, 'The label was bought, but could not be saved on the item. Find it on the order in Shopify');
   return label;

@@ -163,8 +163,17 @@ export function itemShipping(item, order, { shipWithinDays = 3, today = new Date
   }
   if (!order) return { ...base, status: 'unknown' };
 
+  // Buying a label marks the item shipped in Shopify. If the order is back to
+  // unshipped, the label was voided (or the shipment cancelled): drop it so
+  // nobody prints a dead label and a new one can be bought.
+  const voided = Boolean(saved?.labelId);
   return {
     ...base,
+    labelUrl: '',
+    labelId: '',
+    labelBoughtAt: '',
+    labelCost: 0,
+    labelVoided: voided,
     status: shipBy && today > shipBy ? 'late' : 'to_ship',
     address: addressAllowed ? cleanAddress(order.shippingAddress) : null,
     addressHidden: !addressAllowed,
