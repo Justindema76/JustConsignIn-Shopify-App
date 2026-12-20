@@ -339,9 +339,18 @@ export function sellerOrigin(seller) {
     countryCode,
     phone: String(seller?.phone || '').trim(),
   };
-  if (!origin.address1 || !origin.city || !origin.zip) return { problem: "The seller's address is missing. Add it on their consignor page." };
-  if (!origin.countryCode || !origin.provinceCode) return { problem: "The seller's province or country isn't clear. Fix it on their consignor page." };
-  if (origin.phone.replace(/\D/g, '').length < 10) return { problem: "Shopify needs the seller's phone number for the label. Add it on their consignor page." };
+  // Everything Shopify needs for the "from" address, named plainly.
+  const missing = [];
+  if (!origin.address1) missing.push('street address');
+  if (!origin.city) missing.push('city');
+  if (!origin.provinceCode) missing.push(details.province ? 'province (not recognised)' : 'province');
+  if (!origin.zip) missing.push('postal code');
+  if (!origin.countryCode) missing.push('country (not recognised)');
+  if (origin.phone.replace(/\D/g, '').length < 10) missing.push('phone number');
+  if (missing.length) {
+    const list = missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(', ')} and ${missing[missing.length - 1]}`;
+    return { problem: `The seller's ${list} ${missing.length === 1 ? 'is' : 'are'} missing. Add ${missing.length === 1 ? 'it' : 'them'} on their consignor page.`, missing };
+  }
   return { origin };
 }
 

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useFetcher } from 'react-router';
 import {
   ChevronRight,
   CircleDollarSign,
@@ -72,6 +73,12 @@ function planIncludes(activePlan, needed) {
 }
 
 function DashboardHub({ activePlan, approvalsCount, onNavigate }) {
+  // Waiting counts for the other pages come in after the Dashboard shows.
+  const countsFetcher = useFetcher();
+  useEffect(() => {
+    if (activePlan === 'MARKETPLACE' && countsFetcher.state === 'idle' && !countsFetcher.data) countsFetcher.load('/app/hub-counts');
+  }, [activePlan]); // eslint-disable-line react-hooks/exhaustive-deps
+  const waiting = { ...(countsFetcher.data?.counts || {}), approvals: approvalsCount };
   return (
     <section className="consignment-dashboard-hub">
       <h2>Everything in one place</h2>
@@ -85,7 +92,7 @@ function DashboardHub({ activePlan, approvalsCount, onNavigate }) {
                 const Icon = page.icon;
                 const needed = NEEDS_PLAN[page.key];
                 const locked = !planIncludes(activePlan, needed);
-                const count = !locked && page.key === 'approvals' ? approvalsCount : 0;
+                const count = locked ? 0 : Number(waiting[page.key]) || 0;
                 return (
                   <button
                     key={page.key}

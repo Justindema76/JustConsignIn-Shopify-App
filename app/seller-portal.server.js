@@ -33,7 +33,7 @@ import {
   MAX_QUANTITY,
 } from './lib/recordDetails.js';
 import { readLiveListing, updateLiveListing } from './seller-listing.server.js';
-import { CARRIERS, buyLabel, cleanLabelCost, cleanTracking, freshLabelLinks, fulfillItem, itemShipping, loadOrders } from './seller-orders.server.js';
+import { CARRIERS, buyLabel, cleanLabelCost, cleanTracking, freshLabelLinks, fulfillItem, itemShipping, loadOrders, sellerOrigin } from './seller-orders.server.js';
 import { labelCostOf } from './lib/earnings.js';
 import { catchUpSales } from './order-sync.server.js';
 
@@ -551,6 +551,9 @@ export async function getSellerOrders(admin) {
         seller: seller ? `#${seller.number} ${[seller.firstName, seller.lastName].filter(Boolean).join(' ')}`.trim() : '',
         sellerEmail: seller?.email || '',
         sellerPhone: seller?.phone || '',
+        consignorId: seller?.id || '',
+        // Why a label can't be bought yet, before anyone clicks.
+        labelProblem: seller ? (sellerOrigin(seller).problem || '') : 'The seller for this item was not found.',
         orderId: item.orderId,
         orderName: item.orderName,
         dateSold: item.dateSold,

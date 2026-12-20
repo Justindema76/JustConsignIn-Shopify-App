@@ -24,6 +24,10 @@ test('seller address turns into a label origin', () => {
   assert.equal(origin.zip, 'L8P 1A1');
   assert.match(sellerOrigin({ ...seller, phone: '' }).problem, /phone/);
   assert.match(sellerOrigin({ ...seller, details: { ...seller.details, address: '' } }).problem, /address/);
+  assert.equal(
+    sellerOrigin({ firstName: 'Priya', details: { city: 'Ottawa', province: 'ON', country: 'Canada' } }).problem,
+    "The seller's street address, postal code and phone number are missing. Add them on their consignor page.",
+  );
   assert.equal(countryCodeOf('USA'), 'US');
   assert.equal(provinceCodeOf('New York', 'US'), 'NY');
   assert.equal(provinceCodeOf('bc', 'CA'), 'BC');
