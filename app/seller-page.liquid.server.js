@@ -169,6 +169,51 @@ export const SELLER_PAGE_LIQUID = String.raw`
   @media (max-width: 600px) { .jci-cover { aspect-ratio: 5 / 2; } .jci-shophead-avatar { width: 72px; height: 72px; flex-basis: 72px; margin-top: -36px; } }
   .jci-terms { background: #f6f4fc; }
   @media (max-width: 600px) { .jci-sell h1 { font-size: 30px; } .jci-card { padding: 18px 14px; } }
+  /* Wide dashboard: tiles across the top, items on the left, the seller's shop on the right. */
+  .jci-sell.jci-wide { max-width: 1440px; }
+  .jci-stat-ship { background: #fff4dc; border-color: #f5c451; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
+  .jci-stat-ship b { font-style: normal; font-size: 20px; color: #8a5a00; }
+  .jci-stat-ship span { color: #6b4a00; }
+  .jci-stat-ship .jci-link { color: #8a5a00; padding: 0; min-height: 0; font-weight: 700; font-size: 13px; }
+  .jci-dash { display: grid; gap: 16px; }
+  .jci-dash-main, .jci-dash-side { display: grid; gap: 16px; align-content: start; }
+  .jci-dash .jci-card { margin: 0; }
+  .jci-list { padding: 0; overflow: hidden; }
+  .jci-list-top { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid #ece9f6; }
+  .jci-list-top h2 { margin: 0; font-style: italic; font-weight: 900; }
+  .jci-list-top .jci-chips { margin: 0; }
+  .jci-list-head { display: none; }
+  .jci-list .jci-items { gap: 0; }
+  .jci-list .jci-item { row-gap: 2px; padding: 14px 20px; }
+  .jci-list .jci-item:first-child { border-top: 0; }
+  .jci-list .jci-item.urgent { border: 0; border-radius: 0; background: #fffaf0; box-shadow: inset 4px 0 0 #e8399a; }
+  .jci-list .jci-item > :not(img):not(.jci-noimg) { grid-column: 2; }
+  .jci-list .jci-item > img, .jci-list .jci-item > .jci-noimg { grid-row: span 5; }
+  .jci-list > .jci-muted { padding: 16px 20px; margin: 0; }
+  .jci-i-acts .jci-actions { margin-top: 2px; }
+  .jci-side-card .jci-shophead { border: 0; border-radius: 0; margin: -24px -24px 0; }
+  .jci-side-card .jci-shophead-body { flex-direction: column; align-items: flex-start; gap: 0; padding: 0; }
+  .jci-side-card .jci-shophead-bio { -webkit-line-clamp: 4; }
+  .jci-side-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+  .jci-side-btns .jci-btn { padding: 0 10px; min-height: 42px; font-size: 12px; }
+  .jci-side-btns .jci-wide-btn { grid-column: 1 / -1; }
+  @media (min-width: 1100px) {
+    .jci-stats.has-ship { grid-template-columns: 1.35fr repeat(4, minmax(0, 1fr)); }
+    .jci-dash { grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; align-items: start; }
+    .jci-dash-side { position: sticky; top: 16px; }
+  }
+  @media (min-width: 900px) {
+    .jci-list-head { display: grid; grid-template-columns: 64px minmax(0, 2.2fr) 150px minmax(0, 1.4fr) minmax(170px, auto); gap: 16px; padding: 10px 20px; background: #f7f6fb; font-size: 12px; font-weight: 700; color: #5a5d75; }
+    .jci-list-head span:last-child { text-align: right; }
+    .jci-list .jci-item { grid-template-columns: 64px minmax(0, 2.2fr) 150px minmax(0, 1.4fr) minmax(170px, auto); gap: 4px 16px; align-items: center; }
+    .jci-list .jci-item > :not(img):not(.jci-noimg) { grid-column: auto; }
+    .jci-list .jci-item > img, .jci-list .jci-item > .jci-noimg { grid-row: auto; width: 64px; height: 64px; }
+    .jci-list .jci-item > .jci-i-ship { grid-column: 2 / -1; }
+    .jci-i-acts .jci-actions { justify-content: flex-end; gap: 4px 14px; margin: 0; }
+    .jci-i-status .jci-badge { margin-top: 0; margin-bottom: 4px; }
+    .jci-shipform { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.2fr) auto; align-items: end; gap: 12px; padding: 14px; margin-top: 6px; border: 1px solid #ece9f6; border-radius: 10px; background: #fff; }
+    .jci-shipform .jci-btn { width: auto; }
+  }
 </style>
 
 <div class="jci-sell" id="jci-sell" aria-live="polite">
@@ -780,9 +825,11 @@ export const SELLER_PAGE_LIQUID = String.raw`
     var where = s.address && s.address.length
       ? h('div', { class: 'jci-address', text: s.address.join('\n') })
       : h('p', { class: 'jci-hint', style: 'margin:0', text: 'The store will send you the shipping address.' });
-    return h('div', { class: 'jci-ship' }, [
-      h('div', { class: 'jci-field' }, [h('span', { text: 'Ship to' }), where]),
-      s.orderName ? h('small', { text: 'Order ' + s.orderName + '. Put this number on or in the package.' }) : null,
+    return h('div', { class: 'jci-ship jci-shipform' }, [
+      h('div', {}, [
+        h('div', { class: 'jci-field' }, [h('span', { text: 'Ship to' }), where]),
+        s.orderName ? h('small', { text: 'Order ' + s.orderName + '. Put this number on or in the package.' }) : null
+      ]),
       h('label', { class: 'jci-field' }, [h('span', { text: 'Carrier' }), carrier]),
       draft.carrier === 'Other' ? h('label', { class: 'jci-field' }, [h('span', { text: 'Carrier name' }), other]) : null,
       h('label', { class: 'jci-field' }, [h('span', { text: 'Tracking number' }), tracking]),
@@ -851,16 +898,18 @@ export const SELLER_PAGE_LIQUID = String.raw`
 
     return h('div', { class: 'jci-item' + (needsShipping(item) ? ' urgent' : '') }, [
       item.photo ? h('img', { src: item.photo, alt: '' }) : h('div', { class: 'jci-noimg' }),
-      h('div', {}, [
+      h('div', { class: 'jci-i-main' }, [
         h('h3', { text: item.title }),
         h('small', { text: lines.join(' \u00b7 ') }),
+        item.declineReason ? h('div', { class: 'jci-reason', text: 'Why: ' + item.declineReason }) : null
+      ]),
+      h('div', { class: 'jci-i-status' }, [
         h('span', { class: 'jci-badge ' + item.stage, text: LABELS[item.stage] || item.stage }),
-        shipBadge(item),
-        detail.length ? h('small', { text: detail.join(' \u00b7 ') }) : null,
-        item.declineReason ? h('div', { class: 'jci-reason', text: 'Why: ' + item.declineReason }) : null,
-        actions.length ? h('div', { class: 'jci-actions' }, actions) : null,
-        ship
-      ])
+        shipBadge(item)
+      ]),
+      h('div', { class: 'jci-i-money' }, [detail.length ? h('small', { text: detail.join(' \u00b7 ') }) : null]),
+      h('div', { class: 'jci-i-acts' }, [actions.length ? h('div', { class: 'jci-actions' }, actions) : null]),
+      ship ? h('div', { class: 'jci-i-ship' }, [ship]) : null
     ]);
   }
 
@@ -950,13 +999,14 @@ export const SELLER_PAGE_LIQUID = String.raw`
       if (!p.photoUrl) missing.push('a profile photo');
       if (!p.bio) missing.push('a few words about you');
       if (!socials) missing.push('your social media');
-      return h('div', { class: 'jci-card' }, [
-        h('h2', { text: 'Your shop page' }),
+      var shopButtons = renderShopCard() || [];
+      return h('div', { class: 'jci-card jci-side-card' }, [
         shopHeader(p, p.coverUrl, p.photoUrl),
-        h('p', { class: 'jci-muted', style: 'margin:12px 0 0', text: missing.length ? 'Add ' + missing.join(', ') + ' to make it yours.' : 'This is the top of your shop page.' }),
-        h('div', { class: 'jci-row', style: 'justify-content:flex-start;margin-top:12px' }, [
-          h('button', { class: 'jci-btn secondary', type: 'button', text: 'Edit my profile', onclick: function () { showProfile = true; notice = null; render(); } })
-        ])
+        h('div', { class: 'jci-side-btns' }, shopButtons.concat([
+          h('button', { class: 'jci-btn secondary jci-wide-btn', type: 'button', text: 'Edit my profile', onclick: function () { showProfile = true; notice = null; render(); window.scrollTo({ top: root.offsetTop - 20, behavior: 'smooth' }); } })
+        ])),
+        h('p', { class: 'jci-muted', style: 'margin:12px 0 0;font-size:14px', text: missing.length ? 'Add ' + missing.join(', ') + ' to make it yours.' : 'This is the top of your shop page.' }),
+        shopButtons.length ? h('p', { class: 'jci-muted', style: 'margin:8px 0 0;font-size:14px', text: 'All your live items are on your own page in the store. Share the link on your socials so people can shop your items.' }) : null
       ]);
     }
 
@@ -1073,14 +1123,7 @@ export const SELLER_PAGE_LIQUID = String.raw`
         setTimeout(function () { shareButton.textContent = 'Share my shop'; }, 2000);
       });
     });
-    return h('div', { class: 'jci-card' }, [
-      h('h2', { text: 'Your shop' }),
-      h('p', { text: 'All your live items are on your own page in the store. Share the link on your socials so people can shop your items.' }),
-      h('div', { class: 'jci-row', style: 'justify-content:flex-start' }, [
-        h('a', { class: 'jci-btn secondary', href: path, text: 'See my shop' }),
-        shareButton
-      ])
-    ]);
+    return [h('a', { class: 'jci-btn secondary', href: path, text: 'See my shop' }), shareButton];
   }
 
   // Offers shoppers made on this seller's items. Waiting ones first, with
@@ -1199,30 +1242,47 @@ export const SELLER_PAGE_LIQUID = String.raw`
       if (filter === 'ship') return needsShipping(item);
       return item.stage === filter;
     }).sort(function (a, b) { return (needsShipping(b) ? 1 : 0) - (needsShipping(a) ? 1 : 0); });
-    var shipAlert = counts.ship
-      ? h('div', { class: 'jci-alert error', role: 'status', text: counts.ship === 1 ? 'You have 1 sold item to ship.' : 'You have ' + counts.ship + ' sold items to ship.' })
-      : null;
+    // Sold items to ship: the first tile, with the earliest ship-by date.
+    if (counts.ship) {
+      var shipBy = state.items.filter(needsShipping).map(function (item) { return item.shipping.shipBy; }).filter(Boolean).sort()[0];
+      stats.classList.add('has-ship');
+      stats.insertBefore(h('div', { class: 'jci-stat jci-stat-ship', role: 'status' }, [
+        h('b', { text: counts.ship === 1 ? '1 sold item to ship' : counts.ship + ' sold items to ship' }),
+        h('span', {}, [
+          shipBy ? 'Ship by ' + date(shipBy) + ' \u00b7 ' : '',
+          h('button', { class: 'jci-link', type: 'button', text: 'Ship it now \u203a', onclick: function () {
+            filter = 'ship'; render();
+            var list = document.getElementById('jci-list');
+            if (list) list.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          } })
+        ])
+      ]), stats.firstChild);
+    }
+    var list = h('div', { class: 'jci-card jci-list', id: 'jci-list' }, [
+      h('div', { class: 'jci-list-top' }, [h('h2', { text: 'Your items' }), chips]),
+      shown.length ? h('div', { class: 'jci-list-head', 'aria-hidden': 'true' }, [h('span'), h('span', { text: 'Item' }), h('span', { text: 'Status' }), h('span', { text: 'Money' }), h('span', { text: 'Actions' })]) : null,
+      shown.length
+        ? h('div', { class: 'jci-items' }, shown.map(renderItem))
+        : h('p', { class: 'jci-muted', text: state.items.length ? 'Nothing here yet.' : 'You have not posted anything yet. Tap "Post an item" to start.' })
+    ]);
     return h('div', {}, [
       h('div', { class: 'jci-row', style: 'margin:0 0 16px' }, [
         h('h2', { text: 'Hi, ' + (state.seller.firstName || 'there'), style: 'margin:0' }),
         showForm ? null : h('button', { class: 'jci-btn', type: 'button', text: '+ Post an item', onclick: function () { showForm = true; editing = null; postDraft = null; notice = null; render(); } })
       ]),
       showForm ? renderPostForm() : null,
-      shipAlert,
-      renderOffers(),
-      renderQuestions(),
+      showProfile ? renderProfileCard() : null,
       stats,
-      renderShopCard(),
-      renderProfileCard(),
-      chips,
-      shown.length
-        ? h('div', { class: 'jci-items' }, shown.map(renderItem))
-        : h('p', { class: 'jci-muted', text: state.items.length ? 'Nothing here yet.' : 'You have not posted anything yet. Tap "Post an item" to start.' })
+      h('div', { class: 'jci-dash' }, [
+        h('div', { class: 'jci-dash-main' }, [renderOffers(), renderQuestions(), list]),
+        showProfile ? null : h('div', { class: 'jci-dash-side' }, [renderProfileCard()])
+      ])
     ]);
   }
 
   function render() {
     root.textContent = '';
+    root.classList.remove('jci-wide');
     root.appendChild(h('h1', { text: 'Sell with us' }));
     if (state && state.shopName) root.appendChild(h('p', { class: 'jci-muted', text: 'Post your items on ' + state.shopName + '. You ship them when they sell.' }));
     if (notice) root.appendChild(h('div', { class: 'jci-alert ' + notice.tone, role: notice.tone === 'error' ? 'alert' : 'status', text: notice.text }));
@@ -1242,6 +1302,7 @@ export const SELLER_PAGE_LIQUID = String.raw`
       root.appendChild(h('div', { class: 'jci-card' }, [h('p', { text: 'Your seller account is not active. Contact the store if you have questions.', style: 'margin:0' })]));
       return;
     }
+    root.classList.add('jci-wide');
     root.appendChild(renderDashboard());
   }
 

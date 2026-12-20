@@ -1,5 +1,6 @@
 /* eslint-disable react/prop-types */
 import { useState } from 'react';
+import { isOnlineSeller } from '../../components/consignment/WhoTag';
 import { Grid3X3, List, Plus, Users } from 'lucide-react';
 
 import Header from '../../components/consignment/Header';
@@ -54,7 +55,7 @@ export default function ItemsScreen({
   const [filter, setFilter] = useState('Available');
   const [whoFilter, setWhoFilter] = useState('All');
   // Online sellers have a store customer account; in-store consignors do not.
-  const whoMatches = (consignor) => whoFilter === 'All' || (whoFilter === 'online' ? Boolean(consignor?.customerId) : !consignor?.customerId);
+  const whoMatches = (consignor) => whoFilter === 'All' || (whoFilter === 'online' ? isOnlineSeller(consignor) : !isOnlineSeller(consignor));
   const [consignorFilter, setConsignorFilter] = useState('All');
   const [productFilter, setProductFilter] = useState(() => tier2Enabled ? 'All' : 'Manual');
   const [expiryFilter, setExpiryFilter] = useState(initialExpiryFilter);
