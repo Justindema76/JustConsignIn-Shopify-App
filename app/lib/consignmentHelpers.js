@@ -1,3 +1,5 @@
+import { itemEarnings } from './earnings.js';
+
 // Shared formatting/display helpers for the consignment app.
 // Starting scoped to what DashboardScreen needs; more helpers move here
 // as each additional page gets broken out of consignment_intake.jsx.
@@ -248,8 +250,7 @@ export function paidToDate(items) {
     .filter((item) => item.paidOut && !item.payoutId)
     .reduce((sum, item) => {
       const recordedAmount = Number(item.payoutAmount || 0);
-      const share =
-        (Number(item.salePrice ?? item.price ?? 0) * Number(item.commissionPct ?? 0)) / 100;
+      const share = itemEarnings(item);
       return sum + (recordedAmount || share);
     }, 0);
   return recorded + legacy;

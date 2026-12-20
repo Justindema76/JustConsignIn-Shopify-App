@@ -745,6 +745,16 @@ export const SELLER_PAGE_LIQUID = String.raw`
   function renderShipped(item) {
     var s = item.shipping;
     var parts = [];
+    if (s.labelUrl) {
+      return h('div', { class: 'jci-ship' }, [
+        h('strong', { text: 'Your shipping label is ready' }),
+        h('small', { text: 'The store bought it for you' + (s.labelCost ? ' ($' + Number(s.labelCost).toFixed(2) + ', taken off your payout)' : ', and its cost comes off your payout') + '. Print it, tape it on the package and drop it off' + (s.carrier ? ' with ' + s.carrier : '') + '.' }),
+        h('a', { class: 'jci-btn', href: s.labelUrl, target: '_blank', rel: 'noopener', text: 'Print my label' }),
+        s.tracking ? (s.trackingUrl
+          ? h('a', { class: 'jci-link', href: s.trackingUrl, target: '_blank', rel: 'noopener', text: 'Tracking ' + s.tracking })
+          : h('small', { text: 'Tracking ' + s.tracking })) : null
+      ]);
+    }
     if (s.shippedAt) parts.push('Shipped ' + date(s.shippedAt));
     if (s.carrier) parts.push(s.carrier);
     var bits = [h('small', { text: parts.join(' \u00b7 ') })];
@@ -833,7 +843,8 @@ export const SELLER_PAGE_LIQUID = String.raw`
     }
 
     var ship = null;
-    if (needsShipping(item)) ship = renderShipForm(item);
+    if (item.shipping && item.shipping.labelUrl) ship = renderShipped(item);
+    else if (needsShipping(item)) ship = renderShipForm(item);
     else if (item.shipping && item.shipping.status === 'shipped') ship = renderShipped(item);
 
     return h('div', { class: 'jci-item' + (needsShipping(item) ? ' urgent' : '') }, [

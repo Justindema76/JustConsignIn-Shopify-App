@@ -127,6 +127,11 @@ export function itemShipping(item, order, { shipWithinDays = 3, today = new Date
   const base = {
     shipBy,
     orderName: item.orderName || order?.name || '',
+    // A label the store bought for the seller, and what it cost them.
+    labelUrl: saved?.labelUrl || '',
+    labelId: saved?.labelId || '',
+    labelBoughtAt: saved?.labelBoughtAt || '',
+    labelCost: Number(saved?.labelCost) || 0,
     address: null,
     addressHidden: false,
     carrier: '',
@@ -224,4 +229,237 @@ export async function fulfillItem(admin, item, order, tracking) {
     shippedAt: new Date().toISOString().slice(0, 10),
     fulfillmentId: data.fulfillmentCreate?.fulfillment?.id || '',
   };
+}
+
+// ---------------------------------------------------------------------------
+// Shipping labels the store buys for its online sellers.
+//
+// The store buys a Shopify Shipping label from the seller's address to the
+// buyer, at the store's Shopify rates. The seller prints it and drops the
+// package off. Buying the label marks the item shipped in Shopify, which
+// emails the buyer the tracking. Shopify does not tell apps what a label
+// cost, so the store types the cost in once; it comes off the seller's
+// payout. Needs the write_orders scope and Shopify Shipping turned on.
+
+const SPLIT_MUTATION = `#graphql
+  mutation SplitForSeller($splits: [FulfillmentOrderSplitInput!]!) {
+    fulfillmentOrderSplit(fulfillmentOrderSplits: $splits) {
+      fulfillmentOrderSplits { fulfillmentOrder { id } remainingFulfillmentOrder { id } }
+      userErrors { field message }
+    }
+  }
+`;
+
+const LABEL_MUTATION = `#graphql
+  mutation BuySellerLabel($input: ShippingLabelPurchaseInput!) {
+    shippingLabelPurchase(shippingLabelPurchase: $input) {
+      shippingLabelPurchaseResult { id status }
+      userErrors { field code message }
+    }
+  }
+`;
+
+const LABEL_RESULT_QUERY = `#graphql
+  query SellerLabelResult($id: ID!) {
+    node(id: $id) {
+      ... on ShippingLabelPurchaseResult {
+        status
+        errors { code message }
+        shippingLabels {
+          id
+          trackingInfo { number company url }
+          shippingDocuments { documentType format url }
+        }
+      }
+    }
+  }
+`;
+
+const LABEL_DOCS_QUERY = `#graphql
+  query SellerLabelDocs($ids: [ID!]!) {
+    nodes(ids: $ids) {
+      ... on ShippingLabel { id shippingDocuments { documentType url } }
+    }
+  }
+`;
+
+const PROVINCES = {
+  alberta: 'AB', 'british columbia': 'BC', manitoba: 'MB', 'new brunswick': 'NB',
+  'newfoundland and labrador': 'NL', newfoundland: 'NL', 'nova scotia': 'NS',
+  'northwest territories': 'NT', nunavut: 'NU', ontario: 'ON',
+  'prince edward island': 'PE', quebec: 'QC', québec: 'QC', saskatchewan: 'SK', yukon: 'YT',
+};
+const STATES = {
+  alabama: 'AL', alaska: 'AK', arizona: 'AZ', arkansas: 'AR', california: 'CA', colorado: 'CO',
+  connecticut: 'CT', delaware: 'DE', 'district of columbia': 'DC', florida: 'FL', georgia: 'GA',
+  hawaii: 'HI', idaho: 'ID', illinois: 'IL', indiana: 'IN', iowa: 'IA', kansas: 'KS', kentucky: 'KY',
+  louisiana: 'LA', maine: 'ME', maryland: 'MD', massachusetts: 'MA', michigan: 'MI', minnesota: 'MN',
+  mississippi: 'MS', missouri: 'MO', montana: 'MT', nebraska: 'NE', nevada: 'NV', 'new hampshire': 'NH',
+  'new jersey': 'NJ', 'new mexico': 'NM', 'new york': 'NY', 'north carolina': 'NC', 'north dakota': 'ND',
+  ohio: 'OH', oklahoma: 'OK', oregon: 'OR', pennsylvania: 'PA', 'rhode island': 'RI',
+  'south carolina': 'SC', 'south dakota': 'SD', tennessee: 'TN', texas: 'TX', utah: 'UT', vermont: 'VT',
+  virginia: 'VA', washington: 'WA', 'west virginia': 'WV', wisconsin: 'WI', wyoming: 'WY',
+};
+
+export function countryCodeOf(country) {
+  const value = String(country || '').trim().toLowerCase().replace(/\./g, '');
+  if (!value || ['canada', 'ca', 'can'].includes(value)) return 'CA';
+  if (['united states', 'united states of america', 'usa', 'us', 'america'].includes(value)) return 'US';
+  return /^[a-z]{2}$/.test(value) ? value.toUpperCase() : '';
+}
+
+export function provinceCodeOf(province, countryCode) {
+  const value = String(province || '').trim();
+  if (/^[A-Za-z]{2}$/.test(value)) return value.toUpperCase();
+  const key = value.toLowerCase().replace(/\./g, '');
+  return (countryCode === 'US' ? STATES[key] : PROVINCES[key]) || '';
+}
+
+// The seller's address as Shopify wants it on the label, or a problem.
+export function sellerOrigin(seller) {
+  const details = seller?.details || {};
+  const countryCode = countryCodeOf(details.country);
+  const origin = {
+    firstName: String(seller?.firstName || '').trim(),
+    lastName: String(seller?.lastName || '').trim(),
+    address1: String(details.address || '').trim(),
+    city: String(details.city || '').trim(),
+    provinceCode: provinceCodeOf(details.province, countryCode),
+    zip: String(details.postalCode || '').trim().toUpperCase(),
+    countryCode,
+    phone: String(seller?.phone || '').trim(),
+  };
+  if (!origin.address1 || !origin.city || !origin.zip) return { problem: "The seller's address is missing. Add it on their consignor page." };
+  if (!origin.countryCode || !origin.provinceCode) return { problem: "The seller's province or country isn't clear. Fix it on their consignor page." };
+  if (origin.phone.replace(/\D/g, '').length < 10) return { problem: "Shopify needs the seller's phone number for the label. Add it on their consignor page." };
+  return { origin };
+}
+
+// The packed box the seller entered when they posted the item.
+export function labelPackage(parcel) {
+  const lengthCm = Number(parcel?.lengthCm) || 0;
+  const widthCm = Number(parcel?.widthCm) || 0;
+  const heightCm = Number(parcel?.heightCm) || 0;
+  const weightG = Number(parcel?.weightG) || 0;
+  if (!lengthCm || !widthCm || !heightCm || !weightG) return { problem: 'This item has no package size or weight. Add them on the item first.' };
+  return {
+    packageInfo: {
+      customPackage: {
+        type: parcel?.type === 'envelope' ? 'ENVELOPE' : 'BOX',
+        dimensions: { length: lengthCm, width: widthCm, height: heightCm, unit: 'CENTIMETERS' },
+        // The seller weighed it packed, so the empty-box weight is a token.
+        weight: { value: Math.min(50, Math.round(weightG / 10)) || 1, unit: 'GRAMS' },
+      },
+    },
+    totalWeight: { value: weightG, unit: 'GRAMS' },
+  };
+}
+
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function labelDocUrl(label) {
+  const docs = label?.shippingDocuments || [];
+  return (docs.find((doc) => doc.documentType === 'LABEL') || docs[0])?.url || '';
+}
+
+// Gives this item a fulfillment order of its own, so its label covers it and
+// nothing else in the order (another seller's item, or the store's own).
+async function ownFulfillmentOrder(admin, order, sku) {
+  const open = openLineFor(order, sku);
+  if (!open) return null;
+  const fulfillmentOrder = (order.fulfillmentOrders?.nodes || []).find((entry) => entry.id === open.fulfillmentOrderId);
+  const others = (fulfillmentOrder?.lineItems?.nodes || []).filter(
+    (line) => line.id !== open.lineId && line.remainingQuantity > 0,
+  );
+  if (!others.length) return open;
+  const data = await run(admin, SPLIT_MUTATION, {
+    splits: [{ fulfillmentOrderId: open.fulfillmentOrderId, fulfillmentOrderLineItems: [{ id: open.lineId, quantity: open.quantity }] }],
+  });
+  const errors = data.fulfillmentOrderSplit?.userErrors || [];
+  if (errors.length) throw new Error(errors.map((entry) => entry.message).join(', '));
+  const { orders } = await loadOrders(admin, [order.id]);
+  const fresh = orders.get(order.id);
+  // The fulfillment order that now holds only this item.
+  for (const entry of fresh?.fulfillmentOrders?.nodes || []) {
+    if (!['OPEN', 'IN_PROGRESS'].includes(entry.status)) continue;
+    const lines = (entry.lineItems?.nodes || []).filter((line) => line.remainingQuantity > 0);
+    const mine = lines.find((line) => sameSku(line.lineItem?.sku, sku));
+    if (mine && lines.length === 1) return { fulfillmentOrderId: entry.id, lineId: mine.id, quantity: mine.remainingQuantity };
+  }
+  throw new Error('Could not separate this item from the rest of the order.');
+}
+
+// Buys the label. Returns what to save on the item.
+export async function buyLabel(admin, item, order, seller) {
+  const from = sellerOrigin(seller);
+  if (from.problem) throw Object.assign(new Error(from.problem), { code: 'FIX_FIRST' });
+  const box = labelPackage(item.details?.parcel);
+  if (box.problem) throw Object.assign(new Error(box.problem), { code: 'FIX_FIRST' });
+  if (!openLineFor(order, item.itemNumber)) {
+    throw Object.assign(new Error('This item is already shipped, or the order was changed. Refresh the page.'), { code: 'NOT_OPEN' });
+  }
+  const own = await ownFulfillmentOrder(admin, order, item.itemNumber);
+  const shippingDatetime = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+  const data = await run(admin, LABEL_MUTATION, {
+    input: {
+      fulfillmentOrderId: own.fulfillmentOrderId,
+      shippingDatetime,
+      originAddress: from.origin,
+      ...box,
+      notifyCustomer: true,
+    },
+  });
+  const errors = data.shippingLabelPurchase?.userErrors || [];
+  if (errors.length) throw new Error(errors.map((entry) => entry.message).join(', '));
+  const resultId = data.shippingLabelPurchase?.shippingLabelPurchaseResult?.id;
+  if (!resultId) throw new Error('Shopify did not start the label purchase.');
+
+  // Shopify buys it in the background; most take a few seconds.
+  for (let tries = 0; tries < 20; tries += 1) {
+    await wait(tries < 5 ? 1500 : 3000);
+    const result = (await run(admin, LABEL_RESULT_QUERY, { id: resultId }))?.node;
+    if (result?.status === 'PURCHASE_FAILED') {
+      throw new Error((result.errors || []).map((entry) => entry.message).join(', ') || 'Shopify could not buy the label.');
+    }
+    if (result?.status === 'PURCHASED') {
+      const label = result.shippingLabels?.[0];
+      const info = label?.trackingInfo || {};
+      return {
+        labelId: label?.id || '',
+        labelUrl: labelDocUrl(label),
+        labelBoughtAt: new Date().toISOString().slice(0, 10),
+        labelCost: 0,
+        carrier: info.company || '',
+        tracking: info.number || '',
+        trackingUrl: info.url || '',
+        shippedAt: new Date().toISOString().slice(0, 10),
+      };
+    }
+  }
+  throw new Error('Shopify is still buying the label. Refresh in a minute.');
+}
+
+// Fresh print links for labels (Shopify's links can expire).
+export async function freshLabelLinks(admin, labelIds) {
+  const ids = [...new Set(labelIds.filter((id) => /^gid:\/\/shopify\/ShippingLabel\/\d+$/.test(String(id))))];
+  const links = new Map();
+  if (!ids.length) return links;
+  try {
+    const data = await run(admin, LABEL_DOCS_QUERY, { ids });
+    for (const node of data?.nodes || []) {
+      const url = labelDocUrl(node);
+      if (node?.id && url) links.set(node.id, url);
+    }
+  } catch (error) {
+    console.error('Could not load label links', error);
+  }
+  return links;
+}
+
+export function cleanLabelCost(input) {
+  const value = Number(String(input ?? '').replace(/[^0-9.]/g, ''));
+  if (!Number.isFinite(value) || value <= 0 || value > 1000) return { problem: 'Enter what Shopify charged for the label, like 14.25.' };
+  return { cost: Math.round(value * 100) / 100 };
 }

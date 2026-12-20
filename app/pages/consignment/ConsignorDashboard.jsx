@@ -7,6 +7,7 @@ import ItemGridCardContainer from '../../components/consignment/ItemGridCardCont
 import ConsignmentFilterBar from '../../components/consignment/ConsignmentFilterBar';
 import { isSold, money, paidToDate, recordedPayoutGroups } from '../../lib/consignmentHelpers';
 import { countryName } from '../../lib/addressFormats';
+import { itemEarnings } from '../../lib/earnings.js';
 
 export default function ConsignorDashboard({ consignor, storeSetup = {}, items, onBack, onStartIntake, onOpenItem, onDeleteConsignor, onEditConsignor, onStartPayout, onOpenPayoutReceipt }) {
   const [viewMode, setViewMode] = useState('grid');
@@ -28,7 +29,7 @@ export default function ConsignorDashboard({ consignor, storeSetup = {}, items, 
     }))
     .sort((a, b) => String(b.payoutDate || '').localeCompare(String(a.payoutDate || '')));
   const amountDue = unpaidItems.reduce(
-    (sum, item) => sum + (Number(item.salePrice ?? item.price ?? 0) * Number(item.commissionPct ?? consignor.commissionPct ?? 0)) / 100,
+    (sum, item) => sum + itemEarnings(item, consignor.commissionPct),
     0,
   );
 

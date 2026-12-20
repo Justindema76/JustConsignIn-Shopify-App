@@ -1,7 +1,8 @@
-import { useLoaderData, useNavigate } from 'react-router';
+import { useState } from 'react';
+import { useFetcher, useLoaderData, useNavigate } from 'react-router';
 import { authenticate } from '../shopify.server';
 import Header from '../components/consignment/Header';
-import { getSellerOrders } from '../seller-portal.server';
+import { buySellerLabel, getSellerOrders, setLabelCost } from '../seller-portal.server';
 import { ensureOrderWebhook } from '../order-sync.server';
 import '../styles/consignment-global.css';
 import '../styles/consignment-approvals.css';
@@ -15,6 +16,87 @@ export const loader = async ({ request }) => {
   const data = await getSellerOrders(admin);
   return { ...data, shop: session.shop };
 };
+
+// Buy a label for a seller, or save what Shopify charged for it.
+export const action = async ({ request }) => {
+  const { admin } = await authenticate.admin(request);
+  const form = await request.formData();
+  const intent = String(form.get('intent') || '');
+  const handle = String(form.get('handle') || '');
+  try {
+    if (intent === 'buyLabel') {
+      await buySellerLabel(admin, handle);
+      return { ok: true, handle, message: 'Label bought. The seller can print it from their page.' };
+    }
+    if (intent === 'labelCost') {
+      await setLabelCost(admin, handle, form.get('cost'));
+      return { ok: true, handle, message: 'Saved. It comes off the seller\'s payout.' };
+    }
+    return { ok: false, handle, error: 'Unknown action.' };
+  } catch (error) {
+    console.error('Seller orders action failed', error);
+    return { ok: false, handle, error: error.message || 'Something went wrong.' };
+  }
+};
+
+function money(value) {
+  return `$${Number(value || 0).toFixed(2)}`;
+}
+
+function LabelBox({ row }) {
+  const fetcher = useFetcher();
+  const [cost, setCost] = useState(row.labelCost ? String(row.labelCost) : '');
+  const busy = fetcher.state !== 'idle';
+  const result = fetcher.data?.handle === row.handle ? fetcher.data : null;
+  const waiting = row.status === 'to_ship' || row.status === 'late';
+
+  if (!row.labelId && !waiting) return null;
+
+  return (
+    <div className="consignment-approval-meta" style={{ display: 'grid', gap: 8, marginTop: 8 }}>
+      {!row.labelId && (
+        <fetcher.Form method="post" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <input type="hidden" name="intent" value="buyLabel" />
+          <input type="hidden" name="handle" value={row.handle} />
+          <button className="consignment-btn" type="submit" disabled={busy}>
+            {busy ? 'Buying label…' : 'Buy shipping label'}
+          </button>
+          <span>From the seller's address to the buyer, at your Shopify Shipping rates. It comes off the seller's payout.</span>
+        </fetcher.Form>
+      )}
+      {row.labelId && (
+        <>
+          <span>
+            Label bought {niceDate(row.labelBoughtAt || row.shippedAt)}.
+            {row.labelUrl && <>{' '}<a href={row.labelUrl} target="_blank" rel="noreferrer">Print or download it</a>.</>}
+            {' '}The seller prints it from their page.
+          </span>
+          <fetcher.Form method="post" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <input type="hidden" name="intent" value="labelCost" />
+            <input type="hidden" name="handle" value={row.handle} />
+            <label htmlFor={`cost-${row.handle}`}>Label cost</label>
+            <input
+              id={`cost-${row.handle}`}
+              name="cost"
+              inputMode="decimal"
+              value={cost}
+              onChange={(event) => setCost(event.target.value)}
+              style={{ width: 90, padding: '6px 8px', border: '1px solid var(--line)', borderRadius: 8 }}
+            />
+            <button className="consignment-btn secondary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+            <span>
+              {row.labelCost
+                ? `${money(row.labelCost)} comes off the seller's payout.`
+                : "Shopify doesn't tell the app the price. Type what it charged (on the order in Shopify) and it comes off the seller's payout."}
+            </span>
+          </fetcher.Form>
+        </>
+      )}
+      {result?.error && <span style={{ color: '#991b1b', fontWeight: 700 }}>{result.error}</span>}
+      {result?.ok && <span style={{ color: '#14532d', fontWeight: 700 }}>{result.message}</span>}
+    </div>
+  );
+}
 
 const STATUS = {
   late: { label: 'Late', tone: '#991b1b', bg: '#fee2e2' },
@@ -76,6 +158,7 @@ function Row({ row, shop }) {
           )}
         </p>
       )}
+      <LabelBox row={row} />
       {href && (
         <div className="consignment-approval-actions">
           <a className="consignment-btn secondary" href={href} target="_top">Open order in Shopify</a>
@@ -99,7 +182,7 @@ export default function SellerOrdersRoute() {
           {waiting.length
             ? `${waiting.length} waiting for the seller to ship${late ? `, ${late} late` : ''}.`
             : 'Nothing waiting to ship.'}
-          {' '}Sellers mark items shipped from their page, and Shopify emails the buyer the tracking.
+          {' '}Buy a label for the seller here, or they ship on their own and type in the tracking. Either way Shopify emails the buyer the tracking.
         </p>
         {!addressAllowed && (
           <article className="consignment-card consignment-approval-card">

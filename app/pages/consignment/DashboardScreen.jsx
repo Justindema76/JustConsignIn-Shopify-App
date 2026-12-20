@@ -17,6 +17,7 @@ import {
   money,
 } from '../../lib/consignmentHelpers';
 import '../../styles/consignment-dashboard.css';
+import { itemEarnings } from '../../lib/earnings.js';
 
 const PERIODS = [
   { value: 'week', label: 'Week' },
@@ -65,8 +66,7 @@ export default function DashboardScreen({
   );
   const unpaidSales = soldItems.filter((item) => !item.paidOut);
   const amountDue = unpaidSales.reduce(
-    (sum, item) => sum +
-      (Number(item.salePrice ?? item.price ?? 0) * Number(item.commissionPct ?? 0)) / 100,
+    (sum, item) => sum + itemEarnings(item),
     0,
   );
 

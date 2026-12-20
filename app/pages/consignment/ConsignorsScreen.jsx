@@ -6,6 +6,7 @@ import { Header } from '../../components/consignment/SharedPieces';
 import AllConsignorView from '../../components/consignment/AllConsignorView';
 import ConsignmentFilterBar from '../../components/consignment/ConsignmentFilterBar';
 import { money, paidToDate, productLabel } from '../../lib/consignmentHelpers';
+import { itemEarnings } from '../../lib/earnings.js';
 
 const STATUS_OPTIONS = ['Current', 'Available', 'Unpaid', 'Archived', 'All'];
 
@@ -183,7 +184,7 @@ export default function ConsignorsScreen({ consignors, items, query, setQuery, o
                   !item.paidOut
               ).length;              
 
-              const due = consignorItems.filter((item) => (item.status === 'Sold' || item.dateSold) && !item.paidOut).reduce((sum, item) => sum + (Number(item.salePrice ?? item.price ?? 0) * Number(item.commissionPct ?? consignor?.commissionPct ?? 0)) / 100, 0);
+              const due = consignorItems.filter((item) => (item.status === 'Sold' || item.dateSold) && !item.paidOut).reduce((sum, item) => sum + itemEarnings(item, consignor?.commissionPct), 0);
               return (
                 <article className="consignment-consignor-card" key={consignorId}>
                   <div className="consignment-consignor-card-top"><span className="consignment-avatar">{initials}</span><span className="consignment-consignor-card-name"><strong>{consignor ? `${consignor.firstName} ${consignor.lastName}` : 'Unassigned'}</strong><small>#{consignor?.number || '—'}<WhoTag consignor={consignor} /></small></span></div>

@@ -8,6 +8,7 @@ import ItemGridCardContainer from '../../components/consignment/ItemGridCardCont
 import ConsignmentFilterBar from '../../components/consignment/ConsignmentFilterBar';
 import { money, recordedPayoutGroups, saleSourceMatches } from '../../lib/consignmentHelpers';
 import '../../styles/consignment-payouts.css';
+import { itemEarnings } from '../../lib/earnings.js';
 
 const SOURCE_OPTIONS = [
   { value: 'All', label: 'All sale sources' },
@@ -27,7 +28,7 @@ function OwedTab({ items, consignors, onOpenItem, onOpenConsignor, onStartPayout
   const consignorsOwed = consignors.filter((consignor) => owedConsignorIds.has(consignor.id));
   const dueForItem = (item) => {
     const consignor = consignorById[item.consignorId];
-    return (Number(item.salePrice ?? item.price ?? 0) * Number(item.commissionPct ?? consignor?.commissionPct ?? 0)) / 100;
+    return itemEarnings(item, consignor?.commissionPct);
   };
   const filtered = owed.filter((item) => {
     const q = query.trim().toLowerCase();

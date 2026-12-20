@@ -33,7 +33,8 @@ import {
   MAX_QUANTITY,
 } from './lib/recordDetails.js';
 import { readLiveListing, updateLiveListing } from './seller-listing.server.js';
-import { CARRIERS, cleanTracking, fulfillItem, itemShipping, loadOrders } from './seller-orders.server.js';
+import { CARRIERS, buyLabel, cleanLabelCost, cleanTracking, freshLabelLinks, fulfillItem, itemShipping, loadOrders } from './seller-orders.server.js';
+import { labelCostOf } from './lib/earnings.js';
 import { catchUpSales } from './order-sync.server.js';
 
 const MAX_PHOTOS = 12;
@@ -247,7 +248,9 @@ function forSeller(item) {
     productUrl: stage === 'live' && item.productHandle ? `/products/${item.productHandle}` : '',
     dateSold: sold ? item.dateSold : '',
     salePrice,
-    earnings: sold ? Math.round(salePrice * item.commissionPct) / 100 : null,
+    // Their share, less the shipping label the store bought for them.
+    earnings: sold ? Math.round(salePrice * item.commissionPct - labelCostOf(item) * 100) / 100 : null,
+    labelCost: labelCostOf(item),
     shipping: item.shipping || null,
     acceptOffers: item.details.acceptOffers === true,
     quantity: item.details.quantity || 1,
@@ -279,6 +282,12 @@ async function withShipping(admin, items, program) {
       addressAllowed: loaded.addressAllowed,
     });
     item.order = loaded.orders.get(item.orderId) || null;
+  }
+  // Shopify's print links can expire: get fresh ones for bought labels.
+  const labelled = needs.filter((item) => item.shipping?.labelId);
+  if (labelled.length) {
+    const links = await freshLabelLinks(admin, labelled.map((item) => item.shipping.labelId));
+    for (const item of labelled) item.shipping.labelUrl = links.get(item.shipping.labelId) || item.shipping.labelUrl;
   }
   return { addressAllowed: loaded.addressAllowed };
 }
@@ -469,6 +478,54 @@ export async function setItemOffers(admin, customerId, input, shop) {
   assertNoErrors(saved.metaobjectUpsert, 'Could not save');
   if (item.productId) await setItemOffersField(admin, item.productId, on, shop);
   return on;
+}
+
+// The store buys a Shopify label from the seller's address to the buyer. The
+// seller prints it from their page; its cost comes off their payout.
+export async function buySellerLabel(admin, handle) {
+  const portal = await loadPortal(admin);
+  const item = portal.items.find((entry) => entry.handle === String(handle || ''));
+  if (!item || item.details.source !== 'seller' || !item.orderId) throw new SellerError('That item is not a sold seller item.', 404);
+  const seller = portal.consignors.find((entry) => entry.id === item.consignorId);
+  if (!seller) throw new SellerError('Could not find the seller for this item.', 404);
+  await withShipping(admin, [item], portal.program);
+  if (item.shipping?.labelId) throw new SellerError('A label was already bought for this item.', 409);
+  if (!['to_ship', 'late'].includes(item.shipping?.status)) {
+    throw new SellerError('This item is not waiting to ship. It may already be shipped.', 409);
+  }
+  let label;
+  try {
+    label = await buyLabel(admin, item, item.order, seller);
+  } catch (error) {
+    if (error.code) throw new SellerError(error.message, 409);
+    console.error('Could not buy a seller label', error);
+    if (/access denied|write_orders|buy_shipping_labels|terms of service/i.test(String(error.message))) {
+      throw new SellerError('Shopify did not allow it. Make sure Shopify Shipping is turned on and the app has its new order permission.', 403);
+    }
+    throw new SellerError(`Shopify could not buy the label: ${error.message}`, 502);
+  }
+  const saved = await graphql(admin, UPSERT_MUTATION, {
+    handle: { type: 'consignment_item', handle: item.handle },
+    metaobject: { fields: [field('notes', itemDetails({ ...item.details, shipment: { ...(item.details.shipment || {}), ...label } }))] },
+  });
+  assertNoErrors(saved.metaobjectUpsert, 'The label was bought, but could not be saved on the item. Find it on the order in Shopify');
+  return label;
+}
+
+// What Shopify charged for the label: comes off the seller's payout.
+export async function setLabelCost(admin, handle, input) {
+  const { cost, problem } = cleanLabelCost(input);
+  if (problem) throw new SellerError(problem);
+  const portal = await loadPortal(admin);
+  const item = portal.items.find((entry) => entry.handle === String(handle || ''));
+  if (!item?.details.shipment?.labelId) throw new SellerError('No label was bought for that item.', 404);
+  if (item.paidOut) throw new SellerError('The seller was already paid for this item.', 409);
+  const saved = await graphql(admin, UPSERT_MUTATION, {
+    handle: { type: 'consignment_item', handle: item.handle },
+    metaobject: { fields: [field('notes', itemDetails({ ...item.details, shipment: { ...item.details.shipment, labelCost: cost } }))] },
+  });
+  assertNoErrors(saved.metaobjectUpsert, 'Could not save the label cost');
+  return cost;
 }
 
 // Every seller item that sold and still needs shipping or payout, for the

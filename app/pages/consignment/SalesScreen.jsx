@@ -8,6 +8,7 @@ import ItemGridCardContainer from '../../components/consignment/ItemGridCardCont
 import ConsignmentFilterBar from '../../components/consignment/ConsignmentFilterBar';
 import { downloadCsv, saleSourceLabel, saleSourceMatches } from '../../lib/consignmentHelpers';
 import '../../styles/consignment-sales.css';
+import { itemEarnings } from '../../lib/earnings.js';
 
 export default function SalesScreen({ items, consignors, onOpenItem, onOpenConsignor, onStartPayout, tier2Enabled = false }) {
   const [query, setQuery] = useState('');
@@ -35,8 +36,8 @@ export default function SalesScreen({ items, consignors, onOpenItem, onOpenConsi
     const bConsignor = consignorById[b.consignorId];
     const aPrice = Number(a.salePrice ?? a.price ?? 0);
     const bPrice = Number(b.salePrice ?? b.price ?? 0);
-    const aDue = (aPrice * Number(a.commissionPct ?? aConsignor?.commissionPct ?? 0)) / 100;
-    const bDue = (bPrice * Number(b.commissionPct ?? bConsignor?.commissionPct ?? 0)) / 100;
+    const aDue = itemEarnings(a, aConsignor?.commissionPct);
+    const bDue = itemEarnings(b, bConsignor?.commissionPct);
     if (sort === 'oldest') return String(a.dateSold || '').localeCompare(String(b.dateSold || ''));
     if (sort === 'price') return bPrice - aPrice;
     if (sort === 'due') return bDue - aDue;
@@ -61,8 +62,7 @@ export default function SalesScreen({ items, consignors, onOpenItem, onOpenConsi
   const totalSales = sales.reduce((sum, item) => sum + Number(item.salePrice ?? item.price ?? 0), 0);
   const totalUnpaid = sales.filter((item) => !item.paidOut).reduce((sum, item) => {
     const consignor = consignorById[item.consignorId];
-    const salePrice = Number(item.salePrice ?? item.price ?? 0);
-    return sum + (salePrice * Number(item.commissionPct ?? consignor?.commissionPct ?? 0)) / 100;
+    return sum + itemEarnings(item, consignor?.commissionPct);
   }, 0);
 
   function exportSales() {
@@ -70,7 +70,7 @@ export default function SalesScreen({ items, consignors, onOpenItem, onOpenConsi
     const rows = filtered.map((item) => {
       const consignor = consignorById[item.consignorId];
       const price = Number(item.salePrice ?? item.price ?? 0);
-      const due = (price * Number(item.commissionPct ?? consignor?.commissionPct ?? 0)) / 100;
+      const due = itemEarnings(item, consignor?.commissionPct);
       return [item.itemNumber || '', item.description || '', consignor ? `${consignor.firstName} ${consignor.lastName}` : '', saleSourceLabel(item.saleSource).text, price, due, item.paidOut ? 'Paid' : 'Unpaid', item.dateSold || '', item.orderName || ''];
     });
     downloadCsv(`sales-${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);

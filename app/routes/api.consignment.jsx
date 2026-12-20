@@ -29,6 +29,7 @@ import {
   shopifyCategorySearches,
 } from '../lib/recordDetails';
 import { parseSellerProgram } from '../seller-program.server';
+import { itemEarnings, labelCostOf } from '../lib/earnings.js';
 
 const STOCK_LOCATIONS_QUERY = `#graphql
   query ItemStockLocations($ids: [ID!]!) {
@@ -653,6 +654,8 @@ function mapItem(node) {
     payoutAmount: Number(savedDetails.payoutAmount || 0),
     payoutTotal: Number(savedDetails.payoutTotal || 0),
     payoutAdjustment: Number(savedDetails.payoutAdjustment || 0),
+    // The shipping label the store bought for an online seller: comes off their payout.
+    labelCost: labelCostOf({ details: savedDetails }),
     saleSource: savedDetails.saleSource || '',
     locationId: savedDetails.locationId || '',
     salePrice: field.sale_price == null ? null : Number(field.sale_price),
@@ -2414,7 +2417,7 @@ export async function action({ request }) {
       const payoutDate = paid ? (body.payoutDate || today()) : '';
       const payoutMethod = paid ? (body.payoutMethod || 'Manual payment') : '';
       const payoutAmount = paid
-        ? (salePrice * Number(existing.commissionPct || 0)) / 100
+        ? itemEarnings({ ...existing, salePrice })
         : 0;
 
       // Sold outside Shopify (Facebook, in person…) while still listed on
@@ -2615,10 +2618,7 @@ export async function action({ request }) {
       const method = body.method || 'Other';
       const reference = body.reference?.trim() || '';
       const note = body.note?.trim() || '';
-      const earnings = selected.map((item) => (
-        Number(item.salePrice ?? item.price ?? 0)
-        * Number(item.commissionPct ?? consignor.commissionPct ?? 0)
-      ) / 100);
+      const earnings = selected.map((item) => itemEarnings(item, consignor.commissionPct));
       const payoutTotal = earnings.reduce((sum, amount) => sum + amount, 0) + adjustment;
 
       for (let index = 0; index < selected.length; index += 1) {
