@@ -30,3 +30,6 @@
 .settings-panel .pricing-page { background: none; }
 .settings-panel .pricing-wrap { padding: 0; max-width: none; }
 .settings-embedded-action { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+.settings-panel .social-media-shell { max-width: none; margin: 0; }
+.settings-panel .pricing-page h1 { font-size: 26px; margin-top: 0; }
+.settings-panel .pricing-sub { font-size: 14px; }
