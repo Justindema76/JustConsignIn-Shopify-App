@@ -203,6 +203,8 @@ export default function App() {
     >
 
       <s-app-nav>
+        {/* Home is hidden in Shopify's sidebar; it stops every /app page from lighting up Approve. */}
+        <s-link href="/app" rel="home">Home</s-link>
         <s-link href="/app?view=approvals">Approve</s-link>
         <s-link href="/app/seller-orders">Seller orders</s-link>
         <s-link href="/app/offers">Offers</s-link>
