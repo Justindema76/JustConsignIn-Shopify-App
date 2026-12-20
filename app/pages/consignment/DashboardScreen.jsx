@@ -46,27 +46,45 @@ function soldWithinPeriod(item, period, now = new Date()) {
   return soldDate >= start && soldDate <= end;
 }
 
-// Every other page, one click from the Dashboard. Seller pages come with the
-// Marketplace plan; on other plans they show greyed with a link to the plans.
+// Every other page, one click from the Dashboard. A page a store's plan
+// doesn't include shows greyed, with a link to the plans.
 const HUB = [
-  { key: 'sellers', title: 'Needs you', marketplaceOnly: true },
-  { key: 'store', title: 'Your store', marketplaceOnly: false },
+  { key: 'sellers', title: 'Needs you' },
+  { key: 'store', title: 'Your store' },
 ];
 
+// Seller pages come with Marketplace. Store menu and Social media work on
+// Shopify products, which start with Growth.
+const NEEDS_PLAN = {
+  approvals: 'marketplace',
+  sellerOrders: 'marketplace',
+  offers: 'marketplace',
+  questions: 'marketplace',
+  storeMenu: 'growth',
+  social: 'growth',
+};
+const PLAN_NAME = { marketplace: 'Marketplace', growth: 'Growth' };
+
+function planIncludes(activePlan, needed) {
+  if (!needed) return true;
+  if (needed === 'marketplace') return activePlan === 'MARKETPLACE';
+  return activePlan === 'TIER2' || activePlan === 'MARKETPLACE';
+}
+
 function DashboardHub({ activePlan, approvalsCount, onNavigate }) {
-  const hasMarketplace = activePlan === 'MARKETPLACE';
   return (
     <section className="consignment-dashboard-hub">
       <h2>Everything in one place</h2>
       {HUB.map((row) => {
         const group = NAV_GROUPS.find((entry) => entry.key === row.key);
-        const locked = row.marketplaceOnly && !hasMarketplace;
         return (
           <div key={row.key}>
             <p className="consignment-dashboard-hub-label">{row.title}</p>
             <div className="consignment-dashboard-hub-grid">
               {(group?.pages || []).map((page) => {
                 const Icon = page.icon;
+                const needed = NEEDS_PLAN[page.key];
+                const locked = !planIncludes(activePlan, needed);
                 const count = !locked && page.key === 'approvals' ? approvalsCount : 0;
                 return (
                   <button
@@ -79,7 +97,7 @@ function DashboardHub({ activePlan, approvalsCount, onNavigate }) {
                     <span className="consignment-dashboard-hub-icon"><Icon size={18} /></span>
                     <strong>{page.label}</strong>
                     <span>{page.hint}</span>
-                    {locked && <span className="consignment-dashboard-hub-lock">Marketplace plan · See plans</span>}
+                    {locked && <span className="consignment-dashboard-hub-lock">{PLAN_NAME[needed]} plan · See plans</span>}
                   </button>
                 );
               })}
