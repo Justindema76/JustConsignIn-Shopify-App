@@ -235,3 +235,13 @@ html .jc-nav-group.active .jc-nav-count { background: #fff; color: var(--pink); 
   html .jc-nav-group { padding: 8px 11px; font-size: 13px; }
   html .jc-nav-pages { padding: 0 8px; }
 }
+
+/* A heading with an icon (Approve screen): icon and words together, on the left. */
+html h2.consignment-section-title {
+  justify-content: flex-start;
+  gap: 8px;
+  font-size: 18px;
+  font-weight: 800;
+  margin: 18px 0 10px;
+}
+html h2.consignment-section-title svg { color: var(--pink); }
