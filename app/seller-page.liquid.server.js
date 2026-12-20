@@ -197,6 +197,14 @@ export const SELLER_PAGE_LIQUID = String.raw`
   .jci-side-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
   .jci-side-btns .jci-btn { padding: 0 10px; min-height: 42px; font-size: 12px; }
   .jci-side-btns .jci-wide-btn { grid-column: 1 / -1; }
+  @media (max-width: 600px) {
+    .jci-stats { grid-template-columns: 1fr 1fr; }
+    .jci-stat-ship { grid-column: 1 / -1; }
+    .jci-stat b { font-size: 22px; }
+    .jci-side-card .jci-shophead { margin: -18px -14px 0; }
+    .jci-list .jci-item { padding: 14px; }
+    .jci-list-top { padding: 14px; }
+  }
   @media (min-width: 1100px) {
     .jci-stats.has-ship { grid-template-columns: 1.35fr repeat(4, minmax(0, 1fr)); }
     .jci-dash { grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; align-items: start; }
