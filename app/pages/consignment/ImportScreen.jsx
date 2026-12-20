@@ -37,6 +37,12 @@ export default function ImportScreen({
     link.click();
     URL.revokeObjectURL(url);
   }
+  async function loadDemo() {
+    const response = await fetch('/demo-restore.csv');
+    setRows(parseCsv(await response.text()));
+    setFileName('demo-restore.csv');
+    setLocalError('');
+  }
   async function chooseFile(event) {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -94,6 +100,11 @@ export default function ImportScreen({
             <span>{fileName || 'Choose CSV file'}</span>
             <input type="file" accept=".csv,text/csv" onChange={chooseFile} />
           </label>
+          {isConsignors && (
+            <button className="consignment-btn secondary" onClick={loadDemo}>
+              Load demo sellers
+            </button>
+          )}
           <div className="consignment-import-help">
             Nothing is imported until you review the count and press Import.
           </div>
