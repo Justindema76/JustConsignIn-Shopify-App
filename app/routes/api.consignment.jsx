@@ -1,6 +1,6 @@
 import { authenticate } from '../shopify.server';
 import { ensureMetaobjectsInstalled } from '../metaobjects.server';
-import { getActivePlan, itemLimit, requireTier2 } from '../billing.server';
+import { getActivePlan, itemLimit, planAllows, requireTier2 } from '../billing.server';
 import { consignmentLocations, resolveEnabledIds } from '../locations.server';
 import { toCountryCode } from '../lib/addressFormats';
 import { isSold } from '../lib/consignmentHelpers';
@@ -2091,6 +2091,9 @@ export async function action({ request }) {
     }
 
     if (request.method === 'POST' && body.operation === 'setSellerStatus') {
+      if (!planAllows(await getActivePlan(admin), 'marketplace')) {
+        return Response.json({ error: 'Approving sellers comes with the Marketplace plan.' }, { status: 403 });
+      }
       const existing = current.consignors.find((entry) => entry.id === body.consignorId);
       if (!existing || !existing.customerId) {
         return Response.json({ error: 'Seller not found' }, { status: 404 });
@@ -2116,6 +2119,9 @@ export async function action({ request }) {
     }
 
     if (request.method === 'POST' && body.operation === 'approveSubmission') {
+      if (!planAllows(await getActivePlan(admin), 'marketplace')) {
+        return Response.json({ error: 'Approving sellers comes with the Marketplace plan.' }, { status: 403 });
+      }
       await requireTier2(admin);
       const existing = current.items.find(
         (entry) => entry.id === body.itemId && entry.status === SUBMITTED,
@@ -2256,6 +2262,9 @@ export async function action({ request }) {
     }
 
     if (request.method === 'POST' && body.operation === 'declineSubmission') {
+      if (!planAllows(await getActivePlan(admin), 'marketplace')) {
+        return Response.json({ error: 'Approving sellers comes with the Marketplace plan.' }, { status: 403 });
+      }
       const existing = current.items.find(
         (entry) => entry.id === body.itemId && entry.status === SUBMITTED,
       );

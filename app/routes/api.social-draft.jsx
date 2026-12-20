@@ -1,11 +1,13 @@
 import { authenticate } from '../shopify.server';
+import { pageLock } from '../plan-gate.server';
 import {
   getSocialDraft,
   saveSocialDraft,
 } from '../services/socialDraft.server';
 
 export const loader = async ({ request }) => {
-  const { admin } = await authenticate.admin(request);
+  const { admin, session } = await authenticate.admin(request);
+  if (await pageLock(admin, session.shop, 'social')) return Response.json({ error: 'Social media comes with the Growth plan.' }, { status: 403 });
   const url = new URL(request.url);
   const itemId = String(url.searchParams.get('itemId') || '');
 
@@ -25,7 +27,8 @@ export const loader = async ({ request }) => {
 };
 
 export const action = async ({ request }) => {
-  const { admin } = await authenticate.admin(request);
+  const { admin, session } = await authenticate.admin(request);
+  if (await pageLock(admin, session.shop, 'social')) return Response.json({ error: 'Social media comes with the Growth plan.' }, { status: 403 });
 
   if (request.method !== 'POST') {
     return Response.json({ error: 'Unsupported operation.' }, { status: 405 });

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useFetcher, useLoaderData, useNavigate } from 'react-router';
 import { authenticate } from '../shopify.server';
+import { lockedReply, pageLock } from '../plan-gate.server';
+import PlanLocked from '../components/consignment/PlanLocked';
 import Header from '../components/consignment/Header';
 import { buySellerLabel, getSellerOrders, setLabelCost } from '../seller-portal.server';
 import { ensureOrderWebhook } from '../order-sync.server';
@@ -12,6 +14,8 @@ import '../styles/consignment-approvals.css';
 
 export const loader = async ({ request }) => {
   const { admin, session } = await authenticate.admin(request);
+  const locked = await pageLock(admin, session.shop, 'sellerOrders');
+  if (locked) return { locked };
   await ensureOrderWebhook(admin, session.shop);
   const data = await getSellerOrders(admin);
   return { ...data, shop: session.shop };
@@ -19,7 +23,9 @@ export const loader = async ({ request }) => {
 
 // Buy a label for a seller, or save what Shopify charged for it.
 export const action = async ({ request }) => {
-  const { admin } = await authenticate.admin(request);
+  const { admin, session } = await authenticate.admin(request);
+  const actionLock = await pageLock(admin, session.shop, 'sellerOrders');
+  if (actionLock) return lockedReply(actionLock);
   const form = await request.formData();
   const intent = String(form.get('intent') || '');
   const handle = String(form.get('handle') || '');
@@ -170,7 +176,7 @@ function Row({ row, shop }) {
   );
 }
 
-export default function SellerOrdersRoute() {
+function SellerOrdersRoutePage() {
   const navigate = useNavigate();
   const { rows, addressAllowed, shop } = useLoaderData();
   const waiting = rows.filter((row) => row.status === 'to_ship' || row.status === 'late');
@@ -199,4 +205,10 @@ export default function SellerOrdersRoute() {
       </div>
     </div>
   );
+}
+
+export default function SellerOrdersRoute() {
+  const data = useLoaderData();
+  if (data?.locked) return <PlanLocked lock={data.locked} eyebrow="Sellers" />;
+  return <SellerOrdersRoutePage />;
 }

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useFetcher, useLoaderData, useNavigate } from 'react-router';
 import { authenticate } from '../shopify.server';
+import { lockedReply, pageLock } from '../plan-gate.server';
+import PlanLocked from '../components/consignment/PlanLocked';
 import Header from '../components/consignment/Header';
 import { QuestionError, allQuestions, answerQuestion, setQuestionHidden } from '../questions.server';
 import '../styles/consignment-global.css';
@@ -12,11 +14,15 @@ import '../styles/consignment-approvals.css';
 
 export const loader = async ({ request }) => {
   const { admin, session } = await authenticate.admin(request);
+  const locked = await pageLock(admin, session.shop, 'questions');
+  if (locked) return { locked };
   return { questions: await allQuestions(admin, session.shop) };
 };
 
 export const action = async ({ request }) => {
   const { admin, session } = await authenticate.admin(request);
+  const actionLock = await pageLock(admin, session.shop, 'questions');
+  if (actionLock) return lockedReply(actionLock);
   const form = await request.formData();
   try {
     if (form.get('operation') === 'hide' || form.get('operation') === 'unhide') {
@@ -120,7 +126,7 @@ function Row({ question }) {
   );
 }
 
-export default function QuestionsRoute() {
+function QuestionsRoutePage() {
   const navigate = useNavigate();
   const { questions } = useLoaderData();
   const waiting = questions.filter((question) => question.status !== 'answered');
@@ -138,4 +144,10 @@ export default function QuestionsRoute() {
       </div>
     </div>
   );
+}
+
+export default function QuestionsRoute() {
+  const data = useLoaderData();
+  if (data?.locked) return <PlanLocked lock={data.locked} eyebrow="Shoppers" />;
+  return <QuestionsRoutePage />;
 }

@@ -30,6 +30,7 @@ import { SUBMITTED, isSellerSubmission } from './lib/recordDetails';
 import ApprovalsScreen from './pages/consignment/ApprovalsScreen';
 import ReportsScreen from './pages/consignment/ReportsScreen';
 import DashboardScreen from './pages/consignment/DashboardScreen';
+import PlanLocked from './components/consignment/PlanLocked';
 import ItemsScreen from './pages/consignment/ItemsScreen';
 import Header from './components/consignment/Header';
 import ConsignorsScreen from './pages/consignment/ConsignorsScreen';
@@ -518,7 +519,10 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
           <Loader2 className="consignment-spin" size={22} />
         </div>
       )}
-      {ready && view === 'approvals' && (
+      {ready && view === 'approvals' && activePlan !== 'MARKETPLACE' && (
+        <PlanLocked lock={{ title: 'Approve items', plan: 'Marketplace' }} eyebrow="Sellers" />
+      )}
+      {ready && view === 'approvals' && activePlan === 'MARKETPLACE' && (
         <ApprovalsScreen
           applicants={applicants}
           submissions={submissions}

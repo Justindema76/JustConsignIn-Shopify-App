@@ -1,4 +1,5 @@
 import { authenticate } from '../shopify.server';
+import { pageLock } from '../plan-gate.server';
 
 const STAGED_UPLOAD_MUTATION = `#graphql
   mutation PrepareSocialMediaUpload($input: [StagedUploadInput!]!) {
@@ -106,7 +107,8 @@ function normalizeFile(file, kind) {
 }
 
 export async function action({ request }) {
-  const { admin } = await authenticate.admin(request);
+  const { admin, session } = await authenticate.admin(request);
+  if (await pageLock(admin, session.shop, 'social')) return Response.json({ error: 'Social media comes with the Growth plan.' }, { status: 403 });
 
   try {
     if (request.method !== 'POST') {

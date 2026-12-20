@@ -1,5 +1,7 @@
 import { useFetcher, useLoaderData, useNavigate } from 'react-router';
 import { authenticate } from '../shopify.server';
+import { lockedReply, pageLock } from '../plan-gate.server';
+import PlanLocked from '../components/consignment/PlanLocked';
 import Header from '../components/consignment/Header';
 import { OfferError, allOffers, decideOffer } from '../offers.server';
 import '../styles/consignment-global.css';
@@ -11,11 +13,15 @@ import '../styles/consignment-approvals.css';
 
 export const loader = async ({ request }) => {
   const { admin, session } = await authenticate.admin(request);
+  const locked = await pageLock(admin, session.shop, 'offers');
+  if (locked) return { locked };
   return { ...(await allOffers(admin, session.shop)), shop: session.shop };
 };
 
 export const action = async ({ request }) => {
   const { admin, session } = await authenticate.admin(request);
+  const actionLock = await pageLock(admin, session.shop, 'offers');
+  if (actionLock) return lockedReply(actionLock);
   const form = await request.formData();
   const accept = form.get('decision') === 'accept';
   try {
@@ -100,7 +106,7 @@ function Row({ offer, money, shop }) {
   );
 }
 
-export default function OffersRoute() {
+function OffersRoutePage() {
   const navigate = useNavigate();
   const { offers, currencyCode, shop } = useLoaderData();
   const money = (value) => {
@@ -125,4 +131,10 @@ export default function OffersRoute() {
       </div>
     </div>
   );
+}
+
+export default function OffersRoute() {
+  const data = useLoaderData();
+  if (data?.locked) return <PlanLocked lock={data.locked} eyebrow="Shoppers" />;
+  return <OffersRoutePage />;
 }

@@ -2,6 +2,8 @@
 import { useEffect, useState } from 'react';
 import { useFetcher, useLoaderData, useNavigate } from 'react-router';
 import { authenticate } from '../shopify.server';
+import { lockedReply, pageLock } from '../plan-gate.server';
+import PlanLocked from '../components/consignment/PlanLocked';
 import Header from '../components/consignment/Header';
 import { getSellerProgram } from '../seller-program.server';
 import { MenuError, defaultMenu, ensureStoreMenu, saveStoreMenu, syncCategories } from '../store-menu.server';
@@ -36,6 +38,8 @@ async function loadPages(admin) {
 
 export const loader = async ({ request }) => {
   const { admin, session } = await authenticate.admin(request);
+  const locked = await pageLock(admin, session.shop, 'storeMenu');
+  if (locked) return { locked };
   const program = await getSellerProgram(admin);
   const pages = await loadPages(admin);
   const items = await ensureStoreMenu(admin, program.settings.categories || [], session.shop);
@@ -44,6 +48,8 @@ export const loader = async ({ request }) => {
 
 export const action = async ({ request }) => {
   const { admin, session } = await authenticate.admin(request);
+  const actionLock = await pageLock(admin, session.shop, 'storeMenu');
+  if (actionLock) return lockedReply(actionLock);
   const form = await request.formData();
   try {
     const intent = form.get('intent');
@@ -157,7 +163,7 @@ function ItemEditor({ item, index, count, onChange, onMove, onRemove, listId }) 
   );
 }
 
-export default function StoreMenuRoute() {
+function StoreMenuRoutePage() {
   const navigate = useNavigate();
   const data = useLoaderData();
   const fetcher = useFetcher();
@@ -220,4 +226,10 @@ export default function StoreMenuRoute() {
       </div>
     </div>
   );
+}
+
+export default function StoreMenuRoute() {
+  const data = useLoaderData();
+  if (data?.locked) return <PlanLocked lock={data.locked} eyebrow="Your store" />;
+  return <StoreMenuRoutePage />;
 }

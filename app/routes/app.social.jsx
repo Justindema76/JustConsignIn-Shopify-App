@@ -2,6 +2,8 @@ import { useEffect } from 'react';
 import { Tag } from 'lucide-react';
 import { useLoaderData, useNavigate, useRevalidator } from 'react-router';
 import { authenticate } from '../shopify.server';
+import { lockedReply, pageLock } from '../plan-gate.server';
+import PlanLocked from '../components/consignment/PlanLocked';
 import Header from '../components/consignment/Header';
 import SocialConnectionCard from '../components/social/SocialConnectionCard';
 import {
@@ -15,7 +17,9 @@ import '../styles/consignment-forms.css';
 import '../styles/social-media.css';
 
 export const loader = async ({ request }) => {
-  const { session } = await authenticate.admin(request);
+  const { session, admin } = await authenticate.admin(request);
+  const locked = await pageLock(admin, session.shop, 'social');
+  if (locked) return { locked };
   const configuration = bufferConfiguration();
   const connection = await getBufferConnectionSummary(session.shop);
 
@@ -28,7 +32,9 @@ export const loader = async ({ request }) => {
 };
 
 export const action = async ({ request }) => {
-  const { session } = await authenticate.admin(request);
+  const { session, admin } = await authenticate.admin(request);
+  const actionLock = await pageLock(admin, session.shop, 'social');
+  if (actionLock) return lockedReply(actionLock);
   const formData = await request.formData();
   const intent = formData.get('intent');
 
@@ -40,7 +46,7 @@ export const action = async ({ request }) => {
   return { ok: false };
 };
 
-export default function SocialMediaRoute() {
+function SocialMediaRoutePage() {
   const navigate = useNavigate();
   const revalidator = useRevalidator();
   const {
@@ -99,4 +105,10 @@ export default function SocialMediaRoute() {
       </div>
     </div>
   );
+}
+
+export default function SocialMediaRoute() {
+  const data = useLoaderData();
+  if (data?.locked) return <PlanLocked lock={data.locked} eyebrow="Your store" />;
+  return <SocialMediaRoutePage />;
 }
