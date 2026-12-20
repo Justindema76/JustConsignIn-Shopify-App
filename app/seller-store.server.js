@@ -217,12 +217,15 @@ export async function ensureSellerStore(admin, consignor, productIds = []) {
       // Their profile photo is the page's picture.
       ...(photoUrl ? { image: { src: photoUrl, altText: sellerStoreTitle(consignor) } } : {}),
     };
+    // The seller removed their photo: take it off the page too. Only their
+    // own profile save does this.
+    const clearPhoto = !photoUrl && consignor.profileSaved ? { image: null } : {};
     let id = found.collectionByIdentifier?.id;
     if (id) {
       // Like Shopify's "Create a URL redirect" box: the old link keeps
       // working and sends people to the new one.
       const move = found.collectionByIdentifier.handle !== handle ? { handle, redirectNewHandle: true } : {};
-      const data = await graphql(admin, UPDATE_MUTATION, { input: { id, ...fields, ...move } });
+      const data = await graphql(admin, UPDATE_MUTATION, { input: { id, ...fields, ...clearPhoto, ...move } });
       const errors = data.collectionUpdate?.userErrors || [];
       if (errors.length) console.warn('Seller store update', errors.map((error) => error.message).join(', '));
     } else {
