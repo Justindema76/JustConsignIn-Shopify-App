@@ -245,3 +245,33 @@ html h2.consignment-section-title {
   margin: 18px 0 10px;
 }
 html h2.consignment-section-title svg { color: var(--pink); }
+
+/* The top tabs: one row, like before, scrolls sideways on small screens. */
+html .jc-nav-tabs {
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+html .jc-nav-tabs::-webkit-scrollbar { display: none; }
+html .jc-nav-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 11px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-family: Montserrat, system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+html .jc-nav-tab:hover { background: var(--green-soft); color: var(--green-dark); }
+html .jc-nav-tab.active { background: var(--jc-gradient); color: #fff; }
+html .jc-nav-tab.active .jc-nav-count { background: #fff; color: var(--pink); }
+@media (max-width: 760px) {
+  html .jc-nav-tab { padding: 7px 9px; font-size: 12px; }
+}

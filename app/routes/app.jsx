@@ -202,12 +202,13 @@ export default function App() {
       apiKey={apiKey}
     >
 
-      {/* Shopify's sidebar: the same five groups as the app's own menu. */}
       <s-app-nav>
-        <s-link href="/app?view=approvals">Sellers</s-link>
-        <s-link href="/app?view=items">Stock</s-link>
-        <s-link href="/app?view=sales">Money</s-link>
-        <s-link href="/app/menu">Store</s-link>
+        <s-link href="/app/seller-orders">Seller orders</s-link>
+        <s-link href="/app/offers">Offers</s-link>
+        <s-link href="/app/questions">Questions</s-link>
+        <s-link href="/app/menu">Store menu</s-link>
+        <s-link href="/app/social">Social Media</s-link>
+        <s-link href="/app/plans">Pricing</s-link>
         <s-link href="/app/settings">Settings</s-link>
       </s-app-nav>
 

@@ -63,16 +63,16 @@ export function navHref(key) {
   return page.route || (key === 'dashboard' ? '/app' : `/app?view=${key}`);
 }
 
+// The app's top tabs, in the original order.
+const TABS = ['dashboard', 'approvals', 'sellerOrders', 'offers', 'questions', 'storeMenu', 'home', 'items', 'sales', 'payouts', 'reports'];
+const TAB_LABELS = { dashboard: 'Dashboard', approvals: 'Approve', home: 'Consignors' };
+
 export default function AppNavigation({ view, onNavigate, approvalsCount = 0, showApprovals = true }) {
   const routerNavigate = useNavigate();
   const go = onNavigate || ((key) => routerNavigate(navHref(key)));
-  const current = navPage(view);
-  const groups = NAV_GROUPS.map((group) => ({
-    ...group,
-    pages: group.pages.filter((page) => showApprovals || page.key !== 'approvals'),
-  }));
-  const activeGroup = groups.find((group) => group.key === current?.group) || groups[0];
-  const waiting = (group) => (group.key === 'sellers' ? approvalsCount : 0);
+  const tabs = TABS
+    .filter((key) => showApprovals || (key !== 'approvals' && key !== 'sellerOrders'))
+    .map((key) => navPage(key));
 
   return (
     <nav className="jc-nav" aria-label="JustConsignIn">
@@ -81,49 +81,27 @@ export default function AppNavigation({ view, onNavigate, approvalsCount = 0, sh
           <span className="jc-nav-mark" aria-hidden="true">J</span>
           <span>Just<b>ConsignIn</b></span>
         </div>
-        <div className="jc-nav-groups" role="tablist">
-          {groups.map((group) => {
-            const Icon = group.icon;
-            const active = group.key === activeGroup.key;
+        <div className="jc-nav-tabs">
+          {tabs.map((page) => {
+            const Icon = page.icon;
+            const active = page.key === view;
             return (
               <button
-                key={group.key}
+                key={page.key}
                 type="button"
-                role="tab"
-                aria-selected={active}
-                className={`jc-nav-group ${active ? 'active' : ''}`}
-                onClick={() => go(group.pages[0].key)}
+                className={`jc-nav-tab ${active ? 'active' : ''}`}
+                aria-current={active ? 'page' : undefined}
+                onClick={() => go(page.key)}
+                ref={active ? (el) => el?.scrollIntoView?.({ block: 'nearest', inline: 'center' }) : undefined}
               >
                 <Icon size={16} aria-hidden="true" />
-                {group.label}
-                {waiting(group) > 0 && <span className="jc-nav-count" aria-label={`${waiting(group)} waiting`}>{waiting(group)}</span>}
+                {TAB_LABELS[page.key] || page.label}
+                {page.key === 'approvals' && approvalsCount > 0 && <span className="jc-nav-count" aria-label={`${approvalsCount} waiting`}>{approvalsCount}</span>}
               </button>
             );
           })}
         </div>
       </div>
-      {activeGroup.pages.length > 1 && (
-        <div className="jc-nav-pages">
-          {activeGroup.pages.map((page) => {
-            const Icon = page.icon;
-            const active = page.key === current?.key;
-            return (
-              <button
-                key={page.key}
-                type="button"
-                className={`jc-nav-page ${active ? 'active' : ''}`}
-                aria-current={active ? 'page' : undefined}
-                title={page.hint}
-                onClick={() => go(page.key)}
-              >
-                <Icon size={15} aria-hidden="true" />
-                {page.label}
-                {page.key === 'approvals' && approvalsCount > 0 && <span className="jc-nav-count">{approvalsCount}</span>}
-              </button>
-            );
-          })}
-        </div>
-      )}
     </nav>
   );
 }
