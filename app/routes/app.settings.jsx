@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { ITEM_KINDS, guessKind } from '../lib/recordDetails';
-import { CreditCard, MapPin, Store } from 'lucide-react';
+import { CreditCard, MapPin, Megaphone, Menu as MenuIcon, Store } from 'lucide-react';
 import { useFetcher, useLoaderData, useNavigate } from 'react-router';
 import { authenticate } from '../shopify.server';
 import { PLANS, getActivePlan, planAllows } from '../billing.server';
@@ -17,6 +17,7 @@ import { getStockLocations, moveAllSellerStock } from '../seller-stock.server';
 import Header from '../components/consignment/Header';
 import '../styles/consignment-global.css';
 import '../styles/consignment-forms.css';
+import '../styles/consignment-settings.css';
 
 export const loader = async ({ request }) => {
   const { admin } = await authenticate.admin(request);
@@ -600,95 +601,155 @@ function LocationsSection({ locationData, locationError }) {
   );
 }
 
+const PLAN_CARDS = [
+  { key: 'FREE', points: ['In-store consignment', 'Up to 50 items for sale', 'Consignors, sales, payouts and reports'] },
+  { key: 'TIER2', points: ['Everything in Free', 'Items on Shopify and POS', 'Store menu and Social media'] },
+  { key: 'MARKETPLACE', points: ['Everything in Growth', 'Sell with us: online sellers', 'Seller orders, Offers and Questions'] },
+];
+
+const TABS = [
+  { group: 'Account', key: 'plan', label: 'Plan and pricing' },
+  { group: 'Account', key: 'locations', label: 'Locations' },
+  { group: 'Your store', key: 'menu', label: 'Store menu', needs: 'growth' },
+  { group: 'Your store', key: 'social', label: 'Social media', needs: 'growth' },
+  { group: 'Sellers', key: 'sell', label: 'Sell with us', needs: 'marketplace' },
+];
+
+function allowed(activePlan, needs) {
+  if (!needs) return true;
+  if (needs === 'growth') return activePlan === 'TIER2' || activePlan === 'MARKETPLACE';
+  return activePlan === 'MARKETPLACE';
+}
+
+function PlanPanel({ activePlan, plans, onPlans }) {
+  return (
+    <section className="consignment-form-section">
+      <div className="consignment-form-section-head">
+        <span className="consignment-form-section-marker" aria-hidden="true" />
+        <CreditCard size={17} aria-hidden="true" />
+        <div>
+          <h2>Plan and pricing</h2>
+          <p>Your plan, and what each one includes. Plan changes are approved in Shopify.</p>
+        </div>
+      </div>
+      <div className="consignment-form-section-body">
+        <div className="settings-plans">
+          {PLAN_CARDS.map((card) => {
+            const plan = plans[card.key];
+            if (!plan) return null;
+            const current = activePlan === card.key;
+            return (
+              <div key={card.key} className={`settings-plan${current ? ' current' : ''}`}>
+                <div className="settings-plan-name">
+                  <strong>{plan.displayName}</strong>
+                  {current && <span className="settings-badge">Your plan</span>}
+                </div>
+                <div className="settings-plan-price">${plan.amount}<small>{plan.amount ? ' / month' : ''}</small></div>
+                <ul>{card.points.map((point) => <li key={point}>{point}</li>)}</ul>
+              </div>
+            );
+          })}
+        </div>
+        <div className="consignment-form-actions-inner">
+          <button type="button" className="consignment-btn" onClick={onPlans}>
+            {activePlan === 'MARKETPLACE' ? 'Manage plan' : activePlan ? 'Change plan' : 'Choose plan'}
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function PagePanel({ icon: Icon, title, text, button, href, locked, navigate }) {
+  return (
+    <section className="consignment-form-section">
+      <div className="consignment-form-section-head">
+        <span className="consignment-form-section-marker" aria-hidden="true" />
+        <Icon size={17} aria-hidden="true" />
+        <div>
+          <h2>{title}</h2>
+          <p>{text}</p>
+        </div>
+      </div>
+      <div className="consignment-form-section-body">
+        {locked ? (
+          <div className="consignment-form-actions-inner settings-locked">
+            <span>{title} comes with the Growth plan.</span>
+            <button type="button" className="consignment-btn" onClick={() => navigate('/app/plans')}>See plans</button>
+          </div>
+        ) : (
+          <div className="consignment-form-actions-inner">
+            <button type="button" className="consignment-btn" onClick={() => navigate(href)}>{button}</button>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export default function SettingsRoute() {
   const navigate = useNavigate();
   const { activePlan, marketplace, plans, locationData, locationError, sellerProgram } = useLoaderData();
-
-  const activePlanDetails = activePlan ? plans[activePlan] : null;
-
-  const planLabel = activePlanDetails?.displayName || 'No active plan';
-
-  const planActionLabel =
-    activePlan === 'MARKETPLACE'
-      ? 'Manage plan'
-      : activePlan
-        ? 'Upgrade'
-        : 'Choose plan';
+  const [tab, setTab] = useState(() => {
+    if (typeof window === 'undefined') return 'plan';
+    const asked = new URLSearchParams(window.location.search).get('tab');
+    return TABS.some((entry) => entry.key === asked) ? asked : 'plan';
+  });
+  const groups = [...new Set(TABS.map((entry) => entry.group))];
+  const planName = (key) => plans[key]?.displayName || '';
 
   return (
     <div className="consignment">
-      <Header
-        eyebrow="Preferences"
-        title="Settings"
-        onBack={() => navigate('/app')}
-      />
-
+      <Header eyebrow="Preferences" title="Settings" onBack={() => navigate('/app')} />
       <div className="consignment-body">
-        <div className="consignment-settings-shell">
-          <section className="consignment-form-section">
-            <div className="consignment-form-section-head">
-              <span
-                className="consignment-form-section-marker"
-                aria-hidden="true"
+        <div className="settings-layout">
+          <nav className="settings-nav" aria-label="Settings sections">
+            {groups.map((group) => (
+              <div key={group}>
+                <div className="settings-nav-group">{group}</div>
+                {TABS.filter((entry) => entry.group === group).map((entry) => (
+                  <button
+                    key={entry.key}
+                    type="button"
+                    className={tab === entry.key ? 'active' : ''}
+                    aria-current={tab === entry.key ? 'page' : undefined}
+                    onClick={() => setTab(entry.key)}
+                  >
+                    <span>{entry.label}</span>
+                    {entry.key === 'plan' && planName(activePlan) && <small>{planName(activePlan)}</small>}
+                    {entry.needs && !allowed(activePlan, entry.needs) && <small>{entry.needs === 'growth' ? 'Growth' : 'Marketplace'}</small>}
+                  </button>
+                ))}
+              </div>
+            ))}
+          </nav>
+          <div className="consignment-settings-shell settings-panel">
+            {tab === 'plan' && <PlanPanel activePlan={activePlan} plans={plans} onPlans={() => navigate('/app/plans')} />}
+            {tab === 'locations' && <LocationsSection locationData={locationData} locationError={locationError} />}
+            {tab === 'menu' && (
+              <PagePanel
+                icon={MenuIcon}
+                title="Store menu"
+                text="The categories in the menu shoppers see on your online store."
+                button="Edit store menu"
+                href="/app/menu"
+                locked={!allowed(activePlan, 'growth')}
+                navigate={navigate}
               />
-
-              <CreditCard size={17} aria-hidden="true" />
-
-              <div>
-                <h2>Plan and billing</h2>
-                <p>View your current plan or change your subscription.</p>
-              </div>
-            </div>
-
-            <div className="consignment-form-section-body">
-              <div className="consignment-form-grid consignment-form-grid-2">
-                <div className="consignment-form-field">
-                  <span className="consignment-label">Current plan</span>
-                  <strong>{planLabel}</strong>
-                  <p className="consignment-form-help">
-                    {activePlan === 'MARKETPLACE'
-                      ? 'Everything is on: Shopify products, POS, Sell with us, offers and the watch list.'
-                      : activePlan === 'TIER2'
-                        ? 'Shopify products, POS and online publishing are on. Sell with us, offers and the watch list come with Marketplace.'
-                        : activePlan === 'FREE'
-                          ? 'In-store consignment, up to 50 items for sale at a time.'
-                          : activePlan === 'TIER1'
-                            ? 'Manual consignment workflow is on.'
-                            : 'Choose a plan to continue using JustConsignIn.'}
-                  </p>
-                </div>
-
-                <div className="consignment-form-field">
-                  <span className="consignment-label">Billing</span>
-                  <strong>
-                    {activePlanDetails
-                      ? `$${activePlanDetails.amount} ${activePlanDetails.currencyCode} / 30 days`
-                      : '-'}
-                  </strong>
-                  <p className="consignment-form-help">
-                    Subscription changes are reviewed and approved through Shopify.
-                  </p>
-                </div>
-              </div>
-
-              <div className="consignment-form-actions-inner">
-                <button
-                  type="button"
-                  className="consignment-btn"
-                  onClick={() => navigate('/app/plans')}
-                >
-                  {planActionLabel}
-                </button>
-              </div>
-            </div>
-          </section>
-
-          <LocationsSection
-            locationData={locationData}
-            locationError={locationError}
-          />
-
-          <SellerProgramSection sellerProgram={sellerProgram} marketplace={marketplace} />
+            )}
+            {tab === 'social' && (
+              <PagePanel
+                icon={Megaphone}
+                title="Social media"
+                text="Post items from your inventory to your social accounts."
+                button="Open Social media"
+                href="/app/social"
+                locked={!allowed(activePlan, 'growth')}
+                navigate={navigate}
+              />
+            )}
+            {tab === 'sell' && <SellerProgramSection sellerProgram={sellerProgram} marketplace={marketplace} />}
+          </div>
         </div>
       </div>
     </div>

@@ -209,9 +209,6 @@ export default function App() {
         <s-link href="/app/seller-orders">Seller orders</s-link>
         <s-link href="/app/offers">Offers</s-link>
         <s-link href="/app/questions">Questions</s-link>
-        <s-link href="/app/menu">Store menu</s-link>
-        <s-link href="/app/social">Social Media</s-link>
-        <s-link href="/app/plans">Pricing</s-link>
         <s-link href="/app/settings">Settings</s-link>
       </s-app-nav>
 

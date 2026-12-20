@@ -77,7 +77,9 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
   // Opening /app?view=<key> from another page's menu or Shopify's sidebar.
   useEffect(() => {
     if (onApprovePage(location.pathname)) { setView('approvals'); return; }
-    const asked = new URLSearchParams(location.search).get('view');
+    const params = new URLSearchParams(location.search);
+    if (params.get('consignor')) { setActiveId(params.get('consignor')); setView('consignor'); return; }
+    const asked = params.get('view');
     if (asked && navPage(asked) && !navPage(asked).route) setView(asked);
   }, [location.key]); // eslint-disable-line react-hooks/exhaustive-deps
   const [ready, setReady] = useState(false);
@@ -100,9 +102,11 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
     if (typeof window === 'undefined') return 'dashboard';
     if (onApprovePage(window.location.pathname)) return 'approvals';
     const asked = new URLSearchParams(window.location.search).get('view');
+    if (new URLSearchParams(window.location.search).get('consignor')) return 'consignor';
     return asked && navPage(asked) && !navPage(asked).route ? asked : 'dashboard';
   });
-  const [activeId, setActiveId] = useState(null);
+  // /app?consignor=<id> opens that consignor's page (from Seller orders).
+  const [activeId, setActiveId] = useState(() => (typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('consignor')));
   const [activeItemId, setActiveItemId] = useState(null);
   const [query, setQuery] = useState('');
   const [newConsignorNext, setNewConsignorNext] = useState('consignor');
