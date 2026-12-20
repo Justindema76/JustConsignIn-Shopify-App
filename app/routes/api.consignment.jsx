@@ -2080,14 +2080,34 @@ export async function action({ request }) {
         return Response.json({ error: 'Consignor not found' }, { status: 404 });
       }
       const linkedItems = current.items.filter((item) => item.consignorId === consignor.id);
-      if (linkedItems.length) {
+      if (linkedItems.length && !body.withItems) {
         return Response.json(
           { error: `Delete this consignor’s ${linkedItems.length} item${linkedItems.length === 1 ? '' : 's'} first.` },
           { status: 400 },
         );
       }
+      // Deleting a consignor with their items: each item's Shopify product,
+      // the item, and offers and questions on their items go too.
+      for (const item of linkedItems) {
+        if (item.shopifyProductId) {
+          const deleted = await adminGraphql(admin, PRODUCT_DELETE_MUTATION, { input: { id: item.shopifyProductId } });
+          const errors = deleted.productDelete?.userErrors || [];
+          if (errors.length && !errors.some((error) => /not exist|not found/i.test(error.message))) {
+            throw new Error(errors.map((error) => error.message).join(', '));
+          }
+        }
+        await remove(admin, item.id);
+      }
+      if (body.withItems) {
+        for (const type of ['jci_offer', 'jci_question']) {
+          const found = await adminGraphql(admin, `query Linked($type: String!) { metaobjects(type: $type, first: 250) { nodes { id field(key: "consignor") { value } } } }`, { type });
+          for (const node of found.metaobjects?.nodes || []) {
+            if (node.field?.value === consignor.id) await remove(admin, node.id);
+          }
+        }
+      }
       await remove(admin, consignor.id);
-      return Response.json({ deletedId: consignor.id });
+      return Response.json({ deletedId: consignor.id, deletedItems: linkedItems.length });
     }
 
     if (request.method === 'POST' && body.operation === 'setSellerStatus') {

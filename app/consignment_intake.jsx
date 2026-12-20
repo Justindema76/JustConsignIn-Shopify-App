@@ -267,10 +267,10 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
       setError(errorMessage(e, 'Could not update consignor'));
     }
   }
-  async function handleDeleteConsignor(consignorId) {
+  async function handleDeleteConsignor(consignorId, withItems = false) {
     try {
       setError('');
-      await deleteConsignor(consignorId);
+      await deleteConsignor(consignorId, withItems);
       await refreshData();
       setActiveId(null);
       setView('home');

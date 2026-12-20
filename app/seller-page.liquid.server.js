@@ -208,7 +208,8 @@ export const SELLER_PAGE_LIQUID = String.raw`
     .jci-list .jci-item { grid-template-columns: 64px minmax(0, 2.2fr) 150px minmax(0, 1.4fr) minmax(170px, auto); gap: 4px 16px; align-items: center; }
     .jci-list .jci-item > :not(img):not(.jci-noimg) { grid-column: auto; }
     .jci-list .jci-item > img, .jci-list .jci-item > .jci-noimg { grid-row: auto; width: 64px; height: 64px; }
-    .jci-list .jci-item > .jci-i-ship { grid-column: 2 / -1; }
+    .jci-list .jci-item > * { min-width: 0; }
+    .jci-list .jci-item > .jci-i-ship.jci-i-ship { grid-column: 2 / -1; grid-row: 2; }
     .jci-i-acts .jci-actions { justify-content: flex-end; gap: 4px 14px; margin: 0; }
     .jci-i-status .jci-badge { margin-top: 0; margin-bottom: 4px; }
     .jci-shipform { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.2fr) auto; align-items: end; gap: 12px; padding: 14px; margin-top: 6px; border: 1px solid #ece9f6; border-radius: 10px; background: #fff; }

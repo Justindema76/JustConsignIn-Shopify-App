@@ -81,8 +81,8 @@ export function updateConsignor(consignorId, consignor) {
   return request('PATCH', { operation: 'updateConsignor', consignorId, consignor });
 }
 
-export function deleteConsignor(consignorId) {
-  return request('DELETE', { operation: 'deleteConsignor', consignorId });
+export function deleteConsignor(consignorId, withItems = false) {
+  return request('DELETE', { operation: 'deleteConsignor', consignorId, withItems });
 }
 
 function dataUrlToImageBlob(dataUrl) {

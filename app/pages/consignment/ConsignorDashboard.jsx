@@ -14,6 +14,7 @@ export default function ConsignorDashboard({ consignor, storeSetup = {}, items, 
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('Available');
   const [confirmingDeleteConsignor, setConfirmingDeleteConsignor] = useState(false);
+  const ownItemCount = (items || []).filter((item) => item.consignorId === consignor.id).length;
 
   const consignorItems = items.filter((item) => item.consignorId === consignor.id);
   const soldItems = consignorItems.filter((item) => isSold(item));
@@ -212,10 +213,13 @@ export default function ConsignorDashboard({ consignor, storeSetup = {}, items, 
 
         {confirmingDeleteConsignor && (
           <div className="consignment-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: 13 }}>Delete {consignor.firstName} {consignor.lastName} for good?</span>
+            <span style={{ fontSize: 13 }}>
+              Delete {consignor.firstName} {consignor.lastName} for good?
+              {ownItemCount > 0 && ` Their ${ownItemCount} item${ownItemCount === 1 ? '' : 's'} and Shopify product${ownItemCount === 1 ? '' : 's'} are deleted too.`}
+            </span>
             <div style={{ display: 'flex', gap: 8 }}>
               <button className="consignment-btn secondary" style={{ padding: '8px 14px' }} onClick={() => setConfirmingDeleteConsignor(false)}>Cancel</button>
-              <button className="consignment-btn danger" style={{ padding: '8px 14px' }} onClick={() => onDeleteConsignor(consignor.id)}>Delete</button>
+              <button className="consignment-btn danger" style={{ padding: '8px 14px' }} onClick={() => onDeleteConsignor(consignor.id, ownItemCount > 0)}>Delete</button>
             </div>
           </div>
         )}
