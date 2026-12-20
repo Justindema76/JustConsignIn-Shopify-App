@@ -51,7 +51,6 @@ function soldWithinPeriod(item, period, now = new Date()) {
 // doesn't include shows greyed, with a link to the plans.
 const HUB = [
   { key: 'sellers', title: 'Needs you' },
-  { key: 'store', title: 'Your store' },
 ];
 
 // Seller pages come with Marketplace. Store menu and Social media work on
