@@ -262,6 +262,28 @@ async function findProfile(admin) {
   return (data.deliveryProfiles?.nodes || []).find((entry) => entry.name === PROFILE_NAME)?.id || '';
 }
 
+const RULES_QUERY = `#graphql
+  query SellerShippingRules { deliveryCustomizations(first: 50) { nodes { id title enabled } } }
+`;
+const RULE_CREATE = `#graphql
+  mutation SellerShippingRule($input: DeliveryCustomizationInput!) {
+    deliveryCustomizationCreate(deliveryCustomization: $input) { deliveryCustomization { id } userErrors { field message } }
+  }
+`;
+const RULE_TITLE = 'Seller items: only seller shipping';
+
+// The checkout rule (the app's seller-shipping-only function) that hides the
+// store's own shipping choices when seller items are in the cart.
+async function ensureCheckoutRule(admin) {
+  const data = await run(admin, RULES_QUERY);
+  if ((data.deliveryCustomizations?.nodes || []).some((entry) => entry.title === RULE_TITLE)) return;
+  const created = await run(admin, RULE_CREATE, {
+    input: { functionHandle: 'seller-shipping-only', title: RULE_TITLE, enabled: true },
+  });
+  const problem = problemsOf(created.deliveryCustomizationCreate);
+  if (problem) throw new Error(problem);
+}
+
 // Turns on checkout shipping for seller items. Returns a plain message for
 // the store if Shopify won't allow it.
 export async function setUpSellerShipping(admin, sellerLocationId, shop) {
@@ -312,6 +334,12 @@ export async function setUpSellerShipping(admin, sellerLocationId, shop) {
     });
     const problem = problemsOf(created.deliveryProfileCreate);
     if (problem) throw new Error(problem);
+  }
+  try {
+    await ensureCheckoutRule(admin);
+  } catch (error) {
+    console.error('Could not turn on the seller shipping checkout rule', error?.message);
+    return { ok: false, problem: "Seller shipping is on, but the store's other shipping choices could not be hidden yet. Open the app and approve the update Shopify asks for, then save again." };
   }
   forgetShippingData(shop);
   return { ok: true, items: variants.length };

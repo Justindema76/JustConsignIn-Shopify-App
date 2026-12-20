@@ -1,0 +1,19 @@
+query CartDeliveryOptionsTransformRunInput {
+  cart {
+    deliveryGroups {
+      cartLines {
+        merchandise {
+          ... on ProductVariant {
+            product {
+              hasAnyTag(tags: ["Ships from seller"])
+            }
+          }
+        }
+      }
+      deliveryOptions {
+        handle
+        title
+      }
+    }
+  }
+}

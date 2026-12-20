@@ -1,0 +1,17 @@
+{
+  "payload": {
+    "export": "cart-delivery-options-transform-run",
+    "target": "cart.delivery-options.transform.run",
+    "input": {
+      "cart": {
+        "deliveryGroups": [
+          {
+            "cartLines": [{ "merchandise": { "product": { "hasAnyTag": true } } }],
+            "deliveryOptions": [{ "handle": "standard", "title": "Standard" }]
+          }
+        ]
+      }
+    },
+    "output": { "operations": [] }
+  }
+}
