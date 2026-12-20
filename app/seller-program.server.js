@@ -6,6 +6,7 @@
 // It is off until the store turns it on in Settings.
 
 import { SELL_CATEGORIES, guessKind, kindOf } from './lib/recordDetails.js';
+import { cleanShippingPrices } from './seller-shipping.server.js';
 
 const NAMESPACE = 'justconsignin';
 const KEY = 'seller_program';
@@ -22,6 +23,11 @@ export const SELLER_PROGRAM_DEFAULTS = {
   // The Shopify location seller items are stocked at. It should have local
   // pickup off, since sellers ship their own items. Blank: not chosen yet.
   sellerLocationId: '',
+  // What buyers pay to ship seller items, per box size (blank until set).
+  shippingPrices: cleanShippingPrices({}),
+  // Who pays for the shipping labels the store buys for sellers: the buyer
+  // at checkout (the prices above) or the seller, from their payout.
+  labelPaidBy: 'buyer',
 };
 
 // Each category has a name and a kind (clothing, shoes, ...), which decides
@@ -107,6 +113,8 @@ export function cleanSellerProgram(input = {}) {
     terms: String(input.terms || '').trim() === DEFAULT_SELLER_RULES ? '' : String(input.terms || '').slice(0, 8000),
     categories: cleanCategories(input.categories),
     sellerLocationId: /^gid:\/\/shopify\/Location\/\d+$/.test(String(input.sellerLocationId || '')) ? String(input.sellerLocationId) : '',
+    shippingPrices: cleanShippingPrices(input.shippingPrices || {}),
+    labelPaidBy: input.labelPaidBy === 'seller' ? 'seller' : 'buyer',
   };
 }
 

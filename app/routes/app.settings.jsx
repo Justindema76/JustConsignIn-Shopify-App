@@ -11,6 +11,7 @@ import {
   saveConsignmentLocations,
 } from '../locations.server';
 import { DEFAULT_SELLER_RULES, categoryNames, getSellerProgram, saveSellerProgram } from '../seller-program.server';
+import { pricesReady, setUpSellerShipping } from '../seller-shipping.server';
 import { syncStoreMenu } from '../store-menu.server';
 import { getStockLocations, moveAllSellerStock } from '../seller-stock.server';
 import Header from '../components/consignment/Header';
@@ -71,7 +72,16 @@ export const action = async ({ request }) => {
       if (settings.sellerLocationId && settings.sellerLocationId !== before.sellerLocationId) {
         moved = await moveAllSellerStock(admin, settings.sellerLocationId).catch(() => null);
       }
-      return { ok: true, intent: 'save-seller-program', settings, moved };
+      // Checkout shipping for seller items, once all the prices are set.
+      let shipping = null;
+      if (settings.enabled && settings.labelPaidBy !== 'seller' && pricesReady(settings.shippingPrices)) {
+        const { session } = await authenticate.admin(request);
+        shipping = await setUpSellerShipping(admin, settings.sellerLocationId, session.shop).catch((error) => {
+          console.error('Could not set up seller shipping', error);
+          return { ok: false, problem: `Saved, but Shopify did not accept the checkout shipping setup: ${error.message}` };
+        });
+      }
+      return { ok: true, intent: 'save-seller-program', settings, moved, shipping };
     } catch (error) {
       console.error('Could not save seller settings', error);
       return { ok: false, intent: 'save-seller-program', error: 'Could not save. Please try again.' };
@@ -194,6 +204,72 @@ function SellerLocationPicker({ locations, value, disabled, onChange }) {
         <p className="consignment-form-help">Seller items are stocked here, so buyers only get shipping for them.</p>
       )}
     </label>
+  );
+}
+
+const BOX_LABELS = {
+  envelope: 'Padded envelope',
+  small: 'Small box',
+  medium: 'Medium box',
+  large: 'Large box',
+};
+
+// What buyers pay at checkout to ship seller items. Each seller is its own
+// package; extra items from the same seller go in the same box.
+function SellerShippingPrices({ prices, paidBy, disabled, onChange, onPaidBy, result }) {
+  const value = prices || {};
+  const set = (key, entry) => onChange({ ...value, [key]: entry });
+  const choice = paidBy === 'seller' ? 'seller' : 'buyer';
+  return (
+    <div className="consignment-form-field" style={{ marginTop: 12 }}>
+      <span className="consignment-label">Who pays for seller shipping labels</span>
+      <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+        <input type="radio" name="labelPaidBy" checked={choice === 'buyer'} disabled={disabled} onChange={() => onPaidBy('buyer')} />
+        <span>The buyer, at checkout, using the prices below. You buy the label and keep the difference.</span>
+      </label>
+      <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginBottom: 10 }}>
+        <input type="radio" name="labelPaidBy" checked={choice === 'seller'} disabled={disabled} onChange={() => onPaidBy('seller')} />
+        <span>The seller. Buyers get free shipping on seller items, and the label you buy comes off the seller's payout.</span>
+      </label>
+      {choice === 'buyer' && (<>
+      <span className="consignment-label">Seller shipping prices (what buyers pay)</span>
+      <p className="consignment-form-help">
+        Each seller ships from their own address, so the buyer pays for each seller's box: the price for the biggest box in
+        their part of the cart, plus the extra-item price for every other item from that seller. Several sellers are added
+        together. Put your markup in these prices: you buy the labels at your Shopify Shipping rates and keep the difference.
+      </p>
+      <div className="consignment-form-grid">
+        {Object.keys(BOX_LABELS).map((size) => (
+          <label key={size} className="consignment-form-field">
+            <span className="consignment-label">{BOX_LABELS[size]} ($)</span>
+            <input
+              className="consignment-input"
+              inputMode="decimal"
+              value={value[size] ?? ''}
+              disabled={disabled}
+              onChange={(event) => set(size, event.target.value)}
+            />
+          </label>
+        ))}
+        <label className="consignment-form-field">
+          <span className="consignment-label">Each extra item from the same seller ($)</span>
+          <input
+            className="consignment-input"
+            inputMode="decimal"
+            value={value.extraItem ?? ''}
+            disabled={disabled}
+            onChange={(event) => set('extraItem', event.target.value)}
+          />
+        </label>
+      </div>
+      <p className="consignment-form-help">
+        Checkout shipping for seller items turns on when all four box prices are filled in. Shopify only allows this on the
+        Advanced plan, the Shopify plan paid yearly, or with its carrier-calculated shipping add-on.
+      </p>
+      </>)}
+      {result && !result.ok && <p className="consignment-form-help" style={{ color: '#b42318' }}>{result.problem}</p>}
+      {result?.ok && <p className="consignment-form-help" style={{ color: '#14532d' }}>Checkout shipping for seller items is on ({result.items} seller item{result.items === 1 ? '' : 's'}).</p>}
+    </div>
   );
 }
 
@@ -322,6 +398,14 @@ function SellerProgramSection({ sellerProgram, marketplace }) {
           value={settings.sellerLocationId || ''}
           disabled={isSaving}
           onChange={(value) => update('sellerLocationId', value)}
+        />
+        <SellerShippingPrices
+          prices={settings.shippingPrices}
+          paidBy={settings.labelPaidBy}
+          disabled={isSaving}
+          onChange={(value) => update('shippingPrices', value)}
+          onPaidBy={(value) => update('labelPaidBy', value)}
+          result={fetcher.data?.intent === 'save-seller-program' ? fetcher.data.shipping : null}
         />
         {fetcher.data?.intent === 'save-seller-program' && fetcher.data.moved && (fetcher.data.moved.moved > 0 || fetcher.data.moved.skipped > 0) && (
           <p className="consignment-form-help">

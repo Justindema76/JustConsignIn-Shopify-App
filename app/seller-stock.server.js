@@ -7,6 +7,7 @@
 // "Shipped by sellers"), and seller items are stocked there.
 
 import { randomUUID } from 'node:crypto';
+import { addToSellerShipping } from './seller-shipping.server.js';
 
 const LOCATIONS_QUERY = `#graphql
   query SellerStockLocations {
@@ -108,6 +109,8 @@ const quantity = (level, name) => level.quantities.find((entry) => entry.name ==
 // than the most any one location held, so stock counted twice is not added.
 export async function moveSellerStock(admin, productId, locationId, most) {
   if (!productId || !locationId) return { moved: false, reason: 'no location' };
+  // Buyers pay the seller shipping prices for it at checkout.
+  await addToSellerShipping(admin, productId);
   try {
     const data = await graphql(admin, LEVELS_QUERY, { id: productId });
     const item = data.product?.variants?.nodes?.[0]?.inventoryItem;

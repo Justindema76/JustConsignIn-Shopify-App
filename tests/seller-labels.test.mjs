@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { itemEarnings, labelCostOf } from '../app/lib/earnings.js';
-import { cleanLabelCost, countryCodeOf, labelPackage, provinceCodeOf, sellerOrigin } from '../app/seller-orders.server.js';
+import { countryCodeOf, labelPackage, provinceCodeOf, sellerOrigin } from '../app/seller-orders.server.js';
 
-test('label cost comes off the seller share', () => {
+test('a label cost already charged to the seller comes off', () => {
   assert.equal(itemEarnings({ salePrice: 520, commissionPct: 75 }), 390);
   assert.equal(itemEarnings({ salePrice: 520, commissionPct: 75, labelCost: 14.25 }), 375.75);
   assert.equal(itemEarnings({ salePrice: 100 }, 50), 50);
-  assert.equal(labelCostOf({ details: { shipment: { labelCost: 9.5 } } }), 9.5);
+  assert.equal(labelCostOf({ details: { shipment: { labelCost: 9.5, labelPaidBy: 'seller' } } }), 9.5);
+  assert.equal(labelCostOf({ details: { shipment: { labelCost: 9.5 } } }), 0);
   assert.equal(labelCostOf({}), 0);
 });
 
@@ -36,8 +37,10 @@ test('the packed box becomes the label package', () => {
   assert.match(labelPackage({}).problem, /package size/);
 });
 
-test('label cost the store types in', () => {
-  assert.equal(cleanLabelCost('$14.25').cost, 14.25);
-  assert.ok(cleanLabelCost('').problem);
-  assert.ok(cleanLabelCost('0').problem);
+
+test('label comes off the seller only when the store has sellers pay', () => {
+  const sold = { salePrice: 100, commissionPct: 75 };
+  assert.equal(itemEarnings({ ...sold, details: { shipment: { labelCost: 12, labelPaidBy: 'seller' } } }), 63);
+  assert.equal(itemEarnings({ ...sold, details: { shipment: { labelCost: 12, labelPaidBy: 'buyer' } } }), 75);
+  assert.equal(itemEarnings({ ...sold, details: { shipment: { labelCost: 12 } } }), 75);
 });

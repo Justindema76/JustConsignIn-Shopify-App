@@ -30,7 +30,7 @@ export const action = async ({ request }) => {
     }
     if (intent === 'labelCost') {
       await setLabelCost(admin, handle, form.get('cost'));
-      return { ok: true, handle, message: 'Saved. It comes off the seller\'s payout.' };
+      return { ok: true, handle, message: "Saved. It comes off the seller's payout." };
     }
     return { ok: false, handle, error: 'Unknown action.' };
   } catch (error) {
@@ -38,10 +38,6 @@ export const action = async ({ request }) => {
     return { ok: false, handle, error: error.message || 'Something went wrong.' };
   }
 };
-
-function money(value) {
-  return `$${Number(value || 0).toFixed(2)}`;
-}
 
 function LabelBox({ row }) {
   const fetcher = useFetcher();
@@ -61,7 +57,7 @@ function LabelBox({ row }) {
           <button className="consignment-btn" type="submit" disabled={busy}>
             {busy ? 'Buying label…' : 'Buy shipping label'}
           </button>
-          <span>From the seller's address to the buyer, at your Shopify Shipping rates. It comes off the seller's payout.</span>
+          <span>From the seller's address to the buyer, at your Shopify Shipping rates. Who pays for it is set in Settings, under Sell with us.</span>
         </fetcher.Form>
       )}
       {row.labelId && (
@@ -70,26 +66,29 @@ function LabelBox({ row }) {
             Label bought {niceDate(row.labelBoughtAt || row.shippedAt)}.
             {row.labelUrl && <>{' '}<a href={row.labelUrl} target="_blank" rel="noreferrer">Print or download it</a>.</>}
             {' '}The seller prints it from their page.
+            {row.labelPaidBy === 'seller' ? '' : ' The buyer paid for shipping at checkout.'}
           </span>
-          <fetcher.Form method="post" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <input type="hidden" name="intent" value="labelCost" />
-            <input type="hidden" name="handle" value={row.handle} />
-            <label htmlFor={`cost-${row.handle}`}>Label cost</label>
-            <input
-              id={`cost-${row.handle}`}
-              name="cost"
-              inputMode="decimal"
-              value={cost}
-              onChange={(event) => setCost(event.target.value)}
-              style={{ width: 90, padding: '6px 8px', border: '1px solid var(--line)', borderRadius: 8 }}
-            />
-            <button className="consignment-btn secondary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
-            <span>
-              {row.labelCost
-                ? `${money(row.labelCost)} comes off the seller's payout.`
-                : "Shopify doesn't tell the app the price. Type what it charged (on the order in Shopify) and it comes off the seller's payout."}
-            </span>
-          </fetcher.Form>
+          {row.labelPaidBy === 'seller' && (
+            <fetcher.Form method="post" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <input type="hidden" name="intent" value="labelCost" />
+              <input type="hidden" name="handle" value={row.handle} />
+              <label htmlFor={`cost-${row.handle}`}>Label cost ($)</label>
+              <input
+                id={`cost-${row.handle}`}
+                name="cost"
+                inputMode="decimal"
+                value={cost}
+                onChange={(event) => setCost(event.target.value)}
+                style={{ width: 90, padding: '6px 8px', border: '1px solid var(--line)', borderRadius: 8 }}
+              />
+              <button className="consignment-btn secondary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+              <span>
+                {row.labelCost
+                  ? `$${Number(row.labelCost).toFixed(2)} comes off the seller's payout.`
+                  : "Shopify doesn't tell the app the price. Type what it charged (it's on the order) and it comes off the seller's payout."}
+              </span>
+            </fetcher.Form>
+          )}
         </>
       )}
       {result?.error && <span style={{ color: '#991b1b', fontWeight: 700 }}>{result.error}</span>}

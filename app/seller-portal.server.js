@@ -248,9 +248,8 @@ function forSeller(item) {
     productUrl: stage === 'live' && item.productHandle ? `/products/${item.productHandle}` : '',
     dateSold: sold ? item.dateSold : '',
     salePrice,
-    // Their share, less the shipping label the store bought for them.
+    // Their share, less the label when the store has sellers pay for labels.
     earnings: sold ? Math.round(salePrice * item.commissionPct - labelCostOf(item) * 100) / 100 : null,
-    labelCost: labelCostOf(item),
     shipping: item.shipping || null,
     acceptOffers: item.details.acceptOffers === true,
     quantity: item.details.quantity || 1,
@@ -506,23 +505,25 @@ export async function buySellerLabel(admin, handle) {
   }
   const saved = await graphql(admin, UPSERT_MUTATION, {
     handle: { type: 'consignment_item', handle: item.handle },
-    metaobject: { fields: [field('notes', itemDetails({ ...item.details, shipment: { ...(item.details.shipment || {}), ...label } }))] },
+    metaobject: { fields: [field('notes', itemDetails({ ...item.details, shipment: { ...(item.details.shipment || {}), ...label, labelPaidBy: portal.program.labelPaidBy } }))] },
   });
   assertNoErrors(saved.metaobjectUpsert, 'The label was bought, but could not be saved on the item. Find it on the order in Shopify');
   return label;
 }
 
-// What Shopify charged for the label: comes off the seller's payout.
+// What Shopify charged for a label the seller pays for: comes off their payout.
 export async function setLabelCost(admin, handle, input) {
   const { cost, problem } = cleanLabelCost(input);
   if (problem) throw new SellerError(problem);
   const portal = await loadPortal(admin);
   const item = portal.items.find((entry) => entry.handle === String(handle || ''));
-  if (!item?.details.shipment?.labelId) throw new SellerError('No label was bought for that item.', 404);
+  const shipment = item?.details.shipment;
+  if (!shipment?.labelId) throw new SellerError('No label was bought for that item.', 404);
+  if (shipment.labelPaidBy !== 'seller') throw new SellerError('The buyer paid for shipping on this one, so the label does not come off the seller.', 409);
   if (item.paidOut) throw new SellerError('The seller was already paid for this item.', 409);
   const saved = await graphql(admin, UPSERT_MUTATION, {
     handle: { type: 'consignment_item', handle: item.handle },
-    metaobject: { fields: [field('notes', itemDetails({ ...item.details, shipment: { ...item.details.shipment, labelCost: cost } }))] },
+    metaobject: { fields: [field('notes', itemDetails({ ...item.details, shipment: { ...shipment, labelCost: cost } }))] },
   });
   assertNoErrors(saved.metaobjectUpsert, 'Could not save the label cost');
   return cost;

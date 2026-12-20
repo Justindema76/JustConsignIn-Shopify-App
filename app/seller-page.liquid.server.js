@@ -748,7 +748,9 @@ export const SELLER_PAGE_LIQUID = String.raw`
     if (s.labelUrl) {
       return h('div', { class: 'jci-ship' }, [
         h('strong', { text: 'Your shipping label is ready' }),
-        h('small', { text: 'The store bought it for you' + (s.labelCost ? ' ($' + Number(s.labelCost).toFixed(2) + ', taken off your payout)' : ', and its cost comes off your payout') + '. Print it, tape it on the package and drop it off' + (s.carrier ? ' with ' + s.carrier : '') + '.' }),
+        h('small', { text: (s.labelPaidBy === 'seller'
+          ? 'The store bought it for you at its shipping rates' + (s.labelCost ? ' ($' + Number(s.labelCost).toFixed(2) + ', taken off your payout)' : '; its cost comes off your payout')
+          : 'The store bought it for you, at no cost to you') + '. Print it, tape it on the package and drop it off' + (s.carrier ? ' with ' + s.carrier : '') + '.' }),
         h('a', { class: 'jci-btn', href: s.labelUrl, target: '_blank', rel: 'noopener', text: 'Print my label' }),
         s.tracking ? (s.trackingUrl
           ? h('a', { class: 'jci-link', href: s.trackingUrl, target: '_blank', rel: 'noopener', text: 'Tracking ' + s.tracking })

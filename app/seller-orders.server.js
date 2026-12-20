@@ -132,6 +132,7 @@ export function itemShipping(item, order, { shipWithinDays = 3, today = new Date
     labelId: saved?.labelId || '',
     labelBoughtAt: saved?.labelBoughtAt || '',
     labelCost: Number(saved?.labelCost) || 0,
+    labelPaidBy: saved?.labelPaidBy || '',
     address: null,
     addressHidden: false,
     carrier: '',
