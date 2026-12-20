@@ -197,6 +197,40 @@ export const SELLER_PAGE_LIQUID = String.raw`
   .jci-side-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
   .jci-side-btns .jci-btn { padding: 0 10px; min-height: 42px; font-size: 12px; }
   .jci-side-btns .jci-wide-btn { grid-column: 1 / -1; }
+  /* Post / Edit item form: compact, in sections. */
+  .jci-postcard { max-width: 1120px; margin: 0 0 20px; }
+  .jci-compact { gap: 0; }
+  .jci-sec { display: grid; gap: 10px; padding: 16px 0; border-top: 1px solid #ece9f6; }
+  .jci-compact > .jci-sec:first-child { border-top: 0; padding-top: 4px; }
+  .jci-sec-head h3 { margin: 0 0 2px; font-size: 15px; }
+  .jci-sec-head .jci-hint { margin: 0; font-size: 12px; line-height: 1.45; }
+  .jci-sec-body { display: grid; gap: 12px; align-content: start; }
+  .jci-compact .jci-field { gap: 4px; font-size: 13px; }
+  .jci-compact .jci-hint { font-size: 12px; }
+  .jci-compact .jci-check { font-size: 14px; }
+  .jci-compact .jci-tag { padding: 2px 8px; font-size: 12px; gap: 4px; min-height: 0; line-height: 1.6; }
+  .jci-compact .jci-tag input { width: 13px; height: 13px; margin: 0; }
+  .jci-compact .jci-tags { gap: 4px; }
+  .jci-compact .jci-photo-btn { min-height: 44px; padding: 8px 12px; font-size: 14px; }
+  .jci-compact .jci-thumbs { grid-template-columns: repeat(auto-fill, 76px); }
+  .jci-compact .jci-thumb button { width: 24px; height: 24px; font-size: 14px; }
+  .jci-compact .jci-units button { min-height: 32px; font-size: 13px; padding: 4px 12px; }
+  .jci-compact .jci-units { justify-self: start; }
+  .jci-cols, .jci-extras, .jci-shiprow { display: grid; gap: 12px; }
+  .jci-measures { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+  .jci-compact .jci-actions { padding-top: 16px; border-top: 1px solid #ece9f6; margin-top: 0; }
+  @media (min-width: 700px) {
+    .jci-sec { grid-template-columns: 160px minmax(0, 1fr); gap: 24px; }
+    .jci-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .jci-cols.jci-cols-wide2 { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+    .jci-cols.jci-cols3 { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; }
+    .jci-extras { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-flow: row dense; }
+    .jci-extras > .jci-span { grid-column: 1 / -1; }
+    .jci-shiprow { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.6fr) minmax(0, .8fr); align-items: end; }
+    .jci-sell .jci-compact .jci-field input, .jci-sell .jci-compact .jci-field select, .jci-sell .jci-compact .jci-field textarea, .jci-sell .jci-compact .jci-grid3 input { min-height: 36px; height: auto; padding: 6px 10px; font-size: 14px !important; }
+    .jci-sell .jci-compact .jci-field textarea { min-height: 90px; }
+    .jci-compact .jci-actions .jci-btn { min-height: 40px; }
+  }
   @media (max-width: 600px) {
     .jci-stats { grid-template-columns: 1fr 1fr; }
     .jci-stat-ship { grid-column: 1 / -1; }
@@ -541,7 +575,14 @@ export const SELLER_PAGE_LIQUID = String.raw`
     var price = keep(h('input', { name: 'price', type: 'number', min: '1', step: '0.01', inputmode: 'decimal', required: true }), 'price');
     var quantity = keep(h('input', { name: 'quantity', type: 'number', min: '1', max: '99', step: '1', inputmode: 'numeric', required: true }), 'quantity');
     var payout = h('p', { class: 'jci-muted', style: 'margin:0' });
-    var description = keep(h('textarea', { name: 'description', maxlength: '2000', rows: '5', required: true }), 'description');
+    var description = keep(h('textarea', { name: 'description', maxlength: '2000', rows: '4', required: true }), 'description');
+    // One section of the form: a heading (and short note) on the left, its fields on the right.
+    function sec(titleText, note, kids) {
+      return h('section', { class: 'jci-sec' }, [
+        h('div', { class: 'jci-sec-head' }, [h('h3', { text: titleText }), note ? h('p', { class: 'jci-hint', text: note }) : null]),
+        h('div', { class: 'jci-sec-body' }, kids)
+      ]);
+    }
     var category = keep(h('select', { name: 'category', required: true }, [h('option', { value: '', text: 'Choose\u2026' })].concat(
       (state.itemCategories || []).map(function (entry) { return h('option', { value: entry.name, text: entry.name }); })
     )), 'category');
@@ -574,7 +615,7 @@ export const SELLER_PAGE_LIQUID = String.raw`
           });
           return h('label', { class: 'jci-tag' }, [box, ' ' + name]);
         });
-        return h('div', { class: 'jci-field' }, [h('span', {}, [label, ' ', h('span', { class: 'jci-hint', text: def.hint || '' })]), h('div', { class: 'jci-tags' }, boxes)]);
+        return h('div', { class: 'jci-field jci-span' }, [h('span', {}, [label, ' ', h('span', { class: 'jci-hint', text: def.hint || '' })]), h('div', { class: 'jci-tags' }, boxes)]);
       }
       var el;
       if (def.options) {
@@ -591,7 +632,7 @@ export const SELLER_PAGE_LIQUID = String.raw`
         d.spec[def.key] = el.value;
         if (el.tagName === 'SELECT') renderExtras();
       });
-      return h('label', { class: 'jci-field' }, [def.hint ? h('span', {}, [label, ' ', h('span', { class: 'jci-hint', text: def.hint })]) : label, el]);
+      return h('label', { class: 'jci-field' + (def.type === 'textarea' ? ' jci-span' : '') }, [def.hint ? h('span', {}, [label, ' ', h('span', { class: 'jci-hint', text: def.hint })]) : label, el]);
     }
     function renderExtras() {
       var kind = kindNow();
@@ -601,16 +642,18 @@ export const SELLER_PAGE_LIQUID = String.raw`
       if (!kind) return;
       var defs = (state.specifics.common || []).concat(state.specifics[kind] || []);
       var measures = defs.filter(function (def) { return def.type === 'measure'; });
-      var children = [h('legend', { text: 'About this item' })];
+      var children = [];
       defs.forEach(function (def) {
         if (def.type === 'measure' || !isShown(def)) return;
         children.push(extraInput(def));
       });
       if (measures.length) {
-        children.push(h('p', { class: 'jci-hint', style: 'margin:8px 0 0', text: 'Measurements: lay it flat and measure. Fill in at least one.' }));
-        children.push(h('div', { class: 'jci-grid2' }, measures.map(extraInput)));
+        children.push(h('div', { class: 'jci-span' }, [
+          h('p', { class: 'jci-hint', style: 'margin:4px 0 6px', text: 'Measurements: lay it flat and measure. Fill in at least one.' }),
+          h('div', { class: 'jci-measures' }, measures.map(extraInput))
+        ]));
       }
-      extras.appendChild(h('fieldset', { class: 'jci-fieldset' }, children));
+      extras.appendChild(h('div', { class: 'jci-extras' }, children));
     }
     category.addEventListener('change', renderExtras);
 
@@ -700,7 +743,7 @@ export const SELLER_PAGE_LIQUID = String.raw`
     showPayout();
 
     var form = h('form', {
-      class: 'jci-form',
+      class: 'jci-form jci-compact',
       onsubmit: function (event) {
         event.preventDefault();
         var files = d.files.slice();
@@ -732,41 +775,50 @@ export const SELLER_PAGE_LIQUID = String.raw`
         });
       }
     }, [
-      h('div', { class: 'jci-field' }, [
-        'Photos',
-        h('label', { class: 'jci-photo-btn' }, [photoLabel, photos]),
-        photoHint
+      sec('Photos', null, [
+        h('div', { class: 'jci-field' }, [
+          h('label', { class: 'jci-photo-btn' }, [photoLabel, photos]),
+          photoHint
+        ]),
+        thumbs
       ]),
-      thumbs,
-      field('Category', category),
-      field('Title', title),
-      h('div', { class: 'jci-grid2' }, [field('Brand or maker', brand), sizeField]),
-      h('div', { class: 'jci-grid2' }, [field('Condition', condition), field('Price', price)]),
-      payout,
-      h('label', { class: 'jci-field' }, [
-        h('span', {}, [isLive ? 'How many left ' : 'Quantity ', h('span', { class: 'jci-hint', text: isLive ? 'How many you still have to sell.' : 'How many you have, if they are all the same.' })]),
-        quantity
+      sec('Basics', null, [
+        h('div', { class: 'jci-cols jci-cols-wide2' }, [field('Category', category), field('Title', title)]),
+        h('div', { class: 'jci-cols' }, [field('Brand or maker', brand), sizeField])
       ]),
-      h('label', { class: 'jci-check' }, [
-        (function () {
-          var box = h('input', { type: 'checkbox', name: 'acceptOffers', value: 'yes', checked: d.acceptOffers });
-          box.addEventListener('change', function () { d.acceptOffers = box.checked; });
-          return box;
-        })(),
-        h('span', {}, ['Take offers ', h('span', { class: 'jci-hint', text: 'Shoppers can offer a lower price. You accept or decline each one. You can change this later.' })])
+      sec('Price & stock', null, [
+        h('div', { class: 'jci-cols jci-cols3' }, [
+          field('Condition', condition),
+          field('Price', price),
+          h('label', { class: 'jci-field' }, [
+            h('span', {}, [isLive ? 'How many left ' : 'Quantity ', h('span', { class: 'jci-hint', text: isLive ? 'How many you still have to sell.' : 'How many you have, if they are all the same.' })]),
+            quantity
+          ])
+        ]),
+        payout,
+        h('label', { class: 'jci-check' }, [
+          (function () {
+            var box = h('input', { type: 'checkbox', name: 'acceptOffers', value: 'yes', checked: d.acceptOffers });
+            box.addEventListener('change', function () { d.acceptOffers = box.checked; });
+            return box;
+          })(),
+          h('span', {}, ['Take offers ', h('span', { class: 'jci-hint', text: 'Shoppers can offer a lower price. You accept or decline each one. You can change this later.' })])
+        ])
       ]),
-      h('label', { class: 'jci-field' }, [
-        h('span', {}, ['Description ', h('span', { class: 'jci-hint', text: 'What it is, how it fits or works, its history, and anything a buyer should know.' })]),
-        description
+      sec('About this item', null, [
+        h('label', { class: 'jci-field' }, [
+          h('span', {}, ['Description ', h('span', { class: 'jci-hint', text: 'What it is, how it fits or works, its history, and anything a buyer should know.' })]),
+          description
+        ]),
+        extras
       ]),
-      extras,
-      h('fieldset', { class: 'jci-fieldset' }, [
-        h('legend', { text: 'Package for shipping' }),
-        h('p', { class: 'jci-hint', style: 'margin:0', text: 'Pack it first, then measure and weigh the package. Shipping is priced from this, so round up if unsure.' }),
+      sec('Shipping', 'Pack it first, then measure and weigh the package. Shipping is priced from this, so round up if unsure.', [
         units,
-        field('Package', parcelType),
-        h('div', { class: 'jci-field' }, [sizeLabel, h('div', { class: 'jci-grid3' }, [length, width, height])]),
-        h('label', { class: 'jci-field' }, [weightLabel, weight])
+        h('div', { class: 'jci-shiprow' }, [
+          field('Package', parcelType),
+          h('div', { class: 'jci-field' }, [sizeLabel, h('div', { class: 'jci-grid3' }, [length, width, height])]),
+          h('label', { class: 'jci-field' }, [weightLabel, weight])
+        ])
       ]),
       h('div', { class: 'jci-actions' }, [
         h('button', { class: 'jci-btn', type: 'submit', disabled: busy, text: busy ? 'Saving\u2026 (photos can take a moment)' : !editing ? 'Send for approval' : editing.stage === 'declined' ? 'Save and send again' : 'Save changes' }),
@@ -777,7 +829,7 @@ export const SELLER_PAGE_LIQUID = String.raw`
     var intro = !editing ? null : h('p', { class: 'jci-muted', text: isLive
       ? 'Changes show on the store as soon as you save. Lower the price and buyers see the old price crossed out.'
       : editing.stage === 'declined' ? 'Fix what the store asked for, then send it again.' : 'It stays waiting for approval with your changes.' });
-    return h('div', { class: 'jci-card' }, [h('h2', { text: editing ? 'Edit item' : 'Post an item' }), intro, form]);
+    return h('div', { class: 'jci-card jci-postcard' }, [h('h2', { text: editing ? 'Edit item' : 'Post an item' }), intro, form]);
   }
 
   var LABELS = { waiting: 'Waiting for approval', live: 'Live', sold: 'Sold', paid: 'Paid', declined: 'Not approved' };
