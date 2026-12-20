@@ -165,18 +165,19 @@ function freeRate(rate) {
 // can always be checked out.
 export async function sellerShippingRates(admin, shop, rate) {
   const { bySku, prices, labelPaidBy } = await shippingData(admin, shop);
+  const anySeller = (rate?.items || []).some((entry) => bySku.has(String(entry.sku || '').trim().toLowerCase()));
+  if (!anySeller) return [];
   if (labelPaidBy === 'seller' || !pricesReady(prices)) return freeRate(rate);
   const lines = (rate?.items || [])
     .filter((entry) => entry.requires_shipping !== false)
-    .map((entry) => {
-      const found = bySku.get(String(entry.sku || '').trim().toLowerCase());
-      return {
-        // Not a known seller item: priced on its own as one package.
-        sellerKey: found?.sellerKey || `product-${entry.product_id}`,
-        size: boxSizeOf(found?.parcel, entry.grams),
-        quantity: entry.quantity,
-      };
-    });
+    .map((entry) => ({ entry, found: bySku.get(String(entry.sku || '').trim().toLowerCase()) }))
+    // Only seller items: the store's own items keep the store's shipping.
+    .filter(({ found }) => found)
+    .map(({ entry, found }) => ({
+      sellerKey: found.sellerKey,
+      size: boxSizeOf(found.parcel, entry.grams),
+      quantity: entry.quantity,
+    }));
   if (!lines.length) return [];
   const { cents, sellers } = quoteCents(lines, prices);
   return [{

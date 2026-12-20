@@ -22,7 +22,15 @@ export function cartDeliveryOptionsTransformRun(input) {
     const hasSellerItem = (group.cartLines || []).some(
       (line) => /** @type {any} */ (line.merchandise)?.product?.hasAnyTag,
     );
-    if (!hasSellerItem) continue;
+    if (!hasSellerItem) {
+      // The store's own items: never offer the seller shipping price.
+      for (const option of group.deliveryOptions || []) {
+        if (option.title === SELLER_OPTION) {
+          operations.push({ deliveryOptionHide: { deliveryOptionHandle: option.handle } });
+        }
+      }
+      continue;
+    }
     const options = group.deliveryOptions || [];
     // Never leave a buyer with no way to check out: only hide the others
     // when the seller option is there.

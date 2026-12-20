@@ -1,0 +1,33 @@
+{
+  "payload": {
+    "export": "cart-delivery-options-transform-run",
+    "target": "cart.delivery-options.transform.run",
+    "input": {
+      "cart": {
+        "deliveryGroups": [
+          {
+            "cartLines": [{ "merchandise": { "product": { "hasAnyTag": false } } }],
+            "deliveryOptions": [
+              { "handle": "free", "title": "Standard" },
+              { "handle": "sellers", "title": "Shipped by the sellers" },
+              { "handle": "express", "title": "Express" }
+            ]
+          },
+          {
+            "cartLines": [{ "merchandise": { "product": { "hasAnyTag": true } } }],
+            "deliveryOptions": [
+              { "handle": "standard2", "title": "Standard" },
+              { "handle": "sellers2", "title": "Shipped by the sellers" }
+            ]
+          }
+        ]
+      }
+    },
+    "output": {
+      "operations": [
+        { "deliveryOptionHide": { "deliveryOptionHandle": "sellers" } },
+        { "deliveryOptionHide": { "deliveryOptionHandle": "standard2" } }
+      ]
+    }
+  }
+}
