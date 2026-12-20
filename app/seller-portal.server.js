@@ -498,7 +498,10 @@ export async function buySellerLabel(admin, handle) {
   } catch (error) {
     if (error.code) throw new SellerError(error.message, 409);
     console.error('Could not buy a seller label', error);
-    if (/access denied|write_orders|buy_shipping_labels|terms of service/i.test(String(error.message))) {
+    if (/terms of service/i.test(String(error.message))) {
+      throw new SellerError("Shopify Shipping's terms haven't been accepted yet. Buy one label yourself in Shopify (open the order and click Create shipping label) to accept them, then try again here.", 403);
+    }
+    if (/access denied|write_orders|buy_shipping_labels/i.test(String(error.message))) {
       throw new SellerError('Shopify did not allow it. Make sure Shopify Shipping is turned on and the app has its new order permission.', 403);
     }
     throw new SellerError(`Shopify could not buy the label: ${error.message}`, 502);
