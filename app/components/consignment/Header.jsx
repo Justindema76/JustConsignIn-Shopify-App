@@ -1,5 +1,7 @@
 /* eslint-disable react/prop-types */
+import { useContext } from 'react';
 import { ArrowLeft } from 'lucide-react';
+import { InSettings } from './InSettings';
 import '../../styles/consignment-global.css';
 import '../../styles/consignment-header.css';
 import '../../styles/jc-brand.css';
@@ -7,6 +9,8 @@ import '../../styles/jc-brand.css';
 // `leading` (e.g. a product photo) sits before the title; `meta` (e.g.
 // price and status badges) sits under it. Both are optional.
 export default function Header({ eyebrow, title, onBack = null, action = null, leading = null, meta = null }) {
+  // Inside Settings the Settings title is already on the page.
+  if (useContext(InSettings)) return action ? <div className="consignment-header-action settings-embedded-action">{action}</div> : null;
   return (
     <div className="consignment-header">
       <div className="consignment-header-row">

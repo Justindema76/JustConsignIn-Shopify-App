@@ -17,10 +17,10 @@ const ROUTE_VIEWS = {
   "/app/seller-orders": "sellerOrders",
   "/app/offers": "offers",
   "/app/questions": "questions",
-  "/app/menu": "storeMenu",
-  "/app/social": "social",
-  "/app/plans": "plans",
   "/app/settings": "settings",
+  "/app/settings/plans": "settings",
+  "/app/settings/menu": "settings",
+  "/app/settings/social": "settings",
 };
 
 import {

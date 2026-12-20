@@ -246,8 +246,8 @@ export default function SocialPostPanel({ item, disabled = false, embedded = fal
   const [error, setError] = useState('');
 
   const socialSettingsHref = typeof window === 'undefined'
-    ? '/app/social'
-    : `/app/social${window.location.search || ''}`;
+    ? '/app/settings/social'
+    : `/app/settings/social${window.location.search || ''}`;
 
   const channels = useMemo(
     () => (connection?.channels || []).filter((channel) => {

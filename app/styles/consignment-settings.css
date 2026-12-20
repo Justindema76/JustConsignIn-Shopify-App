@@ -22,3 +22,11 @@
   .settings-plans { grid-template-columns: 1fr; }
 }
 .settings-layout .consignment-settings-shell.settings-panel { max-width: none; margin: 0; }
+
+/* Pages shown inside Settings sit in the right-hand panel. */
+.settings-panel > .consignment > .consignment-body,
+.settings-panel .consignment-body { padding: 0; }
+.settings-panel > .consignment { min-height: 0; background: none; }
+.settings-panel .pricing-page { background: none; }
+.settings-panel .pricing-wrap { padding: 0; max-width: none; }
+.settings-embedded-action { display: flex; justify-content: flex-end; margin-bottom: 12px; }

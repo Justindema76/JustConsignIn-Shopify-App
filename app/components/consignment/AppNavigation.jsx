@@ -43,9 +43,9 @@ export const NAV_GROUPS = [
     { key: 'reports', label: 'Reports', icon: TrendingUp, hint: 'Totals over time' },
   ] },
   { key: 'store', label: 'Store', icon: Store, pages: [
-    { key: 'storeMenu', label: 'Store menu', icon: Menu, route: '/app/menu', hint: 'Categories in the ☰ menu on your store' },
-    { key: 'social', label: 'Social media', icon: Megaphone, route: '/app/social', hint: 'Posts about your items' },
-    { key: 'plans', label: 'Plan', icon: BadgeDollarSign, route: '/app/plans', hint: 'Your JustConsignIn plan' },
+    { key: 'storeMenu', label: 'Store menu', icon: Menu, route: '/app/settings/menu', hint: 'Categories in the ☰ menu on your store' },
+    { key: 'social', label: 'Social media', icon: Megaphone, route: '/app/settings/social', hint: 'Posts about your items' },
+    { key: 'plans', label: 'Plan', icon: BadgeDollarSign, route: '/app/settings/plans', hint: 'Your JustConsignIn plan' },
     { key: 'settings', label: 'Settings', icon: Settings, route: '/app/settings', hint: 'Commission, locations and the seller program' },
   ] },
 ];
