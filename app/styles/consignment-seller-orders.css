@@ -40,3 +40,14 @@
 .so-card-body { padding: 12px 14px; display: grid; gap: 4px; }
 .so-card-title { font-size: 15px; }
 @media (max-width: 700px) { .so-stats { grid-template-columns: repeat(2, 1fr); } }
+
+/* Offers: same cards, with the offer price up front. */
+.offer-list { display: grid; gap: 12px; }
+.offer-card { display: grid; grid-template-columns: 72px 1fr; gap: 16px; background: var(--card, #fff); border: 1px solid var(--line, #e6e3f0); border-radius: 16px; padding: 16px 18px; }
+.offer-card .so-photo { width: 72px; height: 72px; }
+.offer-card .so-main { gap: 6px; }
+.offer-price { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.offer-price b { font-size: 22px; font-weight: 900; color: #6d28d9; }
+.offer-price span { color: var(--muted, #6b6785); font-size: 13px; }
+.offer-note { margin: 0; font-style: italic; font-size: 14px; }
+.offer-who { background: rgba(109, 40, 217, 0.05); border-radius: 8px; padding: 6px 10px; }
