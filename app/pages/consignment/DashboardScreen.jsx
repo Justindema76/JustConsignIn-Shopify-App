@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 
 import { Header, MetricCard } from '../../components/consignment/SharedPieces';
+import { NAV_GROUPS } from '../../components/consignment/AppNavigation';
 import {
   EXPIRY_FILTERS,
   expiryFilterCount,
@@ -45,6 +46,51 @@ function soldWithinPeriod(item, period, now = new Date()) {
   return soldDate >= start && soldDate <= end;
 }
 
+// Every other page, one click from the Dashboard. Seller pages come with the
+// Marketplace plan; on other plans they show greyed with a link to the plans.
+const HUB = [
+  { key: 'sellers', title: 'Needs you', marketplaceOnly: true },
+  { key: 'store', title: 'Your store', marketplaceOnly: false },
+];
+
+function DashboardHub({ activePlan, approvalsCount, onNavigate }) {
+  const hasMarketplace = activePlan === 'MARKETPLACE';
+  return (
+    <section className="consignment-dashboard-hub">
+      <h2>Everything in one place</h2>
+      {HUB.map((row) => {
+        const group = NAV_GROUPS.find((entry) => entry.key === row.key);
+        const locked = row.marketplaceOnly && !hasMarketplace;
+        return (
+          <div key={row.key}>
+            <p className="consignment-dashboard-hub-label">{row.title}</p>
+            <div className="consignment-dashboard-hub-grid">
+              {(group?.pages || []).map((page) => {
+                const Icon = page.icon;
+                const count = !locked && page.key === 'approvals' ? approvalsCount : 0;
+                return (
+                  <button
+                    key={page.key}
+                    type="button"
+                    className={`consignment-dashboard-hub-tile${locked ? ' locked' : ''}${count ? ' hot' : ''}`}
+                    onClick={() => onNavigate(locked ? 'plans' : page.key)}
+                  >
+                    {count > 0 && <span className="consignment-dashboard-hub-count">{count}</span>}
+                    <span className="consignment-dashboard-hub-icon"><Icon size={18} /></span>
+                    <strong>{page.label}</strong>
+                    <span>{page.hint}</span>
+                    {locked && <span className="consignment-dashboard-hub-lock">Marketplace plan · See plans</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
 export default function DashboardScreen({
   consignors,
   items,
@@ -54,6 +100,8 @@ export default function DashboardScreen({
   onNewItem,
   onImport,
   onExport,
+  activePlan = null,
+  approvalsCount = 0,
 }) {
   const [period, setPeriod] = useState('month');
 
@@ -163,6 +211,8 @@ export default function DashboardScreen({
           <MetricCard icon={TrendingUp} label="Sales" value={money(totalSales)} note={`${periodSoldItems.length} sold items · ${PERIODS.find((entry) => entry.value === period)?.label}`} onClick={() => navigateWithPageFilter('sales', { period })} />
           <MetricCard icon={CircleDollarSign} label="Payouts due" value={money(amountDue)} note={`${unpaidSales.length} unpaid sales`} onClick={() => onNavigate('payouts')} />
         </div>
+
+        <DashboardHub activePlan={activePlan} approvalsCount={approvalsCount} onNavigate={onNavigate} />
 
         <section className="consignment-card consignment-dashboard-expiry">
           <div className="consignment-section-title">

@@ -543,6 +543,8 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
           onNewItem={startNewItem}
           onImport={() => startImport('consignors', 'dashboard')}
           onExport={() => exportConsignors(consignors)}
+          activePlan={activePlan}
+          approvalsCount={approvalsCount}
         />
       )}
       {ready && view === 'home' && (
