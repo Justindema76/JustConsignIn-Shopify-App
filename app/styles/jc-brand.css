@@ -1,0 +1,237 @@
+/* ============================================================================
+   JustConsignIn brand look for the admin app, matching the store and the
+   seller pages: purple, a blue-purple-pink gradient, Montserrat headings,
+   Open Sans text. Loaded after the older styles, so it wins.
+   ============================================================================ */
+@import url("https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,600;0,700;0,800;0,900;1,800;1,900&family=Open+Sans:wght@400;500;600;700&display=swap");
+
+html .consignment {
+  --bg: #f7f5fc;
+  --surface: #ffffff;
+  --surface-subtle: #faf8ff;
+  --ink: #14162b;
+  --muted: #5e6178;
+  --green: #5b2fd6;
+  --green-dark: #3d1ca8;
+  --green-soft: #efe9ff;
+  --line: #e7e2f3;
+  --pink: #e8399a;
+  --jc-gradient: linear-gradient(90deg, #5b2fd6, #e8399a);
+  --jc-gradient-wide: linear-gradient(120deg, #1fa2e8, #5b2fd6 55%, #e8399a);
+  --button-radius: 8px;
+  --action-bar-bg: rgba(247, 245, 252, 0.96);
+  font-family: "Open Sans", system-ui, sans-serif;
+}
+
+html[data-consignment-theme="dark"] body .consignment {
+  --bg: #12101c;
+  --surface: #1c1930;
+  --surface-subtle: #171428;
+  --ink: #f3f1fb;
+  --muted: #b1acc8;
+  --green: #a68bff;
+  --green-dark: #cbbcff;
+  --green-soft: #2a2250;
+  --line: #352f52;
+  --action-bar-bg: rgba(18, 16, 28, 0.96);
+}
+
+/* Headings like the store: Montserrat, heavy. */
+html .consignment h1,
+html .consignment h2,
+html .consignment h3,
+html .consignment-title,
+html .consignment-section-title h2 {
+  font-family: Montserrat, system-ui, sans-serif !important;
+  letter-spacing: -0.01em;
+}
+html .consignment-title {
+  font-weight: 900 !important;
+  font-style: italic;
+  font-size: 26px;
+}
+html .consignment-eyebrow {
+  color: var(--pink) !important;
+  font-family: Montserrat, system-ui, sans-serif;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+html .consignment-section-title h2 { font-weight: 800; }
+
+/* Cards: rounder, soft purple shadow. */
+html .consignment-card,
+html .consignment-metric,
+html .consignment .consignment-panel {
+  border-radius: 12px;
+  border-color: var(--line);
+  box-shadow: 0 1px 2px rgba(20, 22, 43, 0.04), 0 6px 18px rgba(91, 47, 214, 0.05);
+}
+html .consignment-metric:hover {
+  border-color: #cfc3f5;
+  box-shadow: 0 10px 26px rgba(91, 47, 214, 0.12);
+}
+html .consignment-metric-value {
+  font-family: Montserrat, system-ui, sans-serif;
+  font-weight: 900;
+  font-style: italic;
+  color: var(--green);
+}
+html .consignment-metric-icon {
+  border-radius: 10px;
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+/* Main buttons: the store's gradient, like "Post my item". */
+html .consignment-btn {
+  background: var(--jc-gradient);
+  font-family: Montserrat, system-ui, sans-serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  box-shadow: 0 6px 16px rgba(91, 47, 214, 0.22);
+}
+html .consignment-btn:hover { filter: brightness(1.06); }
+html .consignment-btn:active { background: var(--jc-gradient); filter: brightness(0.94); }
+html .consignment-btn.secondary {
+  background: var(--surface);
+  color: var(--green-dark);
+  border: 1.5px solid #d9cff7;
+  box-shadow: none;
+}
+html .consignment-btn.secondary:hover { border-color: var(--green); filter: none; }
+html .consignment-btn.danger { background: var(--danger); box-shadow: none; }
+
+html .consignment input:focus,
+html .consignment select:focus,
+html .consignment textarea:focus {
+  outline: 2px solid var(--green);
+  outline-offset: 0;
+  border-color: var(--green);
+}
+
+/* ---------------------------------------------------------------------------
+   App menu: five groups on top, the group's pages underneath.
+   --------------------------------------------------------------------------- */
+html .consignment-main-nav { display: none; }
+html .jc-route-nav { min-height: 0; display: block; }
+html .jc-nav {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 4px 14px rgba(20, 22, 43, 0.04);
+}
+html .jc-nav::before {
+  content: "";
+  display: block;
+  height: 4px;
+  background: var(--jc-gradient-wide);
+}
+html .jc-nav-top {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 10px 24px;
+}
+html .jc-nav-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: Montserrat, system-ui, sans-serif;
+  font-weight: 800;
+  font-style: italic;
+  font-size: 17px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+html .jc-nav-brand b {
+  font-weight: 900;
+  background: var(--jc-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+html .jc-nav-mark {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--jc-gradient-wide);
+  color: #fff;
+  font-weight: 900;
+  font-style: italic;
+  font-size: 18px;
+}
+html .jc-nav-groups {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+html .jc-nav-group,
+html .jc-nav-page {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-family: Montserrat, system-ui, sans-serif;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+html .jc-nav-group {
+  padding: 9px 14px;
+  border-radius: 999px;
+  font-size: 14px;
+}
+html .jc-nav-group:hover { background: var(--green-soft); color: var(--green-dark); }
+html .jc-nav-group.active {
+  background: var(--jc-gradient);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(91, 47, 214, 0.25);
+}
+html .jc-nav-pages {
+  display: flex;
+  gap: 2px;
+  padding: 0 24px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-subtle);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+html .jc-nav-pages::-webkit-scrollbar { display: none; }
+html .jc-nav-page {
+  padding: 11px 12px 9px;
+  font-size: 13px;
+  border-bottom: 3px solid transparent;
+}
+html .jc-nav-page:hover { color: var(--ink); }
+html .jc-nav-page.active {
+  color: var(--green);
+  border-bottom-color: var(--pink);
+}
+html .jc-nav-count {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--pink);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-grid;
+  place-items: center;
+}
+html .jc-nav-group.active .jc-nav-count { background: #fff; color: var(--pink); }
+
+@media (max-width: 760px) {
+  html .jc-nav-top { padding: 8px 12px; gap: 8px; }
+  html .jc-nav-brand span:last-child { display: none; }
+  html .jc-nav-groups { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  html .jc-nav-groups::-webkit-scrollbar { display: none; }
+  html .jc-nav-group { padding: 8px 11px; font-size: 13px; }
+  html .jc-nav-pages { padding: 0 8px; }
+}

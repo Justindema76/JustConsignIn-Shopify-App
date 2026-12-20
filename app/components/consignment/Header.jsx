@@ -3,6 +3,7 @@ import { Moon, Sun, ArrowLeft } from 'lucide-react';
 import { useOutletContext } from 'react-router';
 import '../../styles/consignment-global.css';
 import '../../styles/consignment-header.css';
+import '../../styles/jc-brand.css';
 
 // `leading` (e.g. a product photo) sits before the title; `meta` (e.g.
 // price and status badges) sits under it. Both are optional.

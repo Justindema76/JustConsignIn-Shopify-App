@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types, jsx-a11y/label-has-associated-control */
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import {
   X,
   Loader2,
@@ -50,7 +50,7 @@ import './styles/shopify-file-picker.css';
    Shared filter/search/view styles: ./styles/consignment-filter-bar.css
    ============================================================================ */
 import { money } from './lib/consignmentHelpers';
-import AppNavigation from './components/consignment/AppNavigation';
+import AppNavigation, { navPage } from './components/consignment/AppNavigation';
 import { exportConsignors } from './lib/csv';
 import ChooseConsignorScreen from './pages/consignment/ChooseConsignorScreen';
 import CreatePayoutScreen from './pages/consignment/CreatePayoutScreen';
@@ -68,6 +68,12 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
   // The Shopify and Marketplace plans both include Shopify products.
   const tier2Enabled = activePlan === 'TIER2' || activePlan === 'MARKETPLACE';
   const routerNavigate = useNavigate();
+  const location = useLocation();
+  // Opening /app?view=<key> from another page's menu or Shopify's sidebar.
+  useEffect(() => {
+    const asked = new URLSearchParams(location.search).get('view');
+    if (asked && navPage(asked) && !navPage(asked).route) setView(asked);
+  }, [location.key]); // eslint-disable-line react-hooks/exhaustive-deps
   const [ready, setReady] = useState(false);
   const [consignors, setConsignors] = useState([]);
   const [items, setItems] = useState([]);
@@ -83,7 +89,12 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
     locations: [],
     enabledLocationIds: [],
   });
-  const [view, setView] = useState('dashboard');
+  // Other pages' menus open a screen here with /app?view=<key>.
+  const [view, setView] = useState(() => {
+    if (typeof window === 'undefined') return 'dashboard';
+    const asked = new URLSearchParams(window.location.search).get('view');
+    return asked && navPage(asked) && !navPage(asked).route ? asked : 'dashboard';
+  });
   const [activeId, setActiveId] = useState(null);
   const [activeItemId, setActiveItemId] = useState(null);
   const [query, setQuery] = useState('');
@@ -439,10 +450,8 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
   function navigate(viewName) {
     setError('');
     // Seller orders (items sellers ship themselves) has its own screen.
-    if (viewName === 'sellerOrders') { routerNavigate('/app/seller-orders'); return; }
-    if (viewName === 'offers') { routerNavigate('/app/offers'); return; }
-    if (viewName === 'questions') { routerNavigate('/app/questions'); return; }
-    if (viewName === 'storeMenu') { routerNavigate('/app/menu'); return; }
+    const page = navPage(viewName);
+    if (page?.route) { routerNavigate(page.route); return; }
     setView(viewName);
   }
   function openConsignor(id) {

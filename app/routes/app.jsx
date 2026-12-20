@@ -7,8 +7,21 @@ import {
 import {
   Outlet,
   useLoaderData,
+  useLocation,
   useRouteError,
 } from "react-router";
+import AppNavigation from "../components/consignment/AppNavigation";
+
+// The pages with their own address, for the app menu on each.
+const ROUTE_VIEWS = {
+  "/app/seller-orders": "sellerOrders",
+  "/app/offers": "offers",
+  "/app/questions": "questions",
+  "/app/menu": "storeMenu",
+  "/app/social": "social",
+  "/app/plans": "plans",
+  "/app/settings": "settings",
+};
 
 import {
   boundary,
@@ -82,6 +95,8 @@ export default function App() {
   const {
     apiKey,
   } = useLoaderData();
+  const location = useLocation();
+  const routeView = ROUTE_VIEWS[location.pathname.replace(/\/$/, "")];
 
   const [
     theme,
@@ -187,35 +202,20 @@ export default function App() {
       apiKey={apiKey}
     >
 
+      {/* Shopify's sidebar: the same five groups as the app's own menu. */}
       <s-app-nav>
-
-        <s-link href="/app/seller-orders">
-          Seller orders
-        </s-link>
-        <s-link href="/app/offers">
-          Offers
-        </s-link>
-        <s-link href="/app/questions">
-          Questions
-        </s-link>
-        <s-link href="/app/menu">
-          Store menu
-        </s-link>
-
-        <s-link href="/app/social">
-          Social Media
-        </s-link>
-
-        <s-link href="/app/plans">
-          Pricing
-        </s-link>
-
-        <s-link href="/app/settings">
-          Settings
-        </s-link>
-
+        <s-link href="/app?view=approvals">Sellers</s-link>
+        <s-link href="/app?view=items">Stock</s-link>
+        <s-link href="/app?view=sales">Money</s-link>
+        <s-link href="/app/menu">Store</s-link>
+        <s-link href="/app/settings">Settings</s-link>
       </s-app-nav>
 
+      {routeView && (
+        <div className="consignment jc-route-nav">
+          <AppNavigation view={routeView} />
+        </div>
+      )}
 
       <Outlet
         context={{
