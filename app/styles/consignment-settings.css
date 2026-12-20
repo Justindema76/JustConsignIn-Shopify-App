@@ -21,3 +21,4 @@
   .settings-nav { position: static; }
   .settings-plans { grid-template-columns: 1fr; }
 }
+.settings-layout .consignment-settings-shell.settings-panel { max-width: none; margin: 0; }
