@@ -64,6 +64,10 @@ import IntakeScreen from './pages/consignment/IntakeScreen';
 
 /* ---------- screens ---------- */
 
+function onApprovePage(pathname) {
+  return /\/app\/approve\/?$/.test(String(pathname || ''));
+}
+
 export default function ConsignmentIntakeApp({ activePlan = null }) {
   // The Shopify and Marketplace plans both include Shopify products.
   const tier2Enabled = activePlan === 'TIER2' || activePlan === 'MARKETPLACE';
@@ -71,6 +75,7 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
   const location = useLocation();
   // Opening /app?view=<key> from another page's menu or Shopify's sidebar.
   useEffect(() => {
+    if (onApprovePage(location.pathname)) { setView('approvals'); return; }
     const asked = new URLSearchParams(location.search).get('view');
     if (asked && navPage(asked) && !navPage(asked).route) setView(asked);
   }, [location.key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -92,6 +97,7 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
   // Other pages' menus open a screen here with /app?view=<key>.
   const [view, setView] = useState(() => {
     if (typeof window === 'undefined') return 'dashboard';
+    if (onApprovePage(window.location.pathname)) return 'approvals';
     const asked = new URLSearchParams(window.location.search).get('view');
     return asked && navPage(asked) && !navPage(asked).route ? asked : 'dashboard';
   });
@@ -452,6 +458,9 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
     // Seller orders (items sellers ship themselves) has its own screen.
     const page = navPage(viewName);
     if (page?.route) { routerNavigate(page.route); return; }
+    // Keep the address in step so Shopify's sidebar lights up the right item.
+    if (viewName === 'approvals' && !onApprovePage(location.pathname)) { routerNavigate('/app/approve'); return; }
+    if (viewName !== 'approvals' && onApprovePage(location.pathname)) { routerNavigate(`/app?view=${viewName}`); return; }
     setView(viewName);
   }
   function openConsignor(id) {

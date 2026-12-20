@@ -60,7 +60,7 @@ export function navPage(key) {
 export function navHref(key) {
   const page = navPage(key);
   if (!page) return '/app';
-  return page.route || (key === 'dashboard' ? '/app' : `/app?view=${key}`);
+  return page.route || (key === 'dashboard' ? '/app' : key === 'approvals' ? '/app/approve' : `/app?view=${key}`);
 }
 
 // The original flow only. Approve, Seller orders, Offers, Questions, Store
