@@ -8,6 +8,7 @@ import Header from '../components/consignment/Header';
 import { OfferError, allOffers, decideOffer } from '../offers.server';
 import '../styles/consignment-global.css';
 import '../styles/consignment-approvals.css';
+import '../styles/consignment-filter-bar.css';
 import '../styles/consignment-seller-orders.css';
 
 // Every offer shoppers made. Online sellers answer offers on their own items

@@ -8,6 +8,7 @@ import { buySellerLabel, getSellerOrders, setLabelCost } from '../seller-portal.
 import { ensureOrderWebhook } from '../order-sync.server';
 import '../styles/consignment-global.css';
 import '../styles/consignment-approvals.css';
+import '../styles/consignment-filter-bar.css';
 import '../styles/consignment-seller-orders.css';
 import { Grid3X3, List } from 'lucide-react';
 

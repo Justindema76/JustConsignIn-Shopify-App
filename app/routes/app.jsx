@@ -80,17 +80,6 @@ const THEME_STORAGE_KEY =
   "justconsignin-theme";
 
 
-function isThemePreference(
-  value,
-) {
-  return (
-    value === "system" ||
-    value === "light" ||
-    value === "dark"
-  );
-}
-
-
 export default function App() {
   const {
     apiKey,
@@ -98,102 +87,14 @@ export default function App() {
   const location = useLocation();
   const routeView = ROUTE_VIEWS[location.pathname.replace(/\/$/, "")];
 
-  const [
-    theme,
-    setTheme,
-  ] = useState(
-    "system",
-  );
-
-  const [
-    themeReady,
-    setThemeReady,
-  ] = useState(false);
-
-  const [
-    resolvedTheme,
-    setResolvedTheme,
-  ] = useState("light");
-
-
+  // The app is always light. Dark mode was taken out.
+  const theme = "light";
+  const resolvedTheme = "light";
+  const setTheme = () => {};
   useEffect(() => {
-    const savedTheme =
-      window.localStorage.getItem(
-        THEME_STORAGE_KEY,
-      );
-
-    if (
-      isThemePreference(
-        savedTheme,
-      )
-    ) {
-      setTheme(
-        savedTheme,
-      );
-    }
-
-    setThemeReady(true);
+    document.documentElement.dataset.consignmentTheme = "light";
+    window.localStorage.removeItem(THEME_STORAGE_KEY);
   }, []);
-
-
-  useEffect(() => {
-    if (!themeReady) {
-      return undefined;
-    }
-
-    window.localStorage.setItem(
-      THEME_STORAGE_KEY,
-      theme,
-    );
-
-    const systemTheme =
-      window.matchMedia(
-        "(prefers-color-scheme: dark)",
-      );
-
-
-    function applyTheme() {
-      const nextResolvedTheme =
-        theme === "system"
-          ? systemTheme.matches
-            ? "dark"
-            : "light"
-          : theme;
-
-      document.documentElement
-        .dataset
-        .consignmentTheme =
-        nextResolvedTheme;
-
-      setResolvedTheme(
-        nextResolvedTheme,
-      );
-    }
-
-
-    applyTheme();
-
-
-    if (
-      theme === "system"
-    ) {
-      systemTheme.addEventListener(
-        "change",
-        applyTheme,
-      );
-    }
-
-
-    return () => {
-      systemTheme.removeEventListener(
-        "change",
-        applyTheme,
-      );
-    };
-  }, [
-    theme,
-    themeReady,
-  ]);
 
 
   return (
