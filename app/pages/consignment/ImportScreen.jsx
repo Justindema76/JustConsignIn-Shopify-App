@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { Download, FileUp, Loader2 } from 'lucide-react';
 import Header from '../../components/consignment/Header';
 import { parseCsv } from '../../lib/csv';
-import { removeOrphanDemoProducts } from '../../consignmentApi';
 
 export default function ImportScreen({
   kind,
@@ -37,12 +36,6 @@ export default function ImportScreen({
     link.download = `${kind}-import-template.csv`;
     link.click();
     URL.revokeObjectURL(url);
-  }
-  async function loadDemo() {
-    const response = await fetch('/demo-restore.csv');
-    setRows(parseCsv(await response.text()));
-    setFileName('demo-restore.csv');
-    setLocalError('');
   }
   async function chooseFile(event) {
     const file = event.target.files?.[0];
@@ -101,22 +94,6 @@ export default function ImportScreen({
             <span>{fileName || 'Choose CSV file'}</span>
             <input type="file" accept=".csv,text/csv" onChange={chooseFile} />
           </label>
-          {isConsignors && (
-            <button className="consignment-btn secondary" onClick={loadDemo}>
-              Load demo sellers
-            </button>
-          )}
-          {isConsignors && (
-            <button
-              className="consignment-btn secondary"
-              onClick={async () => {
-                const result = await removeOrphanDemoProducts();
-                setLocalError(`Removed ${result.removed} duplicate demo products.`);
-              }}
-            >
-              Remove duplicate demo products
-            </button>
-          )}
           <div className="consignment-import-help">
             Nothing is imported until you review the count and press Import.
           </div>
