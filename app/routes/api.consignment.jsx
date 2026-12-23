@@ -2074,6 +2074,19 @@ export async function action({ request }) {
       return Response.json({ imported: itemsImported, itemsImported });
     }
 
+    if (request.method === 'DELETE' && body.operation === 'removeOrphanDemoProducts') {
+      // Deletes demo-tagged Shopify products that no app item links to.
+      const linked = new Set(current.items.map((item) => item.shopifyProductId).filter(Boolean));
+      const found = await adminGraphql(admin, `{ products(first: 250, query: "tag:demo") { nodes { id } } }`);
+      let removed = 0;
+      for (const node of found.products?.nodes || []) {
+        if (linked.has(node.id)) continue;
+        await adminGraphql(admin, PRODUCT_DELETE_MUTATION, { input: { id: node.id } });
+        removed += 1;
+      }
+      return Response.json({ removed });
+    }
+
     if (request.method === 'DELETE' && body.operation === 'deleteConsignor') {
       const consignor = current.consignors.find((entry) => entry.id === body.consignorId);
       if (!consignor) {

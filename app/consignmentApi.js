@@ -203,3 +203,7 @@ export function approveSellerItem(itemId, item) {
 export function declineSellerItem(itemId, reason) {
   return request('POST', { operation: 'declineSubmission', itemId, reason });
 }
+
+export function removeOrphanDemoProducts() {
+  return request('DELETE', { operation: 'removeOrphanDemoProducts' });
+}
