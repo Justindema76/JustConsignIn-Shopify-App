@@ -639,41 +639,40 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
             onBack={() => setView('dashboard')}
           />
           <div className="consignment-body">
-            <div className="consignment-form-shell">
-              <section className="consignment-form-section">
-                <div
-                  className="consignment-form-section-body"
-                  style={{ display: 'grid', gap: 12 }}
-                >
-                  <button
-                    className="consignment-btn"
-                    type="button"
-                    onClick={() => {
-                      if (!consignors.length) {
-                        startNewConsignor('intake', 'chooseItemType');
-                        return;
-                      }
-                      setView('chooseConsignor');
-                    }}
-                  >
-                    <Users size={16} /> Consignment Item
-                  </button>
-                  <button
-                    className="consignment-btn"
-                    type="button"
-                    onClick={() => setView('shopifyProduct')}
-                  >
-                    <ShoppingBag size={16} /> Shopify Product
-                  </button>
-                  <button
-                    className="consignment-btn secondary"
-                    type="button"
-                    onClick={() => setView('existingProductMetaPost')}
-                  >
-                    <PackageSearch size={16} /> Post Existing Shopify Product
-                  </button>
-                </div>
-              </section>
+            <div className="item-type-grid">
+              <button className="item-type-card" type="button" onClick={() => {
+                  if (!consignors.length) {
+                    startNewConsignor('intake', 'chooseItemType');
+                    return;
+                  }
+                  setView('chooseConsignor');
+                }}>
+                <span className="item-type-icon"><Users size={24} /></span>
+                <span className="item-type-title">Consignment Item</span>
+                <span className="item-type-text">
+                  Take in an item you&apos;re selling for someone else. Pick the consignor, add the item
+                  details, and track the sale and what you owe them.
+                </span>
+                <span className="consignment-btn item-type-go">Add consignment item</span>
+              </button>
+              <button className="item-type-card" type="button" onClick={() => setView('shopifyProduct')}>
+                <span className="item-type-icon"><ShoppingBag size={24} /></span>
+                <span className="item-type-title">Shopify Product</span>
+                <span className="item-type-text">
+                  Add something your store owns. Enter the photos, price and details, and it&apos;s
+                  created in Shopify with no consignor or payout.
+                </span>
+                <span className="consignment-btn item-type-go">Add Shopify product</span>
+              </button>
+              <button className="item-type-card" type="button" onClick={() => setView('existingProductMetaPost')}>
+                <span className="item-type-icon"><PackageSearch size={24} /></span>
+                <span className="item-type-title">Post Existing Shopify Product</span>
+                <span className="item-type-text">
+                  Share a product that&apos;s already in your store. Find it, write a caption, and post it
+                  to Facebook and Instagram with the product tagged.
+                </span>
+                <span className="consignment-btn item-type-go">Choose a product to post</span>
+              </button>
             </div>
           </div>
         </>
