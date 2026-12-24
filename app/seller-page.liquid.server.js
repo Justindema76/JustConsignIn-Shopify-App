@@ -179,22 +179,29 @@ export const SELLER_PAGE_LIQUID = String.raw`
   .jci-dash-main, .jci-dash-side { display: grid; gap: 16px; align-content: start; }
   .jci-dash .jci-card { margin: 0; }
   .jci-list { padding: 0; overflow: hidden; }
-  .jci-list-top { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid #ece9f6; }
+  .jci-list-top { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 18px 24px; border-bottom: 1px solid #ece9f6; }
   .jci-list-top h2 { margin: 0; font-style: italic; font-weight: 900; }
   .jci-list-top .jci-chips { margin: 0; }
   .jci-list-head { display: none; }
   .jci-list .jci-items { gap: 0; }
-  .jci-list .jci-item { row-gap: 2px; padding: 14px 20px; }
+  .jci-list .jci-item { row-gap: 2px; padding: 18px 24px; }
+  .jci-i-ship .jci-link { min-height: 0; padding: 0; justify-self: start; }
+  .jci-list .jci-ship { gap: 4px; }
+  .jci-list .jci-shipform { gap: 10px; }
   .jci-list .jci-item:first-child { border-top: 0; }
   .jci-list .jci-item.urgent { border: 0; border-radius: 0; background: #fffaf0; box-shadow: inset 4px 0 0 #e8399a; }
   .jci-list .jci-item > :not(img):not(.jci-noimg) { grid-column: 2; }
   .jci-list .jci-item > img, .jci-list .jci-item > .jci-noimg { grid-row: span 5; }
-  .jci-list > .jci-muted { padding: 16px 20px; margin: 0; }
-  .jci-i-acts .jci-actions { margin-top: 2px; }
-  .jci-side-card .jci-shophead { border: 0; border-radius: 0; margin: -24px -24px 0; }
-  .jci-side-card .jci-shophead-body { flex-direction: column; align-items: flex-start; gap: 0; padding: 0; }
-  .jci-side-card .jci-shophead-bio { -webkit-line-clamp: 4; }
-  .jci-side-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+  .jci-list > .jci-muted { padding: 18px 24px; margin: 0; }
+  .jci-i-acts .jci-actions { margin-top: 2px; gap: 4px 14px; }
+  .jci-i-acts .jci-link { display: inline-flex; align-items: center; min-height: 36px; padding: 0; line-height: 1.3; }
+  .jci-i-acts:empty { display: none; }
+  .jci-side-card { padding: 0 24px 24px; overflow: hidden; }
+  .jci-side-card .jci-shophead { border: 0; border-radius: 0; margin: 0 -24px; }
+  .jci-side-card .jci-shophead-body { flex-direction: column; align-items: flex-start; gap: 0; padding: 0 24px; }
+  .jci-side-card .jci-shophead-text { gap: 8px; }
+  .jci-side-card .jci-shophead-bio { -webkit-line-clamp: 7; }
+  .jci-side-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 20px; }
   .jci-side-btns .jci-btn { padding: 0 10px; min-height: 42px; font-size: 12px; }
   .jci-side-btns .jci-wide-btn { grid-column: 1 / -1; }
   /* Post / Edit item form: compact, in sections. */
@@ -235,26 +242,31 @@ export const SELLER_PAGE_LIQUID = String.raw`
     .jci-stats { grid-template-columns: 1fr 1fr; }
     .jci-stat-ship { grid-column: 1 / -1; }
     .jci-stat b { font-size: 22px; }
-    .jci-side-card .jci-shophead { margin: -18px -14px 0; }
-    .jci-list .jci-item { padding: 14px; }
-    .jci-list-top { padding: 14px; }
+    .jci-side-card { padding: 0 18px 18px; }
+    .jci-side-card .jci-shophead { margin: 0 -18px; }
+    .jci-side-card .jci-shophead-body { padding: 0 18px; }
+    .jci-list .jci-item { padding: 16px 18px; }
+    .jci-list-top { padding: 16px 18px; }
   }
   @media (min-width: 1100px) {
     .jci-stats.has-ship { grid-template-columns: 1.35fr repeat(4, minmax(0, 1fr)); }
-    .jci-dash { grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; align-items: start; }
+  }
+  @media (min-width: 1240px) {
+    .jci-dash { grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; }
     .jci-dash-side { position: sticky; top: 16px; }
   }
   @media (min-width: 900px) {
-    .jci-list-head { display: grid; grid-template-columns: 64px minmax(0, 2.2fr) 150px minmax(0, 1.4fr) minmax(170px, auto); gap: 16px; padding: 10px 20px; background: #f7f6fb; font-size: 12px; font-weight: 700; color: #5a5d75; }
+    .jci-list-head { display: grid; grid-template-columns: 64px minmax(0, 1.5fr) 156px minmax(0, 1fr) 252px; gap: 16px; padding: 12px 24px; background: #f7f6fb; font-size: 12px; font-weight: 700; color: #5a5d75; }
     .jci-list-head span:last-child { text-align: right; }
-    .jci-list .jci-item { grid-template-columns: 64px minmax(0, 2.2fr) 150px minmax(0, 1.4fr) minmax(170px, auto); gap: 4px 16px; align-items: center; }
+    .jci-list .jci-item { grid-template-columns: 64px minmax(0, 1.5fr) 156px minmax(0, 1fr) 252px; gap: 4px 16px; align-items: center; }
     .jci-list .jci-item > :not(img):not(.jci-noimg) { grid-column: auto; }
     .jci-list .jci-item > img, .jci-list .jci-item > .jci-noimg { grid-row: auto; width: 64px; height: 64px; }
     .jci-list .jci-item > * { min-width: 0; }
     .jci-list .jci-item > .jci-i-ship.jci-i-ship { grid-column: 2 / -1; grid-row: 2; }
     .jci-i-acts .jci-actions { justify-content: flex-end; gap: 4px 14px; margin: 0; }
+    .jci-list .jci-item > .jci-i-money.jci-i-money:has(+ .jci-i-acts:empty) { grid-column: span 2; }
     .jci-i-status .jci-badge { margin-top: 0; margin-bottom: 4px; }
-    .jci-shipform { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.2fr) auto; align-items: end; gap: 12px; padding: 14px; margin-top: 6px; border: 1px solid #ece9f6; border-radius: 10px; background: #fff; }
+    .jci-shipform { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.2fr) auto; align-items: end; gap: 12px; padding: 18px; margin-top: 10px; border: 1px solid #ece9f6; border-radius: 10px; background: #fff; }
     .jci-shipform .jci-btn { width: auto; }
   }
 </style>
@@ -968,7 +980,7 @@ export const SELLER_PAGE_LIQUID = String.raw`
         h('span', { class: 'jci-badge ' + item.stage, text: LABELS[item.stage] || item.stage }),
         shipBadge(item)
       ]),
-      h('div', { class: 'jci-i-money' }, [detail.length ? h('small', { text: detail.join(' \u00b7 ') }) : null]),
+      h('div', { class: 'jci-i-money' }, detail.map(function (text) { return h('small', { text: text }); })),
       h('div', { class: 'jci-i-acts' }, [actions.length ? h('div', { class: 'jci-actions' }, actions) : null]),
       ship ? h('div', { class: 'jci-i-ship' }, [ship]) : null
     ]);
