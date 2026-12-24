@@ -11,7 +11,7 @@ import { isSold, money, paidToDate, recordedPayoutGroups } from '../../lib/consi
 import { countryName } from '../../lib/addressFormats';
 import { itemEarnings } from '../../lib/earnings.js';
 
-export default function ConsignorDashboard({ consignor, storeSetup = {}, items, onBack, onStartIntake, onOpenItem, onDeleteConsignor, onEditConsignor, onStartPayout, onOpenPayoutReceipt, storeName = '', dashboardsAllowed = false, onAccessChanged }) {
+export default function ConsignorDashboard({ consignor, storeSetup = {}, items, onBack, onStartIntake, onOpenItem, onDeleteConsignor, onEditConsignor, onStartPayout, onOpenPayoutReceipt, storeName = '', onAccessChanged }) {
   const [viewMode, setViewMode] = useState('grid');
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('Available');
@@ -104,7 +104,7 @@ export default function ConsignorDashboard({ consignor, storeSetup = {}, items, 
       />
       <div className="consignment-body">
         {showInvite && canInvite && (
-          <ConsignorInvite consignor={consignor} storeName={storeName} allowed={dashboardsAllowed} onChanged={onAccessChanged} />
+          <ConsignorInvite consignor={consignor} storeName={storeName} onChanged={onAccessChanged} />
         )}
         <details className="consignment-card consignment-consignor-profile-details">
           <summary className="consignment-consignor-profile-summary">

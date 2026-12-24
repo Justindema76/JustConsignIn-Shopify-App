@@ -1685,9 +1685,6 @@ export async function action({ request }) {
         const saved = await upsert(admin, 'consignor', existing.handle, consignorFields(existing, { portalCustomerId: '', portalInvite: null }));
         return Response.json(mapConsignor(saved));
       }
-      if (!planAllows(await getActivePlan(admin), 'shopify')) {
-        return Response.json({ error: 'Consignor dashboards come with the Growth plan.' }, { status: 403 });
-      }
       if (existing.portalCustomerId) {
         return Response.json({ error: 'This consignor already has a dashboard.' }, { status: 400 });
       }

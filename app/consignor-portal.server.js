@@ -10,6 +10,7 @@
 // online seller everywhere else in the app.
 
 import { createHash, randomBytes } from 'node:crypto';
+import { parseSellerProgram } from './seller-program.server.js';
 import { itemEarnings } from './lib/earnings.js';
 import { isSold, paidToDate, recordedPayoutGroups } from './lib/consignmentHelpers.js';
 import { consignorDetails, isSellerSubmission, parseConsignorDetails, parseItemDetails } from './lib/recordDetails.js';
@@ -27,7 +28,12 @@ export class PortalError extends Error {
 
 const PAGE_QUERY = `#graphql
   query ConsignorPortalPage($type: String!, $after: String) {
-    shop { name currencyCode ianaTimezone }
+    shop {
+      name
+      currencyCode
+      ianaTimezone
+      sellerProgramSetting: metafield(namespace: "justconsignin", key: "seller_program") { value }
+    }
     records: metaobjects(type: $type, first: 250, after: $after) {
       pageInfo { hasNextPage endCursor }
       nodes { id handle fields { key jsonValue } }
@@ -42,6 +48,7 @@ const PICTURES_QUERY = `#graphql
       ... on MediaImage { image { url(transform: { maxWidth: 200, maxHeight: 200 }) } }
       ... on Product {
         title
+        status
         variants(first: 1) { nodes { price } }
         featuredMedia { ... on MediaImage { image { url(transform: { maxWidth: 200, maxHeight: 200 }) } } }
       }
@@ -146,7 +153,9 @@ export function stageOf(item) {
   if (isSold(item)) return 'sold';
   if (item.status === 'Returned') return 'returned';
   if (item.status === 'Donated') return 'donated';
-  return item.status === 'Draft' ? 'ready' : 'sale';
+  // A Draft waits for its Shopify product to go live. Stores that don't list
+  // in Shopify leave items as Draft, and those are on the floor.
+  return item.status === 'Draft' && item.productStatus && item.productStatus !== 'ACTIVE' ? 'ready' : 'sale';
 }
 
 function daysLeft(expiryDate, today) {
@@ -234,11 +243,25 @@ async function withPictures(admin, items) {
     const product = found.get(item.productId);
     return {
       ...item,
+      productStatus: product?.status || '',
       title: product?.title || item.title,
       price: Number(product?.variants?.nodes?.[0]?.price ?? item.price),
       photo: found.get(item.photoId)?.image?.url || product?.featuredMedia?.image?.url || '',
     };
   });
+}
+
+// What this login is at the store: an in-store consignor, an online seller,
+// both or neither, and whether the store takes online sellers.
+export async function loginRoles(admin, customerId, hasSelling) {
+  const { shop, nodes } = await everyRecord(admin, 'consignor');
+  const details = nodes.map((node) => mapConsignor(node).details);
+  const id = String(customerId || '');
+  return {
+    consignor: Boolean(id) && details.some((entry) => entry.portalCustomerId === id),
+    seller: Boolean(id) && details.some((entry) => entry.customerId === id),
+    sellingOpen: Boolean(hasSelling && parseSellerProgram(shop.sellerProgramSetting?.value).enabled),
+  };
 }
 
 export async function portalState(admin, customerId, token = '') {

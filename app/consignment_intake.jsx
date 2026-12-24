@@ -742,7 +742,6 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
           consignor={activeConsignor}
           storeSetup={storeSetup}
           storeName={storeSetup.storeName}
-          dashboardsAllowed={tier2Enabled}
           onAccessChanged={refreshData}
           items={items}
           onOpenPayoutReceipt={(payoutId) => openPayoutReceipt(payoutId, 'consignor')}

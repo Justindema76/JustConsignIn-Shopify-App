@@ -72,7 +72,8 @@ export const CONSIGNOR_PAGE_LIQUID = String.raw`
 <script>
 (function () {
   var root = document.getElementById('jci-my');
-  var base = window.location.pathname.replace(/\/$/, '');
+  // Also shown at /apps/sell, so always use this page's own address.
+  var base = window.location.pathname.replace(/\/$/, '').replace(/\/my-items$/, '') + '/my-items';
   var invite = new URLSearchParams(window.location.search).get('invite') || '';
   var state = null;
   var filter = 'all';

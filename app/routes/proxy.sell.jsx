@@ -18,7 +18,7 @@ import {
   withdrawItem,
   setItemOffers,
 } from '../seller-portal.server';
-import { SELLER_PAGE_LIQUID } from '../seller-page.liquid.server';
+import { dashboardPage } from '../dashboard-page.server';
 import { OfferError, decideOffer, sellerOffers } from '../offers.server';
 import { QuestionError, answerQuestion, sellerQuestions } from '../questions.server';
 
@@ -40,7 +40,7 @@ export async function loader({ request }) {
   const url = new URL(request.url);
 
   if (url.searchParams.get('format') !== 'json') {
-    return liquid(SELLER_PAGE_LIQUID, { layout: true, headers: NO_STORE });
+    return liquid(await dashboardPage(admin, session?.shop, url.searchParams), { layout: true, headers: NO_STORE });
   }
   if (!admin) {
     return Response.json(

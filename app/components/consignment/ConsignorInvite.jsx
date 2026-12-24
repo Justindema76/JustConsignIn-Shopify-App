@@ -9,7 +9,7 @@ function longDate(value) {
 
 // Gives an in-store consignor their own page on the store's website, through
 // a private link that works once.
-export default function ConsignorInvite({ consignor, storeName, allowed, onChanged }) {
+export default function ConsignorInvite({ consignor, storeName, onChanged }) {
   const [link, setLink] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -55,17 +55,10 @@ export default function ConsignorInvite({ consignor, storeName, allowed, onChang
 
   return (
     <section className="consignment-card consignment-invite" aria-label="Consignor dashboard access">
-      {!allowed && (
-        <>
-          <h3>Give {name} their own dashboard</h3>
-          <p>Consignors can see their items, sales and payouts on your website. This comes with the Growth plan.</p>
-        </>
-      )}
-
-      {allowed && consignor.portalCustomerId && (
+      {consignor.portalCustomerId && (
         <>
           <h3>{name} has a dashboard</h3>
-          <p>They sign in on your website to see their items, what has sold and what they are owed.</p>
+          <p>They sign in on your website any time to see their items, what has sold and what they are owed. They don&apos;t need the link again.</p>
           {!confirming && <button type="button" className="consignment-btn secondary" onClick={() => setConfirming(true)}>Disconnect</button>}
           {confirming && (
             <div className="consignment-invite-actions">
@@ -77,7 +70,7 @@ export default function ConsignorInvite({ consignor, storeName, allowed, onChang
         </>
       )}
 
-      {allowed && !consignor.portalCustomerId && (
+      {!consignor.portalCustomerId && (
         <>
           <h3>Invite {name}</h3>
           <p>They get their own page on your website with their items, what has sold and what they are owed. They can look, but not change anything.</p>

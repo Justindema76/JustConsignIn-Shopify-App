@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { acceptInvite, forgetCustomer, inviteMatches, newInvite, portalState, portalView } from '../app/consignor-portal.server.js';
+import { acceptInvite, forgetCustomer, inviteMatches, loginRoles, newInvite, portalState, portalView, stageOf } from '../app/consignor-portal.server.js';
 import { consignorDetails, parseConsignorDetails } from '../app/lib/recordDetails.js';
 import { qrGrid } from '../app/lib/qr.js';
+import { pickDashboard } from '../app/lib/dashboardPage.js';
 
 const record = (id, values) => ({ id, handle: id, fields: Object.entries(values).map(([key, jsonValue]) => ({ key, jsonValue })) });
 
@@ -75,4 +76,28 @@ test('QR codes are the right size for the link', () => {
   assert.equal(qrGrid('https://a.ca').length, 21);
   assert.equal(qrGrid('x'.repeat(213)).length, 57);
   assert.throws(() => qrGrid('x'.repeat(214)), /too long/);
+});
+
+test('My dashboard opens the right page for each person', () => {
+  const pick = (who) => { const { page, tabs } = pickDashboard(who); return `${page}${tabs ? ' +tabs' : ''}`; };
+  assert.equal(pick({ consignor: true }), 'store');
+  assert.equal(pick({ consignor: true, sellingOpen: true }), 'store +tabs');
+  assert.equal(pick({ seller: true, sellingOpen: true }), 'online');
+  assert.equal(pick({ seller: true, consignor: true, sellingOpen: true }), 'online +tabs');
+  assert.equal(pick({ seller: true, consignor: true, sellingOpen: true, asked: 'store' }), 'store +tabs');
+  assert.equal(pick({ sellingOpen: true }), 'online');
+  assert.equal(pick({}), 'store');
+});
+
+test('a login\'s roles come from the store\'s records', async () => {
+  const admin = store([person('ann', { customerId: '5' }), person('bob', { portalCustomerId: '6' }), person('cy', { portalCustomerId: '5' })]);
+  assert.deepEqual(await loginRoles(admin, '5', false), { consignor: true, seller: true, sellingOpen: false });
+  assert.deepEqual(await loginRoles(admin, '6', false), { consignor: true, seller: false, sellingOpen: false });
+  assert.deepEqual(await loginRoles(admin, '', true), { consignor: false, seller: false, sellingOpen: false });
+});
+
+test('a Draft item is only "not out yet" while its Shopify product is not live', () => {
+  assert.equal(stageOf({ status: 'Draft' }), 'sale');
+  assert.equal(stageOf({ status: 'Draft', productStatus: 'DRAFT' }), 'ready');
+  assert.equal(stageOf({ status: 'Draft', productStatus: 'ACTIVE' }), 'sale');
 });

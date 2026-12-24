@@ -5,9 +5,9 @@
 // POST { invite }           connect the signed-in customer, using a private link
 
 import { authenticate } from '../shopify.server';
-import { activePlanCached, planAllows } from '../billing.server';
+import { activePlanCached } from '../billing.server';
+import { dashboardPage } from '../dashboard-page.server';
 import { PortalError, acceptInvite, portalState } from '../consignor-portal.server';
-import { CONSIGNOR_PAGE_LIQUID } from '../consignor-page.liquid.server';
 
 const NO_STORE = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' };
 const json = (body, status = 200) => Response.json(body, { status, headers: NO_STORE });
@@ -20,14 +20,15 @@ function errorResponse(error) {
 
 async function notAvailable(admin, session) {
   if (!admin) return json({ error: 'This page is not available on this store.' }, 503);
-  if (planAllows(await activePlanCached(admin, session?.shop), 'shopify')) return null;
+  // Every plan has this.
+  if (await activePlanCached(admin, session?.shop)) return null;
   return json({ error: 'This page is not available on this store.' }, 403);
 }
 
 export async function loader({ request }) {
   const { admin, liquid, session } = await authenticate.public.appProxy(request);
   const params = new URL(request.url).searchParams;
-  if (params.get('format') !== 'json') return liquid(CONSIGNOR_PAGE_LIQUID, { layout: true, headers: NO_STORE });
+  if (params.get('format') !== 'json') return liquid(await dashboardPage(admin, session?.shop, params, 'store'), { layout: true, headers: NO_STORE });
   try {
     return (await notAvailable(admin, session))
       || json(await portalState(admin, params.get('logged_in_customer_id') || '', params.get('invite') || ''));
