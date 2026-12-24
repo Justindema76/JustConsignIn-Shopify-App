@@ -50,7 +50,7 @@ export default function ExistingProductMetaPostScreen({ onBack }) {
 
   return (
     <>
-      <Header eyebrow="Meta product posting" title="Post Existing Shopify Product" onBack={onBack} />
+      <Header eyebrow="Meta product posting" title="Post Existing Shopify Product to Social Media" onBack={onBack} />
       <div className="consignment-body">
         <div className="consignment-form-shell">
           <section className="consignment-form-section">

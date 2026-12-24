@@ -666,7 +666,7 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
               </button>
               <button className="item-type-card" type="button" onClick={() => setView('existingProductMetaPost')}>
                 <span className="item-type-icon"><PackageSearch size={24} /></span>
-                <span className="item-type-title">Post Existing Shopify Product</span>
+                <span className="item-type-title">Post Existing Shopify Product to Social Media</span>
                 <span className="item-type-text">
                   Share a product that&apos;s already in your store. Find it, write a caption, and post it
                   to Facebook and Instagram with the product tagged.
