@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { CircleDollarSign, WalletCards } from 'lucide-react';
 import Header from '../../components/consignment/Header';
 import { money } from '../../lib/consignmentHelpers';
+import { itemEarnings, labelCostOf } from '../../lib/earnings.js';
 
 function formatPayoutSoldDate(value) {
   if (!value) return '—';
@@ -44,14 +45,10 @@ export default function CreatePayoutScreen({
 
   const selected = eligible.filter((item) => selectedIds.includes(item.id));
 
-  const itemTotal = selected.reduce((sum, item) => {
-    const salePrice = Number(item.salePrice ?? item.price ?? 0);
-    const commissionRate = Number(
-      item.commissionPct ?? consignor.commissionPct ?? 0,
-    );
-
-    return sum + (salePrice * commissionRate) / 100;
-  }, 0);
+  const itemTotal = selected.reduce(
+    (sum, item) => sum + itemEarnings(item, consignor.commissionPct),
+    0,
+  );
 
   const payoutTotal = itemTotal + Number(adjustment || 0);
 
@@ -152,7 +149,8 @@ export default function CreatePayoutScreen({
                   const rate = Number(
                     item.commissionPct ?? consignor.commissionPct ?? 0,
                   );
-                  const due = (salePrice * rate) / 100;
+                  const due = itemEarnings(item, consignor.commissionPct);
+                  const labelCost = labelCostOf(item);
 
                   return (
                     <label
@@ -171,6 +169,7 @@ export default function CreatePayoutScreen({
                           {item.orderName || item.itemNumber} · Sale{' '}
                           {money(salePrice)} · Sold{' '}
                           {formatPayoutSoldDate(item.dateSold)}
+                          {labelCost > 0 && ` · Shipping label −${money(labelCost)}`}
                         </span>
                       </span>
 

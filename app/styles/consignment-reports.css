@@ -1,232 +1,133 @@
-.consignment-reports-page {
-  padding-top: 16px;
-}
-.consignment-reports-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 18px;
-  margin-bottom: 18px;
-}
-.consignment-reports-eyebrow {
-  margin: 0 0 4px;
-  color: var(--green);
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.consignment-reports-title {
-  margin: 0;
-  font-family: "Fraunces", serif;
-  font-size: 28px;
-  line-height: 1.1;
-}
-.consignment-reports-subtitle {
-  margin: 5px 0 0;
-  color: var(--muted);
-  font-size: 13px;
-}
-.consignment-reports-downloads {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-}
-.consignment-reports-download {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-height: 38px;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--surface);
-  color: var(--green-dark);
-  font-size: 12px;
-  font-weight: 750;
-}
-.consignment-reports-download.primary {
-  border-color: var(--green);
-  background: var(--green);
-  color: #fff;
-}
-.consignment-reports-metrics {
+/* Reports. Header, tabs, cards and number boxes come from the shared styles;
+   this file only lays the page out and draws the sales chart. */
+
+.reports-metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 14px;
 }
-.consignment-reports-metric {
-  min-width: 0;
-  padding: 15px 16px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
+html .reports-metric:hover {
+  transform: none;
+  border-color: var(--line);
+  box-shadow: 0 1px 2px rgba(20, 22, 43, 0.04), 0 6px 18px rgba(91, 47, 214, 0.05);
 }
-.consignment-reports-metric span {
-  display: block;
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-}
-.consignment-reports-metric strong {
-  display: block;
-  margin-top: 5px;
-  font-size: 22px;
-  line-height: 1.05;
-}
-.consignment-reports-pair {
+.reports-two {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin-bottom: 18px;
+  gap: 14px;
+  margin-bottom: 14px;
 }
-.consignment-reports-card {
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-  overflow: hidden;
-}
-.consignment-reports-card-body {
-  padding: 16px;
-}
-.consignment-reports-card h2 {
-  margin: 0 0 10px;
-  font-size: 16px;
-}
-.consignment-reports-line {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 28px;
-  font-size: 12px;
-}
-.consignment-reports-line.total {
-  margin-top: 8px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-  font-size: 13px;
-}
-.consignment-reports-section {
-  margin-bottom: 16px;
-}
-.consignment-reports-section-head {
-  padding: 14px 16px 10px;
-  border-bottom: 1px solid var(--line);
-}
-.consignment-reports-section-head h2 {
-  margin: 0;
-  font-size: 16px;
-}
-.consignment-reports-section-head p {
-  margin: 4px 0 0;
-  color: var(--muted);
-  font-size: 11px;
-}
-.consignment-reports-table {
-  width: 100%;
-  overflow-x: auto;
-}
-.consignment-reports-row {
-  display: grid;
-  gap: 12px;
-  align-items: center;
-  min-width: 850px;
-  padding: 11px 14px;
-  border-bottom: 1px solid var(--line);
-  font-size: 12px;
-}
-.consignment-reports-row:last-child {
-  border-bottom: 0;
-}
-.consignment-reports-row.reconciliation {
-  grid-template-columns: minmax(190px, 1.35fr) 90px 105px 125px 90px 90px 105px;
-}
-.consignment-reports-row.liability {
-  grid-template-columns: minmax(210px, 1.4fr) minmax(
-      160px,
-      1fr
-    ) 100px 95px 90px 100px 120px;
-}
-.consignment-reports-row.head {
-  background: var(--surface-subtle);
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-}
+.reports-two.wide-left { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); }
+.consignment-card.reports-card { margin: 0; padding: 18px; }
+.reports-card h2,
+.reports-section-title h2 { margin: 0; font-size: 16px; font-weight: 800; }
+.reports-card > h2 { margin-bottom: 12px; }
+.reports-section-title { margin: 22px 0 12px; }
+.reports-section-title p,
+.reports-owed-head p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.reports-section-title strong { color: var(--ink); }
+.reports-empty { margin: 0; padding: 18px 0; color: var(--muted); font-size: 13px; }
 
-.consignment-reports-consignor {
-  border: 0;
+.reports-name {
   padding: 0;
-  background: transparent;
+  border: 0;
+  background: none;
   color: var(--green-dark);
   font: inherit;
-  font-weight: 800;
+  font-weight: 700;
   text-align: left;
+  cursor: pointer;
 }
-.consignment-reports-consignor:hover {
-  text-decoration: underline;
+.reports-name:hover { text-decoration: underline; }
+
+/* Top sales */
+.reports-best {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  font-weight: 600;
 }
-.consignment-reports-consignor small {
-  display: block;
-  margin-top: 2px;
-  color: var(--muted);
-  font-size: 9px;
-  font-weight: 500;
+.reports-best small,
+.reports-owed-row small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; font-weight: 400; }
+
+/* Who you owe */
+.reports-owed-head { display: flex; justify-content: space-between; gap: 16px; padding-bottom: 14px; }
+.reports-owed-head > strong { font-size: 20px; }
+.reports-owed-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 14px;
+  min-height: 60px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
 }
-.consignment-reports-pay {
-  min-height: 34px;
-  padding: 7px 10px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--green);
-  color: white;
-  font-size: 11px;
-  font-weight: 750;
+html .consignment-btn.reports-pay { min-width: 0; padding: 9px 18px; justify-self: end; }
+.reports-waiting {
+  justify-self: end;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #fff3d6;
+  color: #7a4b00;
+  font-size: 12px;
+  font-weight: 700;
   white-space: nowrap;
 }
-.consignment-reports-empty {
-  padding: 24px 16px;
-  color: var(--muted);
-  font-size: 12px;
-  text-align: center;
+
+/* Sales by consignor */
+.reports-table-wrap { overflow-x: auto; }
+.reports-table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.reports-table th { padding: 8px 10px; color: var(--muted); font-size: 12px; font-weight: 600; text-align: right; }
+.reports-table td { padding: 12px 10px; border-top: 1px solid var(--line); text-align: right; }
+.reports-table :is(th, td):nth-child(-n + 2) { text-align: left; }
+.reports-table :is(th, td):first-child { padding-left: 0; }
+.reports-table :is(th, td):last-child { padding-right: 0; }
+
+/* Sales chart */
+.reports-chart { display: flex; gap: 10px; padding-top: 8px; color: var(--muted); font-size: 12px; }
+.reports-chart-side { display: flex; flex-direction: column; justify-content: space-between; height: 286px; margin-top: -8px; text-align: right; }
+.reports-chart-plot { flex: 1; min-width: 0; }
+.reports-chart-bars {
+  display: flex;
+  height: 270px;
+  border-bottom: 1px solid #cfc8e2;
+  background: linear-gradient(var(--line), var(--line)) 0 0 / 100% 1px no-repeat, linear-gradient(var(--line), var(--line)) 0 50% / 100% 1px no-repeat;
 }
+.reports-chart-slot { position: relative; flex: 1; display: flex; align-items: flex-end; justify-content: center; padding: 0 1px; outline: none; }
+.reports-chart-slot:is(:hover, :focus-visible) { background: rgba(91, 47, 214, 0.06); }
+.reports-chart-bar { width: 100%; max-width: 24px; min-height: 2px; border-radius: 4px 4px 0 0; background: var(--green); }
+.reports-chart-tip {
+  position: absolute;
+  z-index: 2;
+  bottom: calc(100% - 44px);
+  left: 50%;
+  display: none;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: #fff;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.reports-chart-tip strong { display: block; font-size: 14px; }
+.reports-chart-slot:is(:hover, :focus-visible) .reports-chart-tip { display: block; }
+.reports-chart-slot:nth-last-child(-n + 3) .reports-chart-tip { left: auto; right: 0; transform: none; }
+.reports-chart-slot:nth-child(-n + 3) .reports-chart-tip { left: 0; right: auto; transform: none; }
+.reports-chart-labels { display: flex; height: 22px; padding-top: 6px; }
+.reports-chart-labels span { flex: 1; width: 0; display: flex; justify-content: center; white-space: nowrap; }
+
 @media (max-width: 900px) {
-  .consignment-reports-header {
-    flex-direction: column;
-  }
-  .consignment-reports-downloads {
-    justify-content: flex-start;
-  }
-  .consignment-reports-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  .reports-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .reports-two,
+  .reports-two.wide-left { grid-template-columns: minmax(0, 1fr); }
 }
-@media (max-width: 640px) {
-  .consignment-reports-metrics,
-  .consignment-reports-pair {
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-  }
-  .consignment-reports-card-body {
-    padding: 13px;
-  }
-  .consignment-reports-title {
-    font-size: 24px;
-  }
-  .consignment-reports-downloads {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    width: 100%;
-  }
-  .consignment-reports-download.primary {
-    grid-column: 1 / -1;
-  }
+@media (max-width: 560px) {
+  .reports-owed-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .reports-owed-row > :last-child { grid-column: 1 / -1; justify-self: start; }
 }

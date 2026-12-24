@@ -15,37 +15,13 @@ import { Header, MetricCard } from '../../components/consignment/SharedPieces';
 import { NAV_GROUPS } from '../../components/consignment/AppNavigation';
 import {
   EXPIRY_FILTERS,
+  PERIODS,
   expiryFilterCount,
   money,
+  soldWithinPeriod,
 } from '../../lib/consignmentHelpers';
 import '../../styles/consignment-dashboard.css';
 import { itemEarnings } from '../../lib/earnings.js';
-
-const PERIODS = [
-  { value: 'week', label: 'Week' },
-  { value: 'month', label: 'Month' },
-  { value: 'year', label: 'Year' },
-  { value: 'all', label: 'All time' },
-];
-
-function soldWithinPeriod(item, period, now = new Date()) {
-  if (period === 'all') return true;
-  if (!item.dateSold) return false;
-
-  const soldDate = new Date(`${item.dateSold}T00:00:00`);
-  if (Number.isNaN(soldDate.getTime())) return false;
-
-  const end = new Date(now);
-  end.setHours(23, 59, 59, 999);
-  const start = new Date(end);
-  start.setHours(0, 0, 0, 0);
-
-  if (period === 'week') start.setDate(start.getDate() - 6);
-  if (period === 'month') start.setDate(start.getDate() - 29);
-  if (period === 'year') start.setFullYear(start.getFullYear() - 1);
-
-  return soldDate >= start && soldDate <= end;
-}
 
 // Every other page, one click from the Dashboard. A page a store's plan
 // doesn't include shows greyed, with a link to the plans.
@@ -146,10 +122,7 @@ export default function DashboardScreen({
     .map((consignor) => {
       const sales = unpaidSales.filter((item) => item.consignorId === consignor.id);
       const due = sales.reduce(
-        (sum, item) => sum +
-          (Number(item.salePrice ?? item.price ?? 0) *
-            Number(item.commissionPct ?? consignor.commissionPct ?? 0)) /
-            100,
+        (sum, item) => sum + itemEarnings(item, consignor.commissionPct),
         0,
       );
       return { consignor, sales, due };

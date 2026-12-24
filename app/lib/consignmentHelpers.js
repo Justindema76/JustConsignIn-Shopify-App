@@ -148,8 +148,9 @@ export function commissionRate(item, consignor) {
   return Number(item.commissionPct ?? consignor?.commissionPct ?? 0);
 }
 
+// Same amount a payout records: their share, less any label they pay for.
 export function consignorEarning(item, consignor) {
-  return (saleAmount(item) * commissionRate(item, consignor)) / 100;
+  return itemEarnings(item, consignor?.commissionPct);
 }
 
 export function isSold(item) {
@@ -254,4 +255,35 @@ export function paidToDate(items) {
       return sum + (recordedAmount || share);
     }, 0);
   return recorded + legacy;
+}
+
+// The date ranges on the Dashboard and Reports.
+export const PERIODS = [
+  { value: 'week', label: 'Week' },
+  { value: 'month', label: 'Month' },
+  { value: 'year', label: 'Year' },
+  { value: 'all', label: 'All time' },
+];
+
+export function dateWithinPeriod(value, period, now = new Date()) {
+  if (period === 'all') return true;
+  if (!value) return false;
+
+  const soldDate = new Date(`${String(value).slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(soldDate.getTime())) return false;
+
+  const end = new Date(now);
+  end.setHours(23, 59, 59, 999);
+  const start = new Date(end);
+  start.setHours(0, 0, 0, 0);
+
+  if (period === 'week') start.setDate(start.getDate() - 6);
+  if (period === 'month') start.setDate(start.getDate() - 29);
+  if (period === 'year') start.setFullYear(start.getFullYear() - 1);
+
+  return soldDate >= start && soldDate <= end;
+}
+
+export function soldWithinPeriod(item, period, now = new Date()) {
+  return dateWithinPeriod(item.dateSold, period, now);
 }
