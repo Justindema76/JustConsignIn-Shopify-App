@@ -81,6 +81,15 @@ export function updateConsignor(consignorId, consignor) {
   return request('PATCH', { operation: 'updateConsignor', consignorId, consignor });
 }
 
+// { url, expiresAt } for a new private link; any older link stops working.
+export function createConsignorInvite(consignorId) {
+  return request('POST', { operation: 'inviteConsignor', consignorId });
+}
+
+export function disconnectConsignor(consignorId) {
+  return request('POST', { operation: 'disconnectConsignor', consignorId });
+}
+
 export function deleteConsignor(consignorId, withItems = false) {
   return request('DELETE', { operation: 'deleteConsignor', consignorId, withItems });
 }

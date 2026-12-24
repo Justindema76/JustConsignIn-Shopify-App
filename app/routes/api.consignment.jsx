@@ -1,3 +1,4 @@
+import { newInvite } from '../consignor-portal.server';
 import { authenticate } from '../shopify.server';
 import { ensureMetaobjectsInstalled } from '../metaobjects.server';
 import { getActivePlan, itemLimit, planAllows, requireTier2 } from '../billing.server';
@@ -563,6 +564,8 @@ function mapConsignor(node) {
     customerId: details.customerId || '',
     sellerStatus: details.sellerStatus || '',
     sellerAppliedAt: details.sellerAppliedAt || '',
+    portalCustomerId: details.portalCustomerId || '',
+    portalInvite: details.portalInvite || null,
     sellerApplication: details.sellerApplication,
   };
 }
@@ -1656,6 +1659,8 @@ export async function action({ request }) {
           customerId: existing.customerId,
           sellerStatus: existing.sellerStatus,
           sellerAppliedAt: existing.sellerAppliedAt,
+          portalCustomerId: existing.portalCustomerId,
+          portalInvite: existing.portalInvite,
           sellerApplication: existing.sellerApplication,
         })),
       ]);
@@ -1669,6 +1674,30 @@ export async function action({ request }) {
         if (existing.sellerStatus === 'approved') await ensureSellerStore(admin, updated, productIds);
       }
       return Response.json(updated);
+    }
+
+    // An in-store consignor's private link to their own page on the store's
+    // website, and turning that access off.
+    if (request.method === 'POST' && ['inviteConsignor', 'disconnectConsignor'].includes(body.operation)) {
+      const existing = current.consignors.find((entry) => entry.id === body.consignorId);
+      if (!existing) return Response.json({ error: 'Consignor not found' }, { status: 404 });
+      if (body.operation === 'disconnectConsignor') {
+        const saved = await upsert(admin, 'consignor', existing.handle, consignorFields(existing, { portalCustomerId: '', portalInvite: null }));
+        return Response.json(mapConsignor(saved));
+      }
+      if (!planAllows(await getActivePlan(admin), 'shopify')) {
+        return Response.json({ error: 'Consignor dashboards come with the Growth plan.' }, { status: 403 });
+      }
+      if (existing.portalCustomerId) {
+        return Response.json({ error: 'This consignor already has a dashboard.' }, { status: 400 });
+      }
+      const { shop: domains } = await adminGraphql(admin, `query StoreAddress { shop { primaryDomain { url } } }`);
+      const invite = newInvite();
+      await upsert(admin, 'consignor', existing.handle, consignorFields(existing, { portalInvite: invite.saved }));
+      return Response.json({
+        url: `${domains.primaryDomain.url.replace(/\/$/, '')}/apps/sell/my-items?invite=${invite.token}`,
+        expiresAt: invite.saved.expiresAt,
+      });
     }
 
     if (request.method === 'POST' && body.operation === 'importData') {
@@ -1769,6 +1798,8 @@ export async function action({ request }) {
             customerId: existing?.customerId || '',
             sellerStatus: existing?.sellerStatus || '',
             sellerAppliedAt: existing?.sellerAppliedAt || '',
+            portalCustomerId: existing?.portalCustomerId || '',
+            portalInvite: existing?.portalInvite || null,
             sellerApplication: existing?.sellerApplication,
           };
           // seller_shop_name makes them an approved online seller with their

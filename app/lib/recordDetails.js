@@ -447,6 +447,9 @@ export function parseConsignorDetails(rawValue) {
     customerId: '',
     sellerStatus: '',
     sellerAppliedAt: '',
+    // An in-store consignor's own login (see consignor-portal.server.js).
+    portalCustomerId: '',
+    portalInvite: null,
     sellerApplication: cleanSellerApplication(null),
   };
   if (!rawValue) return fallback;
@@ -479,6 +482,8 @@ export function consignorDetails(value) {
     customerId: value.customerId || '',
     sellerStatus: SELLER_STATUSES.includes(value.sellerStatus) ? value.sellerStatus : '',
     sellerAppliedAt: value.sellerAppliedAt || '',
+    portalCustomerId: value.portalCustomerId || '',
+    portalInvite: value.portalInvite?.hash ? value.portalInvite : null,
     sellerApplication: cleanSellerApplication(value.sellerApplication),
   });
 }

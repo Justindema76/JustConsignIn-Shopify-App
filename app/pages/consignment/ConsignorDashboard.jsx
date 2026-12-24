@@ -1,19 +1,24 @@
 /* eslint-disable react/prop-types */
 import { useState } from 'react';
-import { ChevronDown, Grid3X3, List, Mail, MapPin, Pencil, Phone, Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, Grid3X3, LayoutDashboard, List, Mail, MapPin, Pencil, Phone, Plus, Trash2 } from 'lucide-react';
 import Header from '../../components/consignment/Header';
 import AllListView from '../../components/consignment/AllListView';
 import ItemGridCardContainer from '../../components/consignment/ItemGridCardContainer';
 import ConsignmentFilterBar from '../../components/consignment/ConsignmentFilterBar';
+import ConsignorInvite from '../../components/consignment/ConsignorInvite';
+import { isOnlineSeller } from '../../components/consignment/WhoTag';
 import { isSold, money, paidToDate, recordedPayoutGroups } from '../../lib/consignmentHelpers';
 import { countryName } from '../../lib/addressFormats';
 import { itemEarnings } from '../../lib/earnings.js';
 
-export default function ConsignorDashboard({ consignor, storeSetup = {}, items, onBack, onStartIntake, onOpenItem, onDeleteConsignor, onEditConsignor, onStartPayout, onOpenPayoutReceipt }) {
+export default function ConsignorDashboard({ consignor, storeSetup = {}, items, onBack, onStartIntake, onOpenItem, onDeleteConsignor, onEditConsignor, onStartPayout, onOpenPayoutReceipt, storeName = '', dashboardsAllowed = false, onAccessChanged }) {
   const [viewMode, setViewMode] = useState('grid');
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('Available');
   const [confirmingDeleteConsignor, setConfirmingDeleteConsignor] = useState(false);
+  const [showInvite, setShowInvite] = useState(false);
+  // Online sellers already have their own page on the store.
+  const canInvite = !isOnlineSeller(consignor);
   const ownItemCount = (items || []).filter((item) => item.consignorId === consignor.id).length;
 
   const consignorItems = items.filter((item) => item.consignorId === consignor.id);
@@ -76,10 +81,15 @@ export default function ConsignorDashboard({ consignor, storeSetup = {}, items, 
         title={`${consignor.firstName} ${consignor.lastName}`}
         onBack={onBack}
         action={(
-          <div className="consignment-header-actions consignment-consignor-header-actions">
+          <div className={`consignment-header-actions consignment-consignor-header-actions${canInvite ? ' has-invite' : ''}`}>
             <button className="consignment-btn consignment-consignor-add-items" onClick={onStartIntake}>
               <Plus size={17} /> Add items
             </button>
+            {canInvite && (
+              <button type="button" className="consignment-btn secondary" aria-expanded={showInvite} onClick={() => setShowInvite(!showInvite)}>
+                <LayoutDashboard size={17} /> {consignor.portalCustomerId ? 'Dashboard' : 'Invite'}
+              </button>
+            )}
             <button className="consignment-btn secondary consignment-consignor-edit" onClick={onEditConsignor}>
               <Pencil size={17} /> Edit
             </button>
@@ -93,6 +103,9 @@ export default function ConsignorDashboard({ consignor, storeSetup = {}, items, 
         )}
       />
       <div className="consignment-body">
+        {showInvite && canInvite && (
+          <ConsignorInvite consignor={consignor} storeName={storeName} allowed={dashboardsAllowed} onChanged={onAccessChanged} />
+        )}
         <details className="consignment-card consignment-consignor-profile-details">
           <summary className="consignment-consignor-profile-summary">
             <span>Contact &amp; account details</span>

@@ -1406,7 +1406,8 @@ details[open] > .consignment-shopify-summary::after {
 }
 .consignment-consignor-header-actions {
   display: grid;
-  grid-template-columns: repeat(3, max-content);
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
   gap: 8px;
 }
 .consignment-consignor-header-actions .consignment-btn {
@@ -1499,12 +1500,17 @@ details[open] > .consignment-shopify-summary::after {
 @media (max-width: 640px) {
   .consignment-consignor-header-actions {
     display: grid;
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     width: 100%;
     gap: 8px;
   }
   .consignment-consignor-header-actions .consignment-consignor-add-items {
     grid-column: 1 / -1;
+  }
+  .consignment-consignor-header-actions.has-invite .consignment-consignor-add-items {
+    grid-column: auto;
   }
   .consignment-consignor-header-actions .consignment-btn {
     justify-content: center;
@@ -1818,3 +1824,14 @@ details[open] > .consignment-shopify-summary::after {
 /* Online seller / In-store label next to a person's name. */
 .consignment-who-tag { display:inline-block; margin-left:6px; padding:1px 7px; border-radius:999px; font-size:10px; font-weight:700; line-height:16px; letter-spacing:.02em; text-transform:uppercase; vertical-align:middle; white-space:nowrap; border:1px solid var(--line); color:var(--muted); background:var(--surface); }
 .consignment-who-tag.is-online { color:#1d4ed8; border-color:#bfdbfe; background:#eff6ff; }
+
+/* Inviting an in-store consignor to their own dashboard */
+.consignment-invite h3 { margin: 0 0 4px; }
+.consignment-invite p { margin: 0 0 14px; font-size: 14px; }
+.consignment-invite p:last-child { margin-bottom: 0; }
+.consignment-invite-link { display: flex; gap: 10px; margin-bottom: 10px; }
+.consignment-invite-link input { flex: 1; min-width: 0; }
+.consignment-invite-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; font-size: 14px; }
+.consignment-invite-actions a { text-decoration: none; }
+.consignment-invite-code { display: block; width: 220px; max-width: 100%; height: auto; margin-bottom: 14px; border: 1px solid #ece9f6; border-radius: 6px; }
+.consignment-invite-error { color: #a5123f; font-weight: 600; }

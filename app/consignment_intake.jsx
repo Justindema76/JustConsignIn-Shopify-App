@@ -127,6 +127,7 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
     const data = await getConsignmentData();
     setShopCurrency(data.shop?.currencyCode || 'CAD');
     setStoreSetup({
+      storeName: data.shop?.name || '',
       countryCode: data.shop?.countryCode || '',
       province: data.shop?.province || '',
       weightUnit: data.shop?.weightUnit || 'KILOGRAMS',
@@ -740,6 +741,9 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
         <ConsignorDashboard
           consignor={activeConsignor}
           storeSetup={storeSetup}
+          storeName={storeSetup.storeName}
+          dashboardsAllowed={tier2Enabled}
+          onAccessChanged={refreshData}
           items={items}
           onOpenPayoutReceipt={(payoutId) => openPayoutReceipt(payoutId, 'consignor')}
           onBack={() => setView('home')}
