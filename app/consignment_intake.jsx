@@ -615,6 +615,7 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
           tier2Enabled={tier2Enabled}
           onOpenItem={openItem}
           onOpenConsignor={openConsignor}
+          onPaid={refreshData}
           onStartPayout={(consignorId) => {
             setActiveId(consignorId);
             setView('createPayout');
@@ -741,6 +742,7 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
         <ConsignorDashboard
           consignor={activeConsignor}
           storeSetup={storeSetup}
+          shipWithinDays={sellerProgram?.shipWithinDays}
           storeName={storeSetup.storeName}
           onAccessChanged={refreshData}
           items={items}

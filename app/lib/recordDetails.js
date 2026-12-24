@@ -57,8 +57,15 @@ export function cleanSellerApplication(value) {
       .map((entry) => String(entry || '').trim().slice(0, 300))
       .filter(Boolean)
       .slice(0, 5),
+    // Days this seller has to ship a sale. 0: the store's usual number.
+    shipWithinDays: Math.min(30, Math.max(0, Math.round(Number(source.shipWithinDays)) || 0)),
     agreedAt: String(source.agreedAt || ''),
   };
+}
+
+export function shipDaysFor(consignor, program) {
+  const application = consignor?.sellerApplication || consignor?.details?.sellerApplication;
+  return application?.shipWithinDays || program?.shipWithinDays || 3;
 }
 
 const URL_PATTERN = /^https?:\/\/[^\s/]+\.[^\s]+$/i;
@@ -521,6 +528,8 @@ export function parseItemDetails(rawValue) {
     parcel: cleanParcel(null),
     specifics: null,
     shipment: null,
+    // Set by the store on the pay list: { hold, deliveredAt }.
+    payoutCheck: null,
     acceptOffers: false,
     quantity: 1,
     unitsSold: 1,
@@ -593,6 +602,9 @@ export function itemDetails(value) {
     parcel: cleanParcel(value.parcel),
     specifics: value.specifics && typeof value.specifics === 'object' ? value.specifics : null,
     shipment: value.shipment && typeof value.shipment === 'object' ? value.shipment : null,
+    payoutCheck: value.payoutCheck?.hold || value.payoutCheck?.deliveredAt
+      ? { hold: value.payoutCheck.hold === true, deliveredAt: String(value.payoutCheck.deliveredAt || '').slice(0, 10) }
+      : null,
     acceptOffers: value.acceptOffers === true,
     quantity: cleanQuantity(value.quantity),
     // On a sale record split off a listing with more than one: how many

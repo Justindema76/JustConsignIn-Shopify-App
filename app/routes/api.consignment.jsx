@@ -1,4 +1,6 @@
 import { newInvite } from '../consignor-portal.server';
+import { checkedPayments, isEmail, unpaidSales } from '../payouts.server';
+import { clearPayment, lockedItemIds, openPayments, paypalStatus, refreshPayouts, sendPayouts } from '../paypal.server';
 import { authenticate } from '../shopify.server';
 import { ensureMetaobjectsInstalled } from '../metaobjects.server';
 import { getActivePlan, itemLimit, planAllows, requireTier2 } from '../billing.server';
@@ -675,6 +677,7 @@ function mapItem(node) {
     parcel: savedDetails.parcel,
     specifics: savedDetails.specifics || null,
     shipment: savedDetails.shipment || null,
+    payoutCheck: savedDetails.payoutCheck || null,
     acceptOffers: savedDetails.acceptOffers === true,
     quantity: savedDetails.quantity || 1,
     unitsSold: savedDetails.unitsSold || 1,
@@ -1475,6 +1478,69 @@ async function remove(admin, id) {
   }
   assertNoErrors(payload.data.metaobjectDelete, 'Could not delete Shopify data');
   return payload.data.metaobjectDelete.deletedId;
+}
+
+// Marks sales paid, on the item and on its Shopify product.
+async function savePayout(admin, current, {
+  consignor, items, amounts, payoutId, payoutDate, method, adjustment = 0, reference = '', note = '', total,
+}) {
+  const payoutTotal = total ?? amounts.reduce((sum, amount) => sum + amount, 0) + adjustment;
+  for (let index = 0; index < items.length; index += 1) {
+    await recordProductPayoutAudit(admin, {
+      item: items[index],
+      consignor,
+      amount: amounts[index],
+      payoutId,
+      payoutDate,
+      method,
+      reference,
+      note,
+      currencyCode: current.shop?.currencyCode,
+    }).catch((error) => {
+      // PayPal has already paid: the sale must be marked paid even if its
+      // Shopify product is gone.
+      if (method !== 'PayPal') throw error;
+      console.error('Could not note a payout on the product', error);
+    });
+  }
+  const savedItems = [];
+  for (let index = 0; index < items.length; index += 1) {
+    const saved = await upsert(admin, 'consignment_item', items[index].handle, itemFields(items[index], {
+      paidOut: true,
+      payoutId,
+      payoutDate,
+      payoutMethod: method,
+      payoutReference: reference,
+      payoutNote: note,
+      payoutAmount: amounts[index],
+      payoutTotal,
+      payoutAdjustment: adjustment,
+    }));
+    savedItems.push(mapItem(saved));
+  }
+  return {
+    payout: {
+      id: payoutId,
+      consignorId: consignor.id,
+      date: payoutDate,
+      method,
+      reference,
+      note,
+      adjustment,
+      total: payoutTotal,
+      itemIds: items.map((item) => item.id),
+    },
+    items: savedItems,
+  };
+}
+
+async function payListReply(admin, current) {
+  const [{ rows, ordersFailed }, paypal, payments] = await Promise.all([
+    unpaidSales(admin, current),
+    paypalStatus(admin),
+    openPayments(admin),
+  ]);
+  return { rows, ordersFailed, paypal, payments };
 }
 
 export async function loader({ request }) {
@@ -2669,65 +2735,125 @@ export async function action({ request }) {
         );
       }
 
-      const payoutDate = body.payoutDate || today();
-      const payoutId = `payout-${consignor.number}-${Date.now()}`;
-      const adjustment = Number(body.adjustment || 0);
-      const method = body.method || 'Other';
-      const reference = body.reference?.trim() || '';
-      const note = body.note?.trim() || '';
-      const earnings = selected.map((item) => itemEarnings(item, consignor.commissionPct));
-      const payoutTotal = earnings.reduce((sum, amount) => sum + amount, 0) + adjustment;
+      const locked = await lockedItemIds(admin);
+      if (selected.some((item) => locked.has(item.id))) {
+        return Response.json({ error: 'Some of these are already being paid with PayPal.' }, { status: 409 });
+      }
+      return Response.json(await savePayout(admin, current, {
+        consignor,
+        items: selected,
+        amounts: selected.map((item) => itemEarnings(item, consignor.commissionPct)),
+        payoutId: `payout-${consignor.number}-${Date.now()}`,
+        payoutDate: body.payoutDate || today(),
+        adjustment: Number(body.adjustment || 0),
+        method: body.method || 'Other',
+        reference: body.reference?.trim() || '',
+        note: body.note?.trim() || '',
+      }));
+    }
 
-      for (let index = 0; index < selected.length; index += 1) {
-        await recordProductPayoutAudit(admin, {
-          item: selected[index],
-          consignor,
-          amount: earnings[index],
-          payoutId,
-          payoutDate,
-          method,
-          reference,
-          note,
-          currencyCode: current.shop?.currencyCode,
+    // The pay list: who can be paid now, what is waiting and why.
+    if (request.method === 'POST' && body.operation === 'payList') {
+      return Response.json(await payListReply(admin, current));
+    }
+
+    // Marks a sale delivered by hand, or holds its payout.
+    if (request.method === 'POST' && body.operation === 'setPayoutCheck') {
+      const item = current.items.find((entry) => entry.id === body.itemId);
+      if (!item || !isSold(item) || item.paidOut) return Response.json({ error: 'Item not found' }, { status: 404 });
+      if ((await lockedItemIds(admin)).has(item.id)) {
+        return Response.json({ error: 'This is already being paid with PayPal.' }, { status: 409 });
+      }
+      const payoutCheck = { ...item.payoutCheck };
+      if ('hold' in body) payoutCheck.hold = body.hold === true;
+      if ('deliveredAt' in body) {
+        if (body.deliveredAt && !/^\d{4}-\d{2}-\d{2}$/.test(body.deliveredAt)) return Response.json({ error: 'Choose a date.' }, { status: 400 });
+        payoutCheck.deliveredAt = body.deliveredAt || '';
+      }
+      await upsert(admin, 'consignment_item', item.handle, itemFields(item, { payoutCheck }));
+      return Response.json({ ok: true });
+    }
+
+    if (request.method === 'POST' && body.operation === 'setPayoutEmail') {
+      const existing = current.consignors.find((entry) => entry.id === body.consignorId);
+      const payoutEmail = String(body.email || '').trim();
+      if (!existing) return Response.json({ error: 'Consignor not found' }, { status: 404 });
+      if (payoutEmail && !isEmail(payoutEmail)) return Response.json({ error: 'Enter a full email address.' }, { status: 400 });
+      await upsert(admin, 'consignor', existing.handle, consignorFields(existing, {
+        sellerApplication: { ...existing.sellerApplication, payoutEmail },
+      }));
+      return Response.json({ ok: true });
+    }
+
+    if (request.method === 'POST' && body.operation === 'setShipDays') {
+      const existing = current.consignors.find((entry) => entry.id === body.consignorId);
+      const days = Number(body.days);
+      if (!existing) return Response.json({ error: 'Consignor not found' }, { status: 404 });
+      if (!Number.isInteger(days) || days < 0 || days > 30) return Response.json({ error: 'Choose 1 to 30 days.' }, { status: 400 });
+      await upsert(admin, 'consignor', existing.handle, consignorFields(existing, {
+        sellerApplication: { ...existing.sellerApplication, shipWithinDays: days },
+      }));
+      return Response.json({ ok: true });
+    }
+
+    // Pays everyone chosen on the pay list: with PayPal, or by marking them
+    // paid when the store pays another way.
+    if (request.method === 'POST' && body.operation === 'payMany') {
+      const withPaypal = body.method === 'PayPal';
+      const { rows } = await unpaidSales(admin, current);
+      const locked = await lockedItemIds(admin);
+      const payments = checkedPayments(body.payments, rows.filter((row) => !locked.has(row.itemId)), current.consignors, { needEmail: withPaypal });
+      if (withPaypal) {
+        const { unsure } = await sendPayouts(admin, {
+          payments,
+          currency: current.shop.currencyCode,
+          storeName: current.shop.name,
+          stillUnpaid: async (ids) => {
+            const fresh = await loadData(admin);
+            return ids.every((id) => fresh.items.some((item) => item.id === id && isSold(item) && !item.paidOut));
+          },
+        });
+        return Response.json({ ok: true, unsure });
+      }
+      if (!['E-transfer', 'Cash', 'Cheque', 'Other'].includes(body.method)) return Response.json({ error: 'Choose how you paid.' }, { status: 400 });
+      for (const payment of payments) {
+        await savePayout(admin, current, {
+          consignor: payment.consignor,
+          items: payment.items.map((entry) => current.items.find((item) => item.id === entry.id)),
+          amounts: payment.items.map((entry) => entry.amount),
+          payoutId: `payout-${payment.consignor.number}-${Date.now()}`,
+          payoutDate: /^\d{4}-\d{2}-\d{2}$/.test(body.payoutDate || '') ? body.payoutDate : today(),
+          method: body.method,
         });
       }
+      return Response.json({ ok: true });
+    }
 
-      const savedItems = [];
-      for (let index = 0; index < selected.length; index += 1) {
-        const item = selected[index];
-        const saved = await upsert(
-          admin,
-          'consignment_item',
-          item.handle,
-          itemFields(item, {
-            paidOut: true,
-            payoutId,
-            payoutDate,
-            payoutMethod: method,
-            payoutReference: reference,
-            payoutNote: note,
-            payoutAmount: earnings[index],
-            payoutTotal,
-            payoutAdjustment: adjustment,
-          }),
-        );
-        savedItems.push(mapItem(saved));
-      }
-
-      return Response.json({
-        payout: {
-          id: payoutId,
-          consignorId: consignor.id,
-          date: payoutDate,
-          method,
+    if (request.method === 'POST' && body.operation === 'refreshPaypal') {
+      const result = await refreshPayouts(admin, async (payment, reference) => {
+        const consignor = current.consignors.find((entry) => entry.id === payment.consignorId);
+        // Repeating this is fine: sales already marked paid are left alone.
+        const open = payment.items
+          .map((entry) => ({ amount: entry.amount, item: current.items.find((item) => item.id === entry.id) }))
+          .filter((entry) => entry.item && !entry.item.paidOut);
+        if (!consignor || !open.length) return;
+        await savePayout(admin, current, {
+          consignor,
+          items: open.map((entry) => entry.item),
+          amounts: open.map((entry) => entry.amount),
+          total: payment.total,
+          payoutId: payment.id,
+          payoutDate: body.payoutDate && /^\d{4}-\d{2}-\d{2}$/.test(body.payoutDate) ? body.payoutDate : today(),
+          method: 'PayPal',
           reference,
-          note,
-          adjustment,
-          total: payoutTotal,
-          itemIds: selectedIds,
-        },
-        items: savedItems,
+        });
       });
+      return Response.json(result);
+    }
+
+    if (request.method === 'POST' && body.operation === 'clearPaypal') {
+      await clearPayment(admin, String(body.paymentId || ''));
+      return Response.json({ ok: true });
     }
 
     if (request.method === 'DELETE' && body.operation === 'deleteItem') {
@@ -2747,6 +2873,6 @@ export async function action({ request }) {
 
     return Response.json({ error: 'Unsupported operation' }, { status: 400 });
   } catch (error) {
-    return Response.json({ error: error.message }, { status: 500 });
+    return Response.json({ error: error.message }, { status: error.status || 500 });
   }
 }

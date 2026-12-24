@@ -396,7 +396,7 @@ function SellerProgramSection({ sellerProgram, marketplace }) {
               disabled={isSaving}
               onChange={(event) => update('returnDays', event.target.value)}
             />
-            <p className="consignment-form-help">The return window. Shown in the seller rules.</p>
+            <p className="consignment-form-help">Counted from the day the item is delivered. Shown in the seller rules.</p>
           </label>
         </div>
 
@@ -612,6 +612,7 @@ function LocationsSection({ locationData, locationError }) {
 const TABS = [
   { group: 'Account', key: 'plans', label: 'Plan and pricing', to: '/app/settings/plans' },
   { group: 'Account', key: 'locations', label: 'Locations', to: '/app/settings?tab=locations' },
+  { group: 'Account', key: 'paypal', label: 'PayPal payouts', to: '/app/settings/paypal' },
   { group: 'Your store', key: 'menu', label: 'Store menu', needs: 'growth', to: '/app/settings/menu' },
   { group: 'Your store', key: 'social', label: 'Social media', needs: 'growth', to: '/app/settings/social' },
   { group: 'Sellers', key: 'sell', label: 'Sell with us', needs: 'marketplace', to: '/app/settings?tab=sell' },
@@ -625,7 +626,7 @@ function allowed(activePlan, needs) {
 
 function currentTab(location) {
   const page = location.pathname.replace(/\/$/, '').split('/').pop();
-  if (['plans', 'menu', 'social'].includes(page)) return page;
+  if (['plans', 'menu', 'social', 'paypal'].includes(page)) return page;
   const asked = new URLSearchParams(location.search).get('tab');
   return asked === 'sell' ? 'sell' : 'locations';
 }

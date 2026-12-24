@@ -1,8 +1,10 @@
 /* eslint-disable react/prop-types, jsx-a11y/label-has-associated-control */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CircleDollarSign, WalletCards } from 'lucide-react';
 import Header from '../../components/consignment/Header';
 import { localToday, money } from '../../lib/consignmentHelpers';
+import { isOnlineSeller } from '../../lib/onlineSeller.js';
+import { getPayList } from '../../consignmentApi';
 import { itemEarnings, labelCostOf } from '../../lib/earnings.js';
 
 function formatPayoutSoldDate(value) {
@@ -31,9 +33,24 @@ export default function CreatePayoutScreen({
       !item.paidOut,
   );
 
+  // An online seller's sales start unticked until they are delivered and
+  // the wait after delivery is over. The store can still tick them.
+  const online = isOnlineSeller(consignor);
   const [selectedIds, setSelectedIds] = useState(() =>
-    eligible.map((item) => item.id),
+    online ? [] : eligible.map((item) => item.id),
   );
+  const [reasons, setReasons] = useState({});
+  const consignorId = consignor.id;
+  useEffect(() => {
+    let gone = false;
+    getPayList().then(({ rows }) => {
+      if (gone) return;
+      const mine = rows.filter((row) => row.consignorId === consignorId);
+      setReasons(Object.fromEntries(mine.filter((row) => row.key !== 'ready').map((row) => [row.itemId, row.reason])));
+      if (online) setSelectedIds(mine.filter((row) => row.key === 'ready').map((row) => row.itemId));
+    }).catch(() => {});
+    return () => { gone = true; };
+  }, [consignorId, online]);
   const [adjustment, setAdjustment] = useState('');
   const [note, setNote] = useState('');
   const [method, setMethod] = useState('E-transfer');
@@ -170,6 +187,7 @@ export default function CreatePayoutScreen({
                           {money(salePrice)} · Sold{' '}
                           {formatPayoutSoldDate(item.dateSold)}
                           {labelCost > 0 && ` · Shipping label −${money(labelCost)}`}
+                          {reasons[item.id] && <b className="consignment-payout-not-ready"> · {reasons[item.id]}</b>}
                         </span>
                       </span>
 

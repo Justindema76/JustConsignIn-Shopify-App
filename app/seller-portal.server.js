@@ -20,6 +20,7 @@ import {
   toProfileLink,
   SUBMITTED,
   cleanSellerApplication,
+  shipDaysFor,
   consignorDetails,
   itemDetails,
   parseConsignorDetails,
@@ -262,7 +263,7 @@ function forSeller(item) {
 
 // Seller items that sold and are not paid out yet: the ones that may still
 // need shipping. Adds where each stands from its Shopify order.
-async function withShipping(admin, items, program) {
+async function withShipping(admin, items, program, sellers) {
   const needs = items.filter((item) =>
     item.details.source === 'seller'
     && item.orderId
@@ -277,7 +278,7 @@ async function withShipping(admin, items, program) {
   }
   for (const item of needs) {
     item.shipping = itemShipping(item, loaded.orders.get(item.orderId), {
-      shipWithinDays: program.shipWithinDays,
+      shipWithinDays: shipDaysFor(sellers.find((entry) => entry.id === item.consignorId), program),
       addressAllowed: loaded.addressAllowed,
     });
     item.order = loaded.orders.get(item.orderId) || null;
@@ -327,8 +328,8 @@ export async function getSellerState(admin, customerId) {
     enabled: portal.program.enabled,
     signedIn: Boolean(customerId),
     sellerShare: portal.program.sellerShare,
-    shipWithinDays: portal.program.shipWithinDays,
-    terms: sellerRules(portal.program),
+    shipWithinDays: shipDaysFor(seller, portal.program),
+    terms: sellerRules({ ...portal.program, shipWithinDays: shipDaysFor(seller, portal.program) }),
     returnDays: portal.program.returnDays,
     categories: portal.program.categories.map((entry) => entry.name),
     parcelTypes: PARCEL_TYPES,
@@ -346,7 +347,7 @@ export async function getSellerState(admin, customerId) {
 
   const status = seller.details.sellerStatus || 'approved';
   const own = status === 'approved' ? portal.items.filter((item) => item.consignorId === seller.id) : [];
-  await withShipping(admin, own, portal.program);
+  await withShipping(admin, own, portal.program, portal.consignors);
   return { ...base, ...summarizeSeller(seller, own) };
 }
 
@@ -393,7 +394,7 @@ export async function getSellerDashboards(admin) {
   const sellers = portal.consignors.filter((entry) => entry.details.customerId);
   const ids = new Set(sellers.map((entry) => entry.id));
   const theirs = portal.items.filter((item) => ids.has(item.consignorId));
-  await withShipping(admin, theirs, portal.program);
+  await withShipping(admin, theirs, portal.program, portal.consignors);
   // Approved sellers who don't have their own page yet (approved before
   // there were pages) get one now, with their live items on it.
   for (const seller of sellers) {
@@ -438,7 +439,7 @@ export async function shipItem(admin, customerId, input) {
     (entry) => entry.handle === String(input.itemId || '') && entry.consignorId === seller.id,
   );
   if (!item || !item.orderId) throw new SellerError('That item is not waiting to ship.', 404);
-  await withShipping(admin, [item], portal.program);
+  await withShipping(admin, [item], portal.program, portal.consignors);
   if (!['to_ship', 'late'].includes(item.shipping?.status)) {
     throw new SellerError(item.shipping?.status === 'shipped'
       ? 'This item is already marked shipped.'
@@ -487,7 +488,7 @@ export async function buySellerLabel(admin, handle) {
   if (!item || item.details.source !== 'seller' || !item.orderId) throw new SellerError('That item is not a sold seller item.', 404);
   const seller = portal.consignors.find((entry) => entry.id === item.consignorId);
   if (!seller) throw new SellerError('Could not find the seller for this item.', 404);
-  await withShipping(admin, [item], portal.program);
+  await withShipping(admin, [item], portal.program, portal.consignors);
   if (item.shipping?.labelId) throw new SellerError('A label was already bought for this item.', 409);
   if (!['to_ship', 'late'].includes(item.shipping?.status)) {
     throw new SellerError('This item is not waiting to ship. It may already be shipped.', 409);
@@ -537,7 +538,7 @@ export async function setLabelCost(admin, handle, input) {
 export async function getSellerOrders(admin) {
   let portal = await loadPortal(admin);
   if (await catchUpSales(admin, portal.items)) portal = await loadPortal(admin);
-  const { addressAllowed } = await withShipping(admin, portal.items, portal.program);
+  const { addressAllowed } = await withShipping(admin, portal.items, portal.program, portal.consignors);
   const sellers = new Map(portal.consignors.map((entry) => [entry.id, entry]));
   const rows = portal.items
     .filter((item) => item.shipping)
@@ -603,7 +604,7 @@ export async function applyToSell(admin, customerId, input) {
   if (!address || !city || !province || !postalCode || !country) {
     throw new SellerError('Enter your full address: street, city, province or state, postal code and country.');
   }
-  if (!isEmail(application.payoutEmail)) throw new SellerError('Enter the email you want your e-Transfer payouts sent to.');
+  if (!isEmail(application.payoutEmail)) throw new SellerError('Enter the email you want your payouts sent to.');
   const allowed = portal.program.categories.map((entry) => entry.name);
   application.categories = application.categories.filter((entry) => allowed.includes(entry));
   if (application.categories.length === 0) throw new SellerError('Tick at least one thing you sell.');

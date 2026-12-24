@@ -1,6 +1,7 @@
 /* eslint-disable react/prop-types */
 import { useState } from 'react';
-import { ChevronDown, Clock, Grid3X3, List, Users } from 'lucide-react';
+import { ChevronDown, CircleDollarSign, Clock, Grid3X3, List, Users } from 'lucide-react';
+import PayList from '../../components/consignment/PayList';
 import Header from '../../components/consignment/Header';
 import AllConsignorView from '../../components/consignment/AllConsignorView';
 import AllListView from '../../components/consignment/AllListView';
@@ -219,7 +220,7 @@ function HistoryTab({
 )}  </>;
 }
 
-export default function PayoutsScreen({ items, consignors, onOpenItem, onOpenConsignor, onStartPayout, tier2Enabled = false }) {
-  const [tab, setTab] = useState('owed');
-  return <><Header eyebrow="Payments" title="Payouts" /><div className="consignment-body"><div className="consignment-payouts-tabs" role="tablist" aria-label="Payouts view"><button type="button" role="tab" aria-selected={tab === 'owed'} className={`consignment-payouts-tab ${tab === 'owed' ? 'active' : ''}`} onClick={() => setTab('owed')}><Users size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Outstanding</button><button type="button" role="tab" aria-selected={tab === 'history'} className={`consignment-payouts-tab ${tab === 'history' ? 'active' : ''}`} onClick={() => setTab('history')}><Clock size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Payout History</button></div>{tab === 'owed' && <OwedTab items={items} consignors={consignors} onOpenItem={onOpenItem} onOpenConsignor={onOpenConsignor} onStartPayout={onStartPayout} tier2Enabled={tier2Enabled} />}{tab === 'history' && <HistoryTab items={items} consignors={consignors} onOpenItem={onOpenItem} onOpenConsignor={onOpenConsignor} tier2Enabled={tier2Enabled} />}</div></>;
+export default function PayoutsScreen({ items, consignors, onOpenItem, onOpenConsignor, onStartPayout, onPaid, tier2Enabled = false }) {
+  const [tab, setTab] = useState('ready');
+  return <><Header eyebrow="Payments" title="Payouts" /><div className="consignment-body"><div className="consignment-payouts-tabs" role="tablist" aria-label="Payouts view"><button type="button" role="tab" aria-selected={tab === 'ready'} className={`consignment-payouts-tab ${tab === 'ready' ? 'active' : ''}`} onClick={() => setTab('ready')}><CircleDollarSign size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Pay list</button><button type="button" role="tab" aria-selected={tab === 'owed'} className={`consignment-payouts-tab ${tab === 'owed' ? 'active' : ''}`} onClick={() => setTab('owed')}><Users size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Outstanding</button><button type="button" role="tab" aria-selected={tab === 'history'} className={`consignment-payouts-tab ${tab === 'history' ? 'active' : ''}`} onClick={() => setTab('history')}><Clock size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Payout History</button></div>{tab === 'ready' && <PayList items={items} consignors={consignors} onOpenConsignor={onOpenConsignor} onPaid={onPaid} />}{tab === 'owed' && <OwedTab items={items} consignors={consignors} onOpenItem={onOpenItem} onOpenConsignor={onOpenConsignor} onStartPayout={onStartPayout} tier2Enabled={tier2Enabled} />}{tab === 'history' && <HistoryTab items={items} consignors={consignors} onOpenItem={onOpenItem} onOpenConsignor={onOpenConsignor} tier2Enabled={tier2Enabled} />}</div></>;
 }

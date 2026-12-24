@@ -217,3 +217,41 @@
     display: none;
   }
 }
+
+/* Pay list */
+.paylist { display: grid; gap: 14px; }
+.paylist .consignment-card { margin-bottom: 0; }
+.paylist-boxes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.paylist-boxes span, .paylist-boxes small { display: block; font-size: 13px; }
+.paylist-boxes span { font-weight: 700; }
+.paylist-boxes small { color: var(--muted); }
+.paylist-boxes strong { display: block; margin: 2px 0; color: #5b2fd6; font: italic 900 26px/1.2 Montserrat, sans-serif; }
+.paylist-card h3, .paylist-confirm h3 { margin: 0; font-size: 17px; }
+.paylist-card > p, .paylist-confirm p { margin: 2px 0 10px; color: var(--muted); font-size: 14px; }
+.paylist-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.paylist-person, .paylist-sale { display: grid; gap: 14px; align-items: center; padding: 12px 0; border-top: 1px solid #ece9f6; font-size: 14px; }
+.paylist-person { grid-template-columns: 20px minmax(0, 1fr) auto 90px; }
+.paylist-sale { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 80px minmax(220px, auto); }
+.paylist-person input[type="checkbox"] { width: 18px; height: 18px; }
+.paylist-person small, .paylist-sale small { display: block; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.paylist-person > strong, .paylist-sale > strong { text-align: right; font-variant-numeric: tabular-nums; }
+.paylist-person .consignment-link-button { padding-left: 0; padding-right: 0; }
+.paylist-email { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; font-size: 13px; overflow-wrap: anywhere; }
+.paylist-email input { flex: 1 1 200px; max-width: 320px; }
+.paylist-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.paylist-pay { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 14px; }
+.paylist-pay label { flex: 0 1 220px; }
+.paylist-confirm { flex: 1; }
+.paylist-confirm ul { margin: 10px 0; padding: 0; list-style: none; font-size: 14px; }
+.paylist-confirm li { padding: 8px 0; border-top: 1px solid #ece9f6; overflow-wrap: anywhere; }
+.paylist-confirm li strong { float: right; }
+.paylist-error, .paylist-email b { color: #a5123f; font-weight: 600; }
+.consignment-payout-not-ready { color: #8a5a00; }
+@media (max-width: 760px) {
+  .paylist-boxes { grid-template-columns: 1fr; }
+  .paylist-person { grid-template-columns: 20px minmax(0, 1fr) auto; }
+  .paylist-person > span { display: none; }
+  .paylist-sale { grid-template-columns: minmax(0, 1fr) auto; }
+  .paylist-sale > span { grid-column: 1 / -1; grid-row: 2; }
+  .paylist-sale .paylist-actions { grid-column: 1 / -1; justify-content: flex-start; }
+}

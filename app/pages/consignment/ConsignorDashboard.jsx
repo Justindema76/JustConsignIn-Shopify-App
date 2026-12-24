@@ -10,8 +10,38 @@ import { isOnlineSeller } from '../../components/consignment/WhoTag';
 import { isSold, money, paidToDate, recordedPayoutGroups } from '../../lib/consignmentHelpers';
 import { countryName } from '../../lib/addressFormats';
 import { itemEarnings } from '../../lib/earnings.js';
+import { setShipDays } from '../../consignmentApi';
 
-export default function ConsignorDashboard({ consignor, storeSetup = {}, items, onBack, onStartIntake, onOpenItem, onDeleteConsignor, onEditConsignor, onStartPayout, onOpenPayoutReceipt, storeName = '', onAccessChanged }) {
+function ShipDays({ consignor, usual, onChanged }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function change(event) {
+    setBusy(true);
+    setError('');
+    try {
+      await setShipDays(consignor.id, Number(event.target.value));
+      await onChanged?.();
+    } catch (reason) {
+      setError(reason.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="consignment-profile-row detail">
+      <span className="consignment-profile-copy">
+        <span className="consignment-profile-label">Ships sales within</span>
+        <select className="consignment-select" aria-label="Ships sales within" value={consignor.sellerApplication?.shipWithinDays || 0} disabled={busy} onChange={change}>
+          <option value={0}>{usual ? `Store's usual time (${usual} ${usual === 1 ? 'day' : 'days'})` : "Store's usual time"}</option>
+          {Array.from({ length: 30 }, (_, index) => index + 1).map((days) => <option key={days} value={days}>{days} {days === 1 ? 'day' : 'days'}</option>)}
+        </select>
+        {error && <span role="alert">{error}</span>}
+      </span>
+    </div>
+  );
+}
+
+export default function ConsignorDashboard({ consignor, storeSetup = {}, items, onBack, onStartIntake, onOpenItem, onDeleteConsignor, onEditConsignor, onStartPayout, onOpenPayoutReceipt, storeName = '', shipWithinDays, onAccessChanged }) {
   const [viewMode, setViewMode] = useState('grid');
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('Available');
@@ -135,6 +165,7 @@ export default function ConsignorDashboard({ consignor, storeSetup = {}, items, 
             </div>
             {showLocation && <div className="consignment-profile-row detail"><span className="consignment-profile-copy"><span className="consignment-profile-label">Store location</span><span className="consignment-profile-value">{locationName}</span></span></div>}
             <div className="consignment-profile-row detail"><span className="consignment-profile-copy"><span className="consignment-profile-label">Commission split</span><span className="consignment-profile-value">Consignor gets {consignor.commissionPct}%</span></span></div>
+            {!canInvite && <ShipDays consignor={consignor} usual={shipWithinDays} onChanged={onAccessChanged} />}
             <div className="consignment-profile-row detail"><span className="consignment-profile-copy"><span className="consignment-profile-label">Joined</span><span className="consignment-profile-value">{consignor.dateJoined || '—'}</span></span></div>
             <div className="consignment-profile-row detail"><span className="consignment-profile-copy"><span className="consignment-profile-label">Unsold items</span><span className="consignment-profile-value">{consignor.unsoldPreference || 'Please return'}</span></span></div>
           </section>

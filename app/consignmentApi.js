@@ -90,6 +90,15 @@ export function disconnectConsignor(consignorId) {
   return request('POST', { operation: 'disconnectConsignor', consignorId });
 }
 
+// The pay list and paying from it.
+export const getPayList = () => request('POST', { operation: 'payList' });
+export const setPayoutCheck = (itemId, change) => request('POST', { operation: 'setPayoutCheck', itemId, ...change });
+export const setPayoutEmail = (consignorId, email) => request('POST', { operation: 'setPayoutEmail', consignorId, email });
+export const setShipDays = (consignorId, days) => request('POST', { operation: 'setShipDays', consignorId, days });
+export const payMany = (payout) => request('POST', { operation: 'payMany', ...payout });
+export const refreshPaypal = (payoutDate) => request('POST', { operation: 'refreshPaypal', payoutDate });
+export const clearPaypalPayment = (paymentId) => request('POST', { operation: 'clearPaypal', paymentId });
+
 export function deleteConsignor(consignorId, withItems = false) {
   return request('DELETE', { operation: 'deleteConsignor', consignorId, withItems });
 }

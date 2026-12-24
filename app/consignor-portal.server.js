@@ -163,7 +163,7 @@ function daysLeft(expiryDate, today) {
   return Math.round((Date.parse(`${expiryDate}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / DAY);
 }
 
-function dateIn(timeZone, now = new Date()) {
+export function dateIn(timeZone, now = new Date()) {
   try {
     return new Intl.DateTimeFormat('en-CA', {
       timeZone: timeZone || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit',

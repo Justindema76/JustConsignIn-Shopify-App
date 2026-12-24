@@ -16,7 +16,7 @@ export const SELLER_PROGRAM_DEFAULTS = {
   sellerShare: 75, // % of the sale price the seller gets
   shipWithinDays: 3,
   maxWaiting: 20, // items one seller can have waiting for approval
-  returnDays: 7, // days after delivery before a sale is paid out
+  returnDays: 30, // days after delivery before a sale is paid out
   terms: '', // blank means the standard rules below
   // The categories sellers choose from, set by the store.
   categories: SELL_CATEGORIES.map((name) => ({ name, kind: guessKind(name) })),
@@ -65,7 +65,7 @@ export const DEFAULT_SELLER_RULES = `1. Your items. You can only list items you 
 
 5. Keep it available. Once an item is live, don't sell it anywhere else unless you remove it here first. If it sells here and you no longer have it, that counts as a missed shipment.
 
-6. Your payout. You get {share}% of the sale price. We keep {storeKeeps}% for running the store and taking payment. You're paid by e-Transfer after the buyer receives the item and the {returnDays}-day return window has passed.
+6. Your payout. You get {share}% of the sale price. We keep {storeKeeps}% for running the store and taking payment. You're paid {returnDays} days after the item is delivered to the buyer.
 
 7. Returns. If an item arrives not as described, damaged because of poor packing, or never arrives, the buyer gets a refund, you aren't paid for that sale, and the item is returned to you. Buyers who change their mind are covered by the store's normal return policy.
 

@@ -193,7 +193,7 @@ test('applying needs sign-in, the program on, and the rules agreed', async () =>
   await assert.rejects(missing({ phone: '555-01' }), /phone/);
   await assert.rejects(missing({ postalCode: '' }), /full address/);
   await assert.rejects(missing({ city: '' }), /full address/);
-  await assert.rejects(missing({ payoutEmail: 'nope' }), /e-Transfer/);
+  await assert.rejects(missing({ payoutEmail: 'nope' }), /payouts sent to/);
   await assert.rejects(missing({ categories: [] }), /at least one/);
   await assert.doesNotReject(missing({ instagram: '', facebook: '', otherSites: '' }));
   // What people type for profiles and other places is never rejected.
@@ -206,7 +206,7 @@ test('the seller rules fill in the store numbers, and blank means the standard r
   assert.match(rules, /You get 80% of the sale price/);
   assert.match(rules, /We keep 20%/);
   assert.match(rules, /within 2 days/);
-  assert.match(rules, /10-day return window/);
+  assert.match(rules, /paid 10 days after the item is delivered/);
   assert.doesNotMatch(rules, /\{/);
   assert.equal(cleanSellerProgram({ terms: DEFAULT_SELLER_RULES }).terms, '');
   assert.equal(sellerRules({ ...parseSellerProgram(null), terms: 'Own rules, {share}%.' }), 'Own rules, 75%.');
@@ -337,7 +337,7 @@ test('saved seller and item details keep every field when saved again', async ()
       instagram: 'https://instagram.com/a', facebook: 'https://facebook.com/a',
       tiktok: 'https://tiktok.com/@a', youtube: 'https://youtube.com/@a', website: 'https://a.ca',
       shopName: 'A Shop', shopHandle: 'a-shop', oldShopHandles: ['seller-1'], bio: 'Hi.', photoUrl: 'https://cdn.shopify.com/a.jpg',
-      otherSites: ['https://ebay.ca/a'], agreedAt: '2026-12-17T00:00:00Z',
+      otherSites: ['https://ebay.ca/a'], shipWithinDays: 14, agreedAt: '2026-12-17T00:00:00Z',
       x: 'https://x.com/a', coverUrl: 'https://cdn.shopify.com/c.jpg', coverFocus: 'bottom', bannerTheme: 'night',
     },
   };
