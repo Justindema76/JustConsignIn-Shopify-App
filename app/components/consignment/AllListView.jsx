@@ -14,7 +14,8 @@ import '../../styles/by-consignor-container.css';
 function formatItemDate(value) {
   if (!value) return '—';
 
-  const date = new Date(value);
+  // A plain date is that day here, not midnight UTC (the evening before).
+  const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00` : value);
 
   if (Number.isNaN(date.getTime())) {
     return String(value);

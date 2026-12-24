@@ -272,18 +272,25 @@ export function dateWithinPeriod(value, period, now = new Date()) {
   const soldDate = new Date(`${String(value).slice(0, 10)}T00:00:00`);
   if (Number.isNaN(soldDate.getTime())) return false;
 
-  const end = new Date(now);
-  end.setHours(23, 59, 59, 999);
-  const start = new Date(end);
+  const start = new Date(now);
   start.setHours(0, 0, 0, 0);
 
   if (period === 'week') start.setDate(start.getDate() - 6);
   if (period === 'month') start.setDate(start.getDate() - 29);
   if (period === 'year') start.setFullYear(start.getFullYear() - 1);
 
-  return soldDate >= start && soldDate <= end;
+  // No end check: nothing sells in the future, and a sale saved with
+  // tomorrow's date (late in the evening) still belongs in the totals.
+  return soldDate >= start;
 }
 
 export function soldWithinPeriod(item, period, now = new Date()) {
   return dateWithinPeriod(item.dateSold, period, now);
+}
+
+// Today's date where the person is (toISOString would give the UTC date,
+// which is already tomorrow on a North American evening).
+export function localToday(now = new Date()) {
+  const pad = (value) => String(value).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }

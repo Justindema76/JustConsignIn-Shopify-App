@@ -41,7 +41,9 @@ export function salesBuckets(items, period, amountOf, now = new Date()) {
 
   const byKey = new Map(buckets.map((bucket) => [bucket.key, Object.assign(bucket, { total: 0, count: 0 })]));
   for (const item of dated) {
-    const bucket = byKey.get(item.dateSold.slice(0, length));
+    // A sale saved with tomorrow's date (late evening) goes in the last bar.
+    const key = item.dateSold.slice(0, length);
+    const bucket = byKey.get(key) || (key > buckets.at(-1).key ? buckets.at(-1) : null);
     if (!bucket) continue;
     bucket.total += amountOf(item);
     bucket.count += 1;

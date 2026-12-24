@@ -4,7 +4,7 @@ import { CircleDollarSign, Download, Store, TrendingUp, Users } from 'lucide-rea
 import Header from '../../components/consignment/Header';
 import WhoTag, { isOnlineSeller } from '../../components/consignment/WhoTag';
 import {
-  PERIODS, csvValue, money, saleAmount, commissionRate, consignorEarning, dateWithinPeriod, isSold,
+  PERIODS, csvValue, money, saleAmount, commissionRate, consignorEarning, dateWithinPeriod, isSold, localToday,
   paidToDate, recordedPayoutGroups, soldWithinPeriod,
 } from '../../lib/consignmentHelpers';
 import { labelCostOf } from '../../lib/earnings.js';
@@ -154,7 +154,7 @@ export default function ReportsScreen({ items, consignors, onOpenConsignor, onSt
     .filter((row) => row.sales.length > 0)
     .sort((a, b) => b.due - a.due);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localToday();
 
   function exportSales() {
     downloadCsv(`sales-${period}-${today}.csv`, [

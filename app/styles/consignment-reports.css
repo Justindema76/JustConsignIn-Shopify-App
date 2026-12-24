@@ -20,9 +20,9 @@ html .reports-metric:hover {
 }
 .reports-two.wide-left { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); }
 .consignment-card.reports-card { margin: 0; padding: 18px; }
-.reports-card h2,
-.reports-section-title h2 { margin: 0; font-size: 16px; font-weight: 800; }
-.reports-card > h2 { margin-bottom: 12px; }
+html .reports-page .reports-card h2,
+html .reports-page .reports-section-title h2 { margin: 0; font-size: 16px; font-weight: 800; }
+html .reports-page .reports-card > h2 { margin-bottom: 12px; }
 .reports-section-title { margin: 22px 0 12px; }
 .reports-section-title p,
 .reports-owed-head p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }

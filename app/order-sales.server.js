@@ -115,12 +115,21 @@ async function splitsOff(admin, field, productId, orderId) {
   return Number.isFinite(left) && left > 0;
 }
 
-function saleDate(payload) {
-  const timestamp = payload.processed_at || payload.created_at;
-  const parsed = timestamp ? new Date(timestamp) : new Date();
-  return Number.isNaN(parsed.getTime())
-    ? new Date().toISOString().slice(0, 10)
-    : parsed.toISOString().slice(0, 10);
+// The day it sold, in the store's own time. A webhook's time carries the
+// store's offset, so its date part is already right; the catch-up sync's
+// times are UTC and come with the store's time zone.
+export function saleDate(payload, now = new Date()) {
+  const timestamp = String(payload.processed_at || payload.created_at || "");
+  if (/^\d{4}-\d{2}-\d{2}T.*[+-]\d{2}:?\d{2}$/.test(timestamp)) return timestamp.slice(0, 10);
+  const parsed = timestamp ? new Date(timestamp) : now;
+  const date = Number.isNaN(parsed.getTime()) ? now : parsed;
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: payload.time_zone || "UTC", year: "numeric", month: "2-digit", day: "2-digit",
+    }).format(date);
+  } catch {
+    return date.toISOString().slice(0, 10);
+  }
 }
 
 export function saleSource(payload) {

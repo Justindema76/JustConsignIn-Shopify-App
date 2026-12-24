@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { CircleDollarSign, WalletCards } from 'lucide-react';
 import Header from '../../components/consignment/Header';
-import { money } from '../../lib/consignmentHelpers';
+import { localToday, money } from '../../lib/consignmentHelpers';
 import { itemEarnings, labelCostOf } from '../../lib/earnings.js';
 
 function formatPayoutSoldDate(value) {
@@ -39,7 +39,7 @@ export default function CreatePayoutScreen({
   const [method, setMethod] = useState('E-transfer');
   const [reference, setReference] = useState('');
   const [payoutDate, setPayoutDate] = useState(
-    new Date().toISOString().slice(0, 10),
+    localToday(),
   );
   const [saving, setSaving] = useState(false);
 

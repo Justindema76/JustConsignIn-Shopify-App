@@ -1,7 +1,7 @@
 /* eslint-disable react/prop-types */
 
 import { useState } from "react";
-import { saleSourceForItem, saleSourceLabel } from "../../lib/consignmentHelpers";
+import { localToday, saleSourceForItem, saleSourceLabel } from "../../lib/consignmentHelpers";
 import "../../styles/consignment-global.css";
 
 function formatStatusDate(value) {
@@ -22,7 +22,7 @@ export default function ManualSaleStatus({
 }) {
   const [statusSaving, setStatusSaving] = useState(false);
   const [salePrice, setSalePrice] = useState(item.salePrice ?? item.price ?? "");
-  const [dateSold] = useState(item.dateSold || new Date().toISOString().slice(0, 10));
+  const [dateSold] = useState(item.dateSold || localToday());
   const [soldLocally, setSoldLocally] = useState(item.status === "Sold" || Boolean(item.dateSold));
 
   const isSold = soldLocally || item.status === "Sold" || Boolean(item.dateSold);

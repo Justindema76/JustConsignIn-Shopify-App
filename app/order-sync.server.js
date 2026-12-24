@@ -29,6 +29,7 @@ const CREATE_SUBSCRIPTION = `#graphql
 
 const PAID_ORDERS_QUERY = `#graphql
   query PaidOrdersForCatchUp($query: String!) {
+    shop { ianaTimezone }
     orders(first: 100, sortKey: PROCESSED_AT, reverse: true, query: $query) {
       nodes {
         id
@@ -84,11 +85,12 @@ export async function ensureOrderWebhook(admin, shop, appUrl) {
 }
 
 // GraphQL order -> the shape the orders/paid webhook sends.
-export function webhookShape(order) {
+export function webhookShape(order, timeZone = '') {
   return {
     admin_graphql_api_id: order.id,
     name: order.name,
     processed_at: order.processedAt,
+    time_zone: timeZone,
     created_at: order.createdAt,
     source_name: order.sourceName,
     line_items: (order.lineItems?.nodes || []).map((line) => ({
@@ -110,9 +112,11 @@ export async function catchUpSales(admin, items) {
   if (!waiting.size) return 0;
 
   let orders = [];
+  let timeZone = '';
   try {
     const data = await run(admin, PAID_ORDERS_QUERY, { query: 'financial_status:paid' });
     orders = data.orders?.nodes || [];
+    timeZone = data.shop?.ianaTimezone || '';
   } catch (error) {
     console.error('Could not read paid orders for catch-up', error);
     return 0;
@@ -121,7 +125,7 @@ export async function catchUpSales(admin, items) {
   let recorded = 0;
   for (const order of orders) {
     if (order.cancelledAt) continue;
-    const payload = webhookShape(order);
+    const payload = webhookShape(order, timeZone);
     for (const line of payload.line_items) {
       const sku = String(line.sku || '').trim().toLowerCase();
       if (!sku || !waiting.has(sku)) continue;

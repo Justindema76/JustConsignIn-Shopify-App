@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { salesBuckets } from '../app/lib/salesBuckets.js';
 import { itemEarnings } from '../app/lib/earnings.js';
+import { localToday, soldWithinPeriod } from '../app/lib/consignmentHelpers.js';
+import { saleDate } from '../app/order-sales.server.js';
 
 const now = new Date(2026, 11, 23, 12);
 const amount = (item) => item.salePrice;
@@ -30,4 +32,17 @@ test('sales chart: every sale lands in a bar for a year and for all time', () =>
 
 test('a label the seller pays for comes off what they are owed', () => {
   assert.equal(itemEarnings({ salePrice: 100, commissionPct: 75, labelCost: 9.94 }), 65.06);
+});
+
+test('a sale keeps the store\'s own date, even late in the evening', () => {
+  assert.equal(saleDate({ processed_at: '2026-12-23T21:30:00-05:00' }), '2026-12-23');
+  assert.equal(saleDate({ processed_at: '2026-12-24T02:30:00Z', time_zone: 'America/Toronto' }), '2026-12-23');
+  assert.equal(saleDate({ processed_at: '2026-12-24T02:30:00Z' }), '2026-12-24');
+  assert.equal(localToday(new Date(2026, 11, 23, 22, 45)), '2026-12-23');
+});
+
+test('a sale saved with tomorrow\'s date still counts in this month', () => {
+  const sale = { dateSold: '2026-12-24', salePrice: 75 };
+  assert.equal(soldWithinPeriod(sale, 'month', now), true);
+  assert.equal(salesBuckets([sale], 'month', amount, now).at(-1).total, 75);
 });
