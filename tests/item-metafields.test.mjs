@@ -28,6 +28,7 @@ test('seller shop page fields', () => {
   // Updating the page for an item leaves the banner as it is...
   assert.deepEqual(sellerCollectionValues({ city: 'Hamilton', province: 'ON', dateJoined: '2026-12-18' }), {
     ships_from: 'Hamilton, ON', joined: '2026-12-18', cover: undefined, cover_focus: undefined, theme: undefined, links: undefined,
+    seller_type: '', business_name: '', shipping_policy: '', shipping_policy_url: '', returns_summary: '', returns_policy: '', returns_policy_url: '',
   });
   // ...and the seller's own profile save can clear it.
   assert.equal(sellerCollectionValues({ profileSaved: true }).cover, '');

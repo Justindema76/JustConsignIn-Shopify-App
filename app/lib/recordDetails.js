@@ -57,6 +57,19 @@ export function cleanSellerApplication(value) {
       .map((entry) => String(entry || '').trim().slice(0, 300))
       .filter(Boolean)
       .slice(0, 5),
+    // Who buyers are dealing with, and this seller's own shipping and
+    // returns policies: written here, or a link to where they keep them.
+    sellerType: ['private', 'business'].includes(source.sellerType) ? source.sellerType : '',
+    businessName: String(source.businessName || '').trim().slice(0, 120),
+    shippingPolicy: String(source.shippingPolicy || '').trim().slice(0, 3000),
+    shippingPolicyUrl: String(source.shippingPolicyUrl || '').trim().slice(0, 500),
+    // Returns when a buyer changes their mind: yes or no, how many days
+    // after delivery, and who pays to send it back.
+    returnsAccepted: ['yes', 'no'].includes(source.returnsAccepted) ? source.returnsAccepted : '',
+    returnsDays: Math.min(60, Math.max(0, Math.round(Number(source.returnsDays)) || 0)),
+    returnsPaidBy: ['buyer', 'seller'].includes(source.returnsPaidBy) ? source.returnsPaidBy : '',
+    returnsPolicy: String(source.returnsPolicy || '').trim().slice(0, 3000),
+    returnsPolicyUrl: String(source.returnsPolicyUrl || '').trim().slice(0, 500),
     // Days this seller has to ship a sale. 0: the store's usual number.
     shipWithinDays: Math.min(30, Math.max(0, Math.round(Number(source.shipWithinDays)) || 0)),
     agreedAt: String(source.agreedAt || ''),
@@ -72,6 +85,34 @@ const URL_PATTERN = /^https?:\/\/[^\s/]+\.[^\s]+$/i;
 
 // Turns what a seller typed into a link: a full link, a bare web address,
 // or (for Instagram and Facebook) a username. Returns '' if it isn't one.
+// What a seller still has to fill in before buyers can buy from them. Each
+// policy can be written out or be a link to where they already have it.
+export const MIN_POLICY = 20;
+export function missingSellerPolicies(value) {
+  const application = cleanSellerApplication(value);
+  const missing = [];
+  if (!application.sellerType) missing.push('whether you sell as a private person or a business');
+  if (application.sellerType === 'business' && !application.businessName) missing.push('your business name');
+  if (application.shippingPolicy.length < MIN_POLICY && !toProfileLink('', application.shippingPolicyUrl)) {
+    missing.push('your shipping policy (write it, or add a link to it)');
+  }
+  if (!application.returnsAccepted) missing.push('whether you take returns');
+  if (application.returnsAccepted === 'yes') {
+    if (!application.returnsDays) missing.push('how many days buyers have to return an item');
+    if (!application.returnsPaidBy) missing.push('who pays for return shipping');
+  }
+  return missing;
+}
+
+// The seller's returns in one plain sentence, shown on their items.
+export function returnsSummary(value) {
+  const application = cleanSellerApplication(value);
+  if (application.returnsAccepted === 'no') return "This seller doesn't take returns if you change your mind.";
+  if (application.returnsAccepted !== 'yes' || !application.returnsDays) return '';
+  const payer = { buyer: ' You pay for return shipping.', seller: ' The seller pays for return shipping.' }[application.returnsPaidBy] || '';
+  return `This seller takes returns within ${application.returnsDays} days of delivery.${payer}`;
+}
+
 export function toProfileLink(kind, value) {
   let entry = String(value || '').trim();
   if (!entry) return '';

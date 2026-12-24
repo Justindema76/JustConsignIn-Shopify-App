@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Check, UserPlus, X } from 'lucide-react';
 import Header from '../../components/consignment/Header';
 import { money } from '../../lib/consignmentHelpers';
-import { WEIGHT_UNITS, exactShopifyCategory, gramsToUnit, guessKind, shopifyCategorySearches, unitToGrams, weightUnitOf as weightOf } from '../../lib/recordDetails';
+import { WEIGHT_UNITS, exactShopifyCategory, gramsToUnit, guessKind, returnsSummary, shopifyCategorySearches, unitToGrams, weightUnitOf as weightOf } from '../../lib/recordDetails';
 import { sellerListing } from '../../lib/itemFields';
 import { searchShopifyCategories } from '../../consignmentApi';
 import ShopifyProductPanel from '../../components/consignment/ShopifyProductPanel';
@@ -36,6 +36,12 @@ function ApplicantCard({ applicant, onSetStatus }) {
     shopName: '',
     bio: '',
     otherSites: [],
+    sellerType: '',
+    businessName: '',
+    shippingPolicy: '',
+    shippingPolicyUrl: '',
+    returnsPolicy: '',
+    returnsPolicyUrl: '',
     agreedAt: '',
     ...(applicant.sellerApplication || {}),
   };
@@ -102,6 +108,14 @@ function ApplicantCard({ applicant, onSetStatus }) {
             ))
             : 'Not given'}
         </dd>
+        <dt>Sells as</dt>
+        <dd>{{ private: 'A private person', business: `A business: ${answers.businessName || 'no name given'}` }[answers.sellerType] || 'Not given'}</dd>
+        <dt>Shipping policy</dt>
+        <dd style={{ whiteSpace: 'pre-line' }}>{answers.shippingPolicy || <ProfileLink href={answers.shippingPolicyUrl} />}</dd>
+        <dt>Returns</dt>
+        <dd>{returnsSummary(answers) || 'Not given'}</dd>
+        <dt>More on returns</dt>
+        <dd style={{ whiteSpace: 'pre-line' }}>{answers.returnsPolicy || <ProfileLink href={answers.returnsPolicyUrl} />}</dd>
         <dt>Rules</dt>
         <dd>{answers.agreedAt ? `Agreed ${shortDate(answers.agreedAt)}` : 'Not recorded'}</dd>
       </dl>

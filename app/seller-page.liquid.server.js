@@ -438,6 +438,91 @@ export const SELLER_PAGE_LIQUID = String.raw`
     ];
   }
 
+  // Who the seller is and their own shipping and returns policies. Each
+  // policy is written here or is a link to where they already have it.
+  function policyFields(d) {
+    var plain = { autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', inputmode: 'url', maxlength: '500', placeholder: 'https://' };
+    function choice(label, options, current, onPick) {
+      return h('div', { class: 'jci-units', role: 'group', 'aria-label': label }, options.map(function (o) {
+        return h('button', { type: 'button', text: o[1], 'aria-pressed': current === o[0] ? 'true' : 'false', onclick: function () { onPick(o[0]); } });
+      }));
+    }
+    var name = h('input', { name: 'businessName', value: d.businessName || '', maxlength: '120', autocomplete: 'organization', required: d.sellerType === 'business' });
+    name.addEventListener('input', function () { d.businessName = name.value; });
+    function policy(key, title, tips, optional) {
+      var urlKey = key + 'Url';
+      var modeKey = key + 'Mode';
+      if (!d[modeKey]) d[modeKey] = d[urlKey] && !d[key] ? 'link' : 'write';
+      var link = d[modeKey] === 'link';
+      var box = link
+        ? h('input', Object.assign({ name: urlKey, value: d[urlKey] || '', required: !optional, 'aria-label': 'Link to your ' + title.toLowerCase() }, plain))
+        : h('textarea', { name: key, rows: optional ? '3' : '4', minlength: optional ? null : '20', maxlength: '3000', required: !optional, 'aria-label': title });
+      if (!link) box.value = d[key] || '';
+      box.addEventListener('input', function () { d[link ? urlKey : key] = box.value; });
+      return h('div', { class: 'jci-field' }, [
+        h('span', { text: title }),
+        choice('How to add your ' + title.toLowerCase(), [['write', 'Write it here'], ['link', 'Link to it']], d[modeKey], function (mode) { d[modeKey] = mode; render(); }),
+        h('span', { class: 'jci-hint', text: link ? 'The page on your own site or shop that has it.' : tips }),
+        box
+      ]);
+    }
+    return h('fieldset', { class: 'jci-fieldset', id: 'jci-policies' }, [
+      h('legend', { text: 'Your policies' }),
+      h('p', { class: 'jci-hint', style: 'margin:0', text: 'Required. Buyers see these on your shop page and your items, so they know who they are buying from. You can offer more than the store\'s own policies, never less.' }),
+      h('div', { class: 'jci-field' }, [
+        h('span', { text: 'You sell as' }),
+        choice('You sell as', [['private', 'A private person'], ['business', 'A business']], d.sellerType, function (type) { d.sellerType = type; render(); })
+      ]),
+      d.sellerType === 'business' ? field('Business name', name) : null,
+      policy('shippingPolicy', 'Shipping policy', 'How soon you ship, where you ship to, and how you pack.'),
+      h('div', { class: 'jci-field' }, [
+        h('span', { text: 'Do you take returns if a buyer changes their mind?' }),
+        choice('Do you take returns', [['yes', 'Yes'], ['no', 'No returns']], d.returnsAccepted, function (value) { d.returnsAccepted = value; render(); }),
+        h('span', { class: 'jci-hint', text: 'Either way, the store\'s own returns policy still covers the buyer.' })
+      ]),
+      d.returnsAccepted === 'yes' ? h('div', { class: 'jci-grid2' }, [
+        h('div', { class: 'jci-field' }, [
+          h('span', { text: 'Days to return it, after delivery' }),
+          choice('Days to return it', returnDayChoices().map(function (n) { return [String(n), n + ' days']; }), String(d.returnsDays || ''), function (value) { d.returnsDays = value; render(); })
+        ]),
+        h('div', { class: 'jci-field' }, [
+          h('span', { text: 'Who pays for return shipping' }),
+          choice('Who pays for return shipping', [['buyer', 'The buyer'], ['seller', 'I pay']], d.returnsPaidBy, function (value) { d.returnsPaidBy = value; render(); })
+        ])
+      ]) : null,
+      policy('returnsPolicy', 'More about returns (optional)', 'Anything else buyers should know, like the condition it has to come back in.', true)
+    ]);
+  }
+
+  // Returns have to end before the store pays the seller for the sale.
+  function returnDayChoices() {
+    var wait = Number(state.returnDays) || 0;
+    var days = [7, 14, 30].filter(function (n) { return !wait || n <= wait; });
+    return days.length ? days : [wait];
+  }
+
+  // Only the way they chose is sent: the written policy or the link.
+  function policyValues(d) {
+    var out = { sellerType: d.sellerType || '', businessName: d.sellerType === 'business' ? d.businessName || '' : '' };
+    var takes = d.returnsAccepted === 'yes';
+    out.returnsAccepted = d.returnsAccepted || '';
+    out.returnsDays = takes ? d.returnsDays || '' : '';
+    out.returnsPaidBy = takes ? d.returnsPaidBy || '' : '';
+    ['shippingPolicy', 'returnsPolicy'].forEach(function (key) {
+      var link = d[key + 'Mode'] === 'link';
+      out[key] = link ? '' : d[key] || '';
+      out[key + 'Url'] = link ? d[key + 'Url'] || '' : '';
+    });
+    return out;
+  }
+
+  // Opens the profile form at the policies part.
+  function openPolicies() {
+    showProfile = true; showForm = false; notice = null; render();
+    var part = document.getElementById('jci-policies');
+    if (part) part.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
   function renderSignIn() {
     return h('div', { class: 'jci-card' }, [
       h('h2', { text: 'Sign in to sell' }),
@@ -484,7 +569,7 @@ export const SELLER_PAGE_LIQUID = String.raw`
       onsubmit: function (event) {
         event.preventDefault();
         run(function () {
-          return send(Object.assign({ operation: 'apply' }, d)).then(function (data) { applyDraft = null; return data; });
+          return send(Object.assign({ operation: 'apply' }, d, policyValues(d))).then(function (data) { applyDraft = null; return data; });
         });
       }
     }, [
@@ -492,6 +577,7 @@ export const SELLER_PAGE_LIQUID = String.raw`
         h('legend', { text: 'Your shop' }),
         h('p', { class: 'jci-hint', style: 'margin:0', text: 'Shown on the store. Optional, but the more you add the better. It goes on your own shop page in the store so buyers can get to know you and follow you, and it helps us approve you faster. You can add a photo and change all of this later.' })
       ].concat(profileFields(d))),
+      policyFields(d),
       h('fieldset', { class: 'jci-fieldset' }, [
         h('legend', { text: 'Your details' }),
         h('p', { class: 'jci-hint', style: 'margin:0', text: 'Private. Only the store sees these, never buyers.' }),
@@ -1126,6 +1212,8 @@ export const SELLER_PAGE_LIQUID = String.raw`
           var data = new FormData();
           data.append('operation', 'profile');
           ['shopName', 'bio', 'instagram', 'tiktok', 'facebook', 'youtube', 'x', 'website', 'otherSites', 'coverFocus', 'bannerTheme'].forEach(function (key) { data.append(key, d[key] || ''); });
+          var policies = policyValues(d);
+          Object.keys(policies).forEach(function (key) { data.append(key, policies[key]); });
           if (state.seller.storePath) data.append('shopHandle', d.shopHandle || '');
           if (d.photo) data.append('photo', d.photo, d.photo.name || 'profile.jpg');
           if (d.removePhoto) data.append('removePhoto', 'true');
@@ -1151,6 +1239,7 @@ export const SELLER_PAGE_LIQUID = String.raw`
         h('p', { class: 'jci-hint', style: 'margin:0', text: 'You or your logo. It sits in the circle on your banner.' })
       ])
     ].concat(withShopLink(profileFields(d), d)).concat([
+      policyFields(d),
       h('div', { class: 'jci-actions' }, [
         h('button', { class: 'jci-btn', type: 'submit', disabled: busy, text: busy ? 'Saving…' : 'Save profile' }),
         h('button', { class: 'jci-btn secondary', type: 'button', disabled: busy, text: 'Cancel', onclick: function () { showProfile = false; profileDraft = null; render(); } })
@@ -1285,6 +1374,7 @@ export const SELLER_PAGE_LIQUID = String.raw`
 
   function renderDashboard() {
     var t = state.totals;
+    var missing = state.seller.policiesMissing || [];
     var stats = h('div', { class: 'jci-stats' }, [
       h('div', { class: 'jci-stat' }, [h('span', { text: 'Owed to you' }), h('b', { text: money(t.owed) })]),
       h('div', { class: 'jci-stat' }, [h('span', { text: 'Paid so far' }), h('b', { text: money(t.paid) })]),
@@ -1341,8 +1431,13 @@ export const SELLER_PAGE_LIQUID = String.raw`
     return h('div', {}, [
       h('div', { class: 'jci-row', style: 'margin:0 0 16px' }, [
         h('h2', { text: 'Hi, ' + (state.seller.firstName || 'there'), style: 'margin:0' }),
-        showForm ? null : h('button', { class: 'jci-btn', type: 'button', text: '+ Post an item', onclick: function () { showForm = true; editing = null; postDraft = null; notice = null; render(); } })
+        showForm ? null : h('button', { class: 'jci-btn', type: 'button', text: '+ Post an item', onclick: function () { if (missing.length) { openPolicies(); return; } showForm = true; editing = null; postDraft = null; notice = null; render(); } })
       ]),
+      missing.length && !showProfile ? h('div', { class: 'jci-alert error', role: 'status' }, [
+        h('b', { text: 'Add your policies to keep selling' }),
+        h('p', { style: 'margin:4px 0 10px', text: 'Every seller now has to tell buyers how they ship and whether they take returns. Your live items stay up. You need these before you post a new one.' }),
+        h('button', { class: 'jci-btn jci-btn--small', type: 'button', text: 'Add my policies', onclick: openPolicies })
+      ]) : null,
       showForm ? renderPostForm() : null,
       showProfile ? renderProfileCard() : null,
       stats,

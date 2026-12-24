@@ -67,7 +67,7 @@ export const DEFAULT_SELLER_RULES = `1. Your items. You can only list items you 
 
 6. Your payout. You get {share}% of the sale price. We keep {storeKeeps}% for running the store and taking payment. You're paid {returnDays} days after the item is delivered to the buyer.
 
-7. Returns. If an item arrives not as described, damaged because of poor packing, or never arrives, the buyer gets a refund, you aren't paid for that sale, and the item is returned to you. Buyers who change their mind are covered by the store's normal return policy.
+7. Returns. If an item arrives not as described, damaged because of poor packing, or never arrives, the buyer gets a refund, you aren't paid for that sale, and the item is returned to you. Buyers who change their mind are covered by the store's normal return policy. Your own shipping and returns policies must be true and kept up to date. They can offer buyers more than the store's policies, never less.
 
 8. Taxes. You're responsible for reporting your own income from sales.
 

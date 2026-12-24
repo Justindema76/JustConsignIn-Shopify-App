@@ -30,6 +30,12 @@ const fullApplication = {
   instagram: '@ada',
   facebook: '',
   otherSites: 'ebay.ca/usr/ada\nwww.adashop.com',
+  sellerType: 'private',
+  shippingPolicy: 'Ships within 2 days, anywhere in Canada, with tracking.',
+  returnsAccepted: 'yes',
+  returnsDays: '14',
+  returnsPaidBy: 'buyer',
+  returnsPolicyUrl: 'www.adashop.com/returns',
   agree: true,
 };
 
@@ -118,14 +124,18 @@ function photoForm(values, photoCount = 3) {
   return form;
 }
 
-const approvedSeller = (customerId = '111', number = 7) => ({
+const approvedSeller = (customerId = '111', number = 7, policies = true) => ({
   handle: `consignor-${number}-sam-seller`,
   fields: [
     { key: 'number', value: String(number) },
     { key: 'first_name', value: 'Sam' },
     { key: 'last_name', value: 'Seller' },
     { key: 'commission_pct', value: '75' },
-    { key: 'notes', value: consignorDetails({ customerId, sellerStatus: 'approved' }) },
+    { key: 'notes', value: consignorDetails({
+      customerId,
+      sellerStatus: 'approved',
+      sellerApplication: policies ? { sellerType: 'private', shippingPolicy: 'Ships within 2 days with tracking.', returnsAccepted: 'no' } : null,
+    }) },
   ],
 });
 
@@ -174,6 +184,7 @@ test('a signed-in customer applies and waits for approval', async () => {
   assert.equal(details.sellerApplication.instagram, 'https://instagram.com/ada');
   assert.deepEqual(details.sellerApplication.otherSites, ['https://ebay.ca/usr/ada', 'https://www.adashop.com']);
   assert.ok(details.sellerApplication.agreedAt);
+  assert.equal(details.sellerApplication.returnsPolicyUrl, 'https://www.adashop.com/returns');
 
   const state = await getSellerState(store.admin, '555');
   assert.equal(state.seller.status, 'pending');
@@ -196,6 +207,18 @@ test('applying needs sign-in, the program on, and the rules agreed', async () =>
   await assert.rejects(missing({ payoutEmail: 'nope' }), /payouts sent to/);
   await assert.rejects(missing({ categories: [] }), /at least one/);
   await assert.doesNotReject(missing({ instagram: '', facebook: '', otherSites: '' }));
+  // Every seller says who they are and has both policies, written or linked.
+  await assert.rejects(missing({ sellerType: '' }), /private person or a business/);
+  await assert.rejects(missing({ sellerType: 'business' }), /business name/);
+  await assert.rejects(missing({ shippingPolicy: '' }), /shipping policy/);
+  await assert.rejects(missing({ shippingPolicy: 'soon' }), /shipping policy/);
+  await assert.rejects(missing({ returnsAccepted: '' }), /whether you take returns/);
+  await assert.rejects(missing({ returnsDays: '' }), /how many days/);
+  await assert.rejects(missing({ returnsPaidBy: '' }), /who pays/);
+  await assert.doesNotReject(missing({ returnsAccepted: 'no', returnsDays: '', returnsPaidBy: '', returnsPolicyUrl: '' }));
+  await assert.rejects(missing({ returnsPolicyUrl: 'not a link' }), /doesn't look right/);
+  await assert.rejects(missing({ returnsPolicyUrl: 'javascript:alert(1)' }), /doesn't look right/);
+  await assert.doesNotReject(missing({ sellerType: 'business', businessName: 'Ada Shop Inc.' }));
   // What people type for profiles and other places is never rejected.
   await assert.doesNotReject(missing({ instagram: 'not a profile' }));
   await assert.doesNotReject(missing({ otherSites: 'my shop' }));
@@ -307,6 +330,22 @@ test('a seller only sees and removes their own items, and only while waiting or 
   assert.equal(store.records.consignment_item.has('8-001'), true);
 });
 
+test('a seller from before policies were asked adds them before posting again', async () => {
+  const store = fakeStore({ consignors: [approvedSeller('111', 7, false)] });
+  const item = () => photoForm({ title: 'Cleats', condition: 'Good', price: '60' });
+  assert.equal((await getSellerState(store.admin, '111')).seller.policiesMissing.length, 3);
+  await assert.rejects(submitItem(store.admin, '111', item()), /shipping policy/);
+  const { sellerCollectionValues } = await import('../app/item-metafields.server.js');
+  const shown = sellerCollectionValues({ sellerApplication: { sellerType: 'business', businessName: 'A Inc.', shippingPolicy: 'Two days.', returnsPolicyUrl: 'javascript:alert(1)' } });
+  assert.equal(shown.seller_type, 'Business');
+  assert.equal(shown.business_name, 'A Inc.');
+  assert.equal(shown.shipping_policy, 'Two days.');
+  assert.equal(shown.returns_policy_url, '');
+  const { returnsSummary } = await import('../app/lib/recordDetails.js');
+  assert.equal(returnsSummary({ returnsAccepted: 'yes', returnsDays: 14, returnsPaidBy: 'buyer' }), 'This seller takes returns within 14 days of delivery. You pay for return shipping.');
+  assert.equal(returnsSummary({}), '');
+});
+
 test('a seller can give the package in inches and pounds', async () => {
   const store = fakeStore({ consignors: [approvedSeller()] });
   await submitItem(store.admin, '111', photoForm({
@@ -338,6 +377,8 @@ test('saved seller and item details keep every field when saved again', async ()
       tiktok: 'https://tiktok.com/@a', youtube: 'https://youtube.com/@a', website: 'https://a.ca',
       shopName: 'A Shop', shopHandle: 'a-shop', oldShopHandles: ['seller-1'], bio: 'Hi.', photoUrl: 'https://cdn.shopify.com/a.jpg',
       otherSites: ['https://ebay.ca/a'], shipWithinDays: 14, agreedAt: '2026-12-17T00:00:00Z',
+      sellerType: 'business', businessName: 'A Inc.', shippingPolicy: 'Ships in two days.', shippingPolicyUrl: '',
+      returnsAccepted: 'yes', returnsDays: 30, returnsPaidBy: 'seller', returnsPolicy: '', returnsPolicyUrl: 'https://a.ca/returns',
       x: 'https://x.com/a', coverUrl: 'https://cdn.shopify.com/c.jpg', coverFocus: 'bottom', bannerTheme: 'night',
     },
   };

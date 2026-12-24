@@ -6,7 +6,7 @@
 //
 // Everything here is shown to buyers. Nothing private goes in.
 
-import { specificFieldsFor } from './lib/recordDetails.js';
+import { returnsSummary, specificFieldsFor } from './lib/recordDetails.js';
 import { ensureCategoryCollection, categoryTag } from './category-collections.server.js';
 
 const NAMESPACE = 'item';
@@ -44,6 +44,13 @@ export const SELLER_COLLECTION_FIELDS = [
   { key: 'cover_focus', name: 'Seller cover position', type: 'single_line_text_field' },
   { key: 'theme', name: 'Seller banner colour', type: 'single_line_text_field' },
   { key: 'links', name: 'Seller links', type: 'json' },
+  { key: 'seller_type', name: 'Private seller or business', type: 'single_line_text_field' },
+  { key: 'business_name', name: 'Seller business name', type: 'single_line_text_field' },
+  { key: 'shipping_policy', name: 'Seller shipping policy', type: 'multi_line_text_field' },
+  { key: 'shipping_policy_url', name: 'Seller shipping policy link', type: 'single_line_text_field' },
+  { key: 'returns_summary', name: 'Seller returns', type: 'single_line_text_field' },
+  { key: 'returns_policy', name: 'Seller returns policy', type: 'multi_line_text_field' },
+  { key: 'returns_policy_url', name: 'Seller returns policy link', type: 'single_line_text_field' },
 ];
 
 const DEFINITION_MUTATION = `#graphql
@@ -195,6 +202,8 @@ export async function setItemOffersField(admin, productId, on, shop) {
 
 const LINK_KINDS = ['instagram', 'facebook', 'tiktok', 'youtube', 'x', 'website'];
 
+const policyLink = (value) => (/^https?:\/\/\S+$/i.test(String(value || '')) ? String(value) : '');
+
 export function sellerCollectionValues(consignor = {}) {
   const joined = /^\d{4}-\d{2}-\d{2}/.test(String(consignor.dateJoined || '')) ? String(consignor.dateJoined).slice(0, 10) : '';
   const application = consignor.sellerApplication || {};
@@ -218,6 +227,13 @@ export function sellerCollectionValues(consignor = {}) {
     ships_from: [consignor.city, consignor.province].filter(Boolean).join(', '),
     joined,
     ...banner,
+    seller_type: { private: 'Private seller', business: 'Business' }[application.sellerType] || '',
+    business_name: application.sellerType === 'business' ? String(application.businessName || '') : '',
+    shipping_policy: String(application.shippingPolicy || ''),
+    shipping_policy_url: policyLink(application.shippingPolicyUrl),
+    returns_summary: returnsSummary(application),
+    returns_policy: String(application.returnsPolicy || ''),
+    returns_policy_url: policyLink(application.returnsPolicyUrl),
   };
 }
 

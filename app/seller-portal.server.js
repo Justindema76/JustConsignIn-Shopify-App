@@ -20,6 +20,7 @@ import {
   toProfileLink,
   SUBMITTED,
   cleanSellerApplication,
+  missingSellerPolicies,
   shipDaysFor,
   consignorDetails,
   itemDetails,
@@ -375,6 +376,7 @@ function summarizeSeller(seller, own) {
       sellerShare: seller.commissionPct,
       storePath: status === 'approved' && seller.number ? sellerStorePath({ ...seller.details, number: seller.number }) : '',
       profile: sellerProfile(seller),
+      policiesMissing: missingSellerPolicies(seller.details.sellerApplication),
     },
     items,
     totals: {
@@ -593,6 +595,7 @@ export async function applyToSell(admin, customerId, input) {
     website: input.website,
     shopName: input.shopName,
     bio: input.bio,
+    ...Object.fromEntries(POLICY_FIELDS.map((key) => [key, input[key]])),
     otherSites: String(input.otherSites || '').split(/[\n,]+/),
     agreedAt: new Date().toISOString(),
   });
@@ -612,6 +615,7 @@ export async function applyToSell(admin, customerId, input) {
   // Never reject what people type here: turn it into a link when we can,
   // otherwise keep their words as they wrote them.
   linkSocials(application);
+  checkPolicies(application);
   if (input.agree !== true && input.agree !== 'true') throw new SellerError('Please read and agree to the seller rules.');
 
   const setup = await ensureMetaobjectsInstalled(admin);
@@ -651,7 +655,21 @@ function linkSocials(application) {
   return application;
 }
 
-const PROFILE_FIELDS = ['shopName', 'bio', 'instagram', 'tiktok', 'facebook', 'youtube', 'x', 'website', 'coverFocus', 'bannerTheme'];
+const POLICY_FIELDS = ['sellerType', 'businessName', 'shippingPolicy', 'shippingPolicyUrl', 'returnsAccepted', 'returnsDays', 'returnsPaidBy', 'returnsPolicy', 'returnsPolicyUrl'];
+const PROFILE_FIELDS = ['shopName', 'bio', 'instagram', 'tiktok', 'facebook', 'youtube', 'x', 'website', 'coverFocus', 'bannerTheme', ...POLICY_FIELDS];
+
+// Every seller tells buyers who they are and how they ship and take
+// returns. A link has to be a real one, since buyers will click it.
+function checkPolicies(application) {
+  for (const [key, name] of [['shippingPolicyUrl', 'shipping'], ['returnsPolicyUrl', 'returns']]) {
+    if (!application[key]) continue;
+    const link = toProfileLink('', application[key]);
+    if (!link) throw new SellerError(`The link to your ${name} policy doesn't look right. Copy it from your browser's address bar.`);
+    application[key] = link;
+  }
+  const missing = missingSellerPolicies(application);
+  if (missing.length) throw new SellerError(`Still needed: ${missing.join(', ')}.`);
+}
 
 // What a seller sees in their "Your profile" form.
 function sellerProfile(seller) {
@@ -700,6 +718,7 @@ export async function updateProfile(admin, customerId, form) {
     otherSites: String(form.get('otherSites') || '').split(/[\n,]+/),
   });
   linkSocials(next);
+  checkPolicies(next);
 
   // A new shop link, checked the way Shopify checks a collection's link.
   const asked = form.get('shopHandle');
@@ -893,6 +912,9 @@ export async function submitItem(admin, customerId, form) {
   if (!seller || (seller.details.sellerStatus || 'approved') !== 'approved') {
     throw new SellerError('Your seller account is not active.', 403);
   }
+  // Sellers from before this was asked fill it in before their next item.
+  const unfilled = missingSellerPolicies(seller.details.sellerApplication);
+  if (unfilled.length) throw new SellerError(`Before you post, open Edit my profile and add ${unfilled.join(', ')}.`);
 
   const mine = portal.items.filter((item) => item.consignorId === seller.id);
   if (mine.filter((item) => item.status === SUBMITTED).length >= portal.program.maxWaiting) {
