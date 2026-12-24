@@ -1336,6 +1336,10 @@ details[open] > .consignment-shopify-summary::after {
   border-radius: inherit;
 }
 @media (min-width: 641px) {
+  /* Always open on a computer: there is no heading to click there. */
+  .consignment-consignor-profile-details::details-content {
+    content-visibility: visible;
+  }
   .consignment-consignor-profile-details:not([open])
     > .consignment-consignor-profile {
     display: grid;

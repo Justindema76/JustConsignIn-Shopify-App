@@ -85,7 +85,7 @@ export default function ConsignorInvite({ consignor, storeName, allowed, onChang
           {link && (
             <>
               <div className="consignment-invite-link">
-                <input readOnly value={link.url} aria-label="Private link" onFocus={(event) => event.target.select()} />
+                <input className="consignment-input" readOnly value={link.url} aria-label="Private link" onFocus={(event) => event.target.select()} />
                 <button type="button" className="consignment-btn" disabled={busy} onClick={copyLink}>{copied ? 'Copied' : 'Copy link'}</button>
               </div>
               <div className="consignment-invite-actions">
