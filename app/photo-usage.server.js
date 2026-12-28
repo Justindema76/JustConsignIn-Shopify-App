@@ -34,9 +34,11 @@ async function giveBack(client, shop, month) {
 // { ok: true, refund } or { ok: false, reason: 'store' | 'everyone' }.
 // A check that failed doesn't cost the store one. The shared count only goes
 // back when nothing was read, because a reading costs money either way.
-export async function takePhotoCheck(shop, limit, { client = db, month = monthKey() } = {}) {
+// shared: false for the owner's stores, which neither count toward the shared
+// limit nor stop at it.
+export async function takePhotoCheck(shop, limit, { client = db, month = monthKey(), shared = true } = {}) {
   if (!(await takeOne(client, shop, month, limit))) return { ok: false, reason: 'store' };
-  if (!(await takeOne(client, EVERYONE, month, everyoneLimit()))) {
+  if (shared && !(await takeOne(client, EVERYONE, month, everyoneLimit()))) {
     await giveBack(client, shop, month);
     return { ok: false, reason: 'everyone' };
   }
@@ -44,7 +46,7 @@ export async function takePhotoCheck(shop, limit, { client = db, month = monthKe
     ok: true,
     async refund({ wasRead }) {
       await giveBack(client, shop, month);
-      if (!wasRead) await giveBack(client, EVERYONE, month);
+      if (shared && !wasRead) await giveBack(client, EVERYONE, month);
     },
   };
 }

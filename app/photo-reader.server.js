@@ -2,15 +2,14 @@
 // what the same thing sells for online. ANTHROPIC_API_KEY is set on the server.
 import Anthropic from '@anthropic-ai/sdk';
 import { CATEGORIES, CONDITIONS } from './lib/itemFields.js';
-import { cleanAnswer } from './lib/photoAnswer.js';
+import { OWNER_STORES, cleanAnswer } from './lib/photoAnswer.js';
 
-// Only the test store sees photo reading until it has been tried on real
+// Only Justin's own stores see photo reading until it has been tried on real
 // photos. Then OPEN_TO_ALL becomes true.
 const OPEN_TO_ALL = false;
-const TEST_STORE = 'justinnovate-test.myshopify.com';
 
 export function photoReaderOn(shop) {
-  return Boolean(process.env.ANTHROPIC_API_KEY) && (OPEN_TO_ALL || shop === TEST_STORE);
+  return Boolean(process.env.ANTHROPIC_API_KEY) && (OPEN_TO_ALL || OWNER_STORES.includes(shop));
 }
 
 const string = (description) => ({ type: 'string', description });

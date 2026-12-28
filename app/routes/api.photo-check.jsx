@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { authenticate } from '../shopify.server';
 import { activePlanCached } from '../billing.server';
-import { photoLimit } from '../lib/photoAnswer';
+import { NO_LIMIT, photoLimit } from '../lib/photoAnswer';
 import { photoReaderOn, readPhotos } from '../photo-reader.server';
 import { photoChecksUsed, takePhotoCheck } from '../photo-usage.server';
 
@@ -13,9 +13,9 @@ const MAX_SIZE = 4 * 1024 * 1024;
 export async function loader({ request }) {
   const { admin, session } = await authenticate.admin(request);
   if (!photoReaderOn(session.shop)) return Response.json({ on: false });
-  const limit = photoLimit(await activePlanCached(admin, session.shop));
+  const limit = photoLimit(await activePlanCached(admin, session.shop), session.shop);
   const used = limit ? await photoChecksUsed(session.shop) : 0;
-  return Response.json({ on: true, limit, left: Math.max(0, limit - used) });
+  return Response.json({ on: true, limit, left: Math.max(0, limit - used), unlimited: limit === NO_LIMIT });
 }
 
 async function storeDetails(admin) {
@@ -34,7 +34,7 @@ export async function action({ request }) {
   const fail = (error, status) => Response.json({ error }, { status });
   if (request.method !== 'POST') return fail('Unsupported operation', 405);
   if (!photoReaderOn(session.shop)) return fail('Photo reading isn’t on yet.', 503);
-  const limit = photoLimit(await activePlanCached(admin, session.shop));
+  const limit = photoLimit(await activePlanCached(admin, session.shop), session.shop);
   if (!limit) return fail('Photo reading comes with the Growth plan.', 403);
 
   if (Number(request.headers.get('content-length')) > MAX_PHOTOS * MAX_SIZE + 100000) return fail('Those photos are too big.', 413);
@@ -49,7 +49,7 @@ export async function action({ request }) {
     data: Buffer.from(await file.arrayBuffer()).toString('base64'),
   })));
 
-  const check = await takePhotoCheck(session.shop, limit);
+  const check = await takePhotoCheck(session.shop, limit, { shared: limit !== NO_LIMIT });
   if (!check.ok) {
     return fail(check.reason === 'store'
       ? `You’ve used all ${limit} photo checks this month. They start over on the 1st.`

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import process from 'node:process';
 import Anthropic from '@anthropic-ai/sdk';
-import { buyVerdict, cleanAnswer, photoLimit, soldLikeThis, tidyPrice } from '../app/lib/photoAnswer.js';
+import { buyVerdict, cleanAnswer, photoLimit, NO_LIMIT, soldLikeThis, tidyPrice } from '../app/lib/photoAnswer.js';
 import { CATEGORIES, CONDITIONS } from '../app/lib/itemFields.js';
 import { ANSWER_SCHEMA, photoReaderOn, readPhotos } from '../app/photo-reader.server.js';
 import { takePhotoCheck } from '../app/photo-usage.server.js';
@@ -58,7 +58,7 @@ test('sold like this needs the same brand and two words in common', () => {
 });
 
 test('photo reading comes with Growth and Marketplace', () => {
-  assert.deepEqual(['FREE', 'TIER1', null].map(photoLimit), [0, 0, 0]);
+  assert.deepEqual(['FREE', 'TIER1', null].map((plan) => photoLimit(plan)), [0, 0, 0]);
   assert.ok(photoLimit('TIER2') > 0 && photoLimit('MARKETPLACE') > photoLimit('TIER2'));
 });
 
@@ -185,5 +185,21 @@ test('hidden without a key, and only the test store sees it for now', () => {
     assert.equal(photoReaderOn('another-store.myshopify.com'), false);
   } finally {
     if (before === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = before;
+  }
+});
+
+test("the owner's store has no limit and doesn't use up the shared one", async () => {
+  assert.equal(photoLimit(null, 'justinnovate-test.myshopify.com'), NO_LIMIT);
+  assert.equal(photoLimit('TIER2', 'another-store.myshopify.com'), 50);
+  process.env.PHOTO_CHECKS_PER_MONTH = '0';
+  try {
+    const client = fakeDb();
+    const check = await takePhotoCheck('mine', NO_LIMIT, { client, month: 'm', shared: false });
+    assert.equal(check.ok, true);
+    await check.refund({ wasRead: false });
+    assert.equal(client.rows.has('*|m'), false);
+    assert.equal(client.rows.get('mine|m'), 0);
+  } finally {
+    delete process.env.PHOTO_CHECKS_PER_MONTH;
   }
 });

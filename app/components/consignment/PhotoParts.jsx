@@ -38,7 +38,7 @@ export function PhotoButtons({ check, usage }) {
             <PhotoButton camera onFiles={check.fresh} className={check.error && check.photos.length ? 'secondary' : ''}><Camera size={18} />Take a photo</PhotoButton>
             <PhotoButton multiple onFiles={check.fresh} className="secondary"><ImagePlus size={18} />Choose photos</PhotoButton>
           </div>
-          <p className="photo-start-left">{usage.left} of {usage.limit} photo checks left this month. Up to 4 photos picked together count as one.</p>
+          <p className="photo-start-left">{usage.unlimited ? 'No monthly limit on your store.' : `${usage.left} of ${usage.limit} photo checks left this month.`} Up to 4 photos picked together count as one.</p>
         </>
       )}
     </>

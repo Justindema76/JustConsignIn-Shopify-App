@@ -4,7 +4,12 @@
 
 export const PHOTO_LIMITS = { TIER2: 50, MARKETPLACE: 100 };
 
-export function photoLimit(planKey) {
+// Justin's own stores aren't held to a limit.
+export const OWNER_STORES = ['justinnovate-test.myshopify.com'];
+export const NO_LIMIT = 1000000;
+
+export function photoLimit(planKey, shop) {
+  if (OWNER_STORES.includes(shop)) return NO_LIMIT;
   return PHOTO_LIMITS[planKey] || 0;
 }
 
