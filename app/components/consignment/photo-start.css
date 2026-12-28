@@ -1,6 +1,6 @@
 .photo-start { padding: 20px; border: 1.5px solid #d9cff7; border-radius: 14px; background: linear-gradient(135deg, #f6f2ff, #fff 45%, #fdf1f8); box-shadow: 0 6px 18px rgba(91, 47, 214, 0.07); }
 .photo-start h2 { margin: 0; font: 800 20px/1.25 Montserrat, sans-serif; color: var(--ink); }
-.photo-start h3 { margin: 0 0 10px; font: 800 15px/1.2 Montserrat, sans-serif; color: var(--ink); }
+html .photo-start .photo-start-box h3 { margin: 0 0 10px; font: 800 15px/1.2 Montserrat, sans-serif; color: var(--ink); }
 .photo-start p { margin: 6px 0 0; font-size: 14px; line-height: 1.5; color: #4b4f58; }
 .photo-start-head { display: flex; gap: 14px; align-items: flex-start; }
 .photo-start-icon { flex: 0 0 48px; height: 48px; display: grid; place-items: center; border-radius: 12px; color: #fff; background: var(--jc-gradient); }
