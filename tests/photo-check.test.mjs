@@ -6,7 +6,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { buyVerdict, cleanAnswer, photoLimit, NO_LIMIT, soldLikeThis, tidyPrice } from '../app/lib/photoAnswer.js';
 import { CATEGORIES, CONDITIONS } from '../app/lib/itemFields.js';
 import { ANSWER_SCHEMA, photoReaderOn, readPhotos } from '../app/photo-reader.server.js';
-import { meterPrice } from '../app/photo-packs.server.js';
+import { meterPrice, storeLimit } from '../app/photo-packs.server.js';
 import { takePhotoCheck } from '../app/photo-usage.server.js';
 
 const lists = { categories: CATEGORIES, conditions: CONDITIONS };
@@ -251,4 +251,12 @@ test('extra checks only sell at one plain price from the plan', () => {
   assert.equal(meterPrice(meter(plain, { currency: 'CAD' })), null);
   assert.equal(meterPrice([{ price: { __typename: 'FlatRatePrice', amount: '29' } }]), null);
   assert.equal(meterPrice(undefined), null);
+});
+
+test("the owner's store acts like a customer's only while it's on the test plan", async () => {
+  const on = (name) => ({ graphql: async () => Response.json({ data: { currentAppInstallation: { activeSubscriptions: [{ id: '1', name, status: 'ACTIVE' }] } } }) });
+  assert.equal(await storeLimit(on('Shopify Test'), 'justinnovate-test.myshopify.com'), 10);
+  assert.equal(await storeLimit(on('Beta Tester'), 'justinnovate-test.myshopify.com'), NO_LIMIT);
+  assert.equal(await storeLimit(on('Growth'), 'growth-store.myshopify.com'), 10);
+  assert.equal(await storeLimit(on('Free'), 'free-store.myshopify.com'), 0);
 });

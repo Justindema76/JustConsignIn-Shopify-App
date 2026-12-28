@@ -1,9 +1,8 @@
 import { Buffer } from 'node:buffer';
 import { authenticate } from '../shopify.server';
-import { activePlanCached } from '../billing.server';
-import { NO_LIMIT, photoLimit } from '../lib/photoAnswer';
+import { NO_LIMIT } from '../lib/photoAnswer';
 import { photoReaderOn, readPhotos } from '../photo-reader.server';
-import { packsOn, settlePacks } from '../photo-packs.server';
+import { packsOn, settlePacks, storeLimit } from '../photo-packs.server';
 import { photoChecksUsed, photoCreditsLeft, takePhotoCheck } from '../photo-usage.server';
 
 const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -14,7 +13,7 @@ const MAX_SIZE = 4 * 1024 * 1024;
 export async function loader({ request }) {
   const { admin, session } = await authenticate.admin(request);
   if (!photoReaderOn(session.shop)) return Response.json({ on: false });
-  const limit = photoLimit(await activePlanCached(admin, session.shop), session.shop);
+  const limit = await storeLimit(admin, session.shop);
   if (!limit) return Response.json({ on: true, limit, left: 0, extra: 0 });
   const unlimited = limit === NO_LIMIT;
   const canBuy = !unlimited && packsOn();
@@ -43,7 +42,7 @@ export async function action({ request }) {
   const fail = (error, status) => Response.json({ error }, { status });
   if (request.method !== 'POST') return fail('Unsupported operation', 405);
   if (!photoReaderOn(session.shop)) return fail('Photo reading isn’t on yet.', 503);
-  const limit = photoLimit(await activePlanCached(admin, session.shop), session.shop);
+  const limit = await storeLimit(admin, session.shop);
   if (!limit) return fail('Photo reading comes with the Growth plan.', 403);
 
   if (Number(request.headers.get('content-length')) > MAX_PHOTOS * MAX_SIZE + 100000) return fail('Those photos are too big.', 413);

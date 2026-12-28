@@ -9,8 +9,9 @@ export const PHOTO_LIMITS = { TIER2: 10, MARKETPLACE: 10 };
 export const OWNER_STORES = ['justinnovate-test.myshopify.com'];
 export const NO_LIMIT = 1000000;
 
-export function photoLimit(planKey, shop) {
-  if (OWNER_STORES.includes(shop)) return NO_LIMIT;
+// testing: the owner's store is on the test plan, so it acts like a customer's.
+export function photoLimit(planKey, shop, testing = false) {
+  if (OWNER_STORES.includes(shop) && !testing) return NO_LIMIT;
   return PHOTO_LIMITS[planKey] || 0;
 }
 

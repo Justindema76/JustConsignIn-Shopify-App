@@ -5,8 +5,9 @@
 // 25 checks reports 25 on that meter, and Shopify adds them to the store's
 // next bill at the price set on the meter.
 import process from 'node:process';
+import { activePlanCached, onTestPlan } from './billing.server.js';
 import db from './db.server.js';
-import { PACK_SIZES } from './lib/photoAnswer.js';
+import { OWNER_STORES, PACK_SIZES, photoLimit } from './lib/photoAnswer.js';
 
 const METER = 'extra_photo_check';
 const MOST_A_MONTH = 500;
@@ -16,6 +17,12 @@ const AGENT = 'JustConsignIn';
 // Off until the server has the two Partner values that let it read a store's
 // plan: whether the meter is on it, what it costs, and if a trial is running.
 export const packsOn = () => Boolean(process.env.SHOPIFY_PARTNER_ID && process.env.SHOPIFY_PARTNER_TOKEN);
+
+// Free checks a month for this store.
+export async function storeLimit(admin, shop) {
+  const testing = OWNER_STORES.includes(shop) && await onTestPlan(admin);
+  return photoLimit(await activePlanCached(admin, shop), shop, testing);
+}
 
 async function post(url, headers, body) {
   return fetch(url, {

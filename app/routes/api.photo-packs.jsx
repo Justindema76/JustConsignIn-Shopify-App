@@ -1,9 +1,8 @@
 import process from 'node:process';
 import { authenticate } from '../shopify.server';
-import { activePlanCached } from '../billing.server';
-import { NO_LIMIT, PACK_SIZES, photoLimit } from '../lib/photoAnswer';
+import { NO_LIMIT, PACK_SIZES } from '../lib/photoAnswer';
 import { photoReaderOn } from '../photo-reader.server';
-import { buyPack, packStatus, packsOn } from '../photo-packs.server';
+import { buyPack, packStatus, packsOn, storeLimit } from '../photo-packs.server';
 import { photoCreditsLeft } from '../photo-usage.server';
 
 const fail = (error, status) => Response.json({ error }, { status });
@@ -12,7 +11,7 @@ const NO_ANSWER = 'Shopify isn’t answering right now. Nothing was charged. Try
 async function store(request) {
   const { admin, session } = await authenticate.admin(request);
   if (!photoReaderOn(session.shop) || !packsOn()) return { stop: fail('Buying more isn’t on yet.', 503) };
-  const limit = photoLimit(await activePlanCached(admin, session.shop), session.shop);
+  const limit = await storeLimit(admin, session.shop);
   if (!limit) return { stop: fail('Photo reading comes with the Growth plan.', 403) };
   if (limit === NO_LIMIT) return { stop: fail('Your store has no limit, so there’s nothing to buy.', 400) };
   try {
