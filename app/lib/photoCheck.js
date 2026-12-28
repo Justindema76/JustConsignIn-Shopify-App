@@ -1,0 +1,87 @@
+// Browser side of photo reading: shrink the pictures, send them, and put the
+// same pictures into Shopify for the listing.
+import { uploadImage } from '../components/consignment/productMedia.client';
+
+export async function photoCheckStatus() {
+  try {
+    const response = await fetch('/api/photo-check');
+    return response.ok ? await response.json() : { on: false };
+  } catch {
+    return { on: false };
+  }
+}
+
+function openImage(url) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('That photo can’t be opened. Try a JPG or PNG.'));
+    image.src = url;
+  });
+}
+
+async function shrink(image, longest) {
+  const scale = Math.min(1, longest / Math.max(image.naturalWidth, image.naturalHeight));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+  const context = canvas.getContext('2d');
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.88));
+  if (!blob) throw new Error('That photo can’t be opened. Try a JPG or PNG.');
+  return blob;
+}
+
+// { url } shows it, small goes to be read, large goes to Shopify.
+export async function openPhoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = await openImage(url);
+    const [small, large] = await Promise.all([shrink(image, 1500), shrink(image, 2400)]);
+    return { url, small, large: new File([large], 'item-photo.jpg', { type: 'image/jpeg' }) };
+  } catch (error) {
+    URL.revokeObjectURL(url);
+    throw error;
+  }
+}
+
+export async function checkPhotos(photos) {
+  const body = new FormData();
+  photos.forEach((photo) => body.append('photo', photo.small, 'photo.jpg'));
+  let response;
+  try {
+    response = await fetch('/api/photo-check', { method: 'POST', body });
+  } catch {
+    throw new Error('No connection. Check your signal and try again.');
+  }
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || !payload.answer) throw new Error(payload.error || 'Something went wrong reading the photo. Try again.');
+  return payload;
+}
+
+// Shows the photos in the listing straight away, then swaps each one for its
+// Shopify copy. A photo that can't be saved is taken out and reported.
+export async function addPhotosToListing(photos, title, setForm) {
+  const setMedia = (change) => setForm((current) => {
+    const media = change(current.media || []);
+    return { ...current, media, photo: media[0]?.url || null, photoId: media[0]?.id || null };
+  });
+  setMedia((media) => [...media, ...photos.map(({ url }) => ({ id: null, url, clientKey: url, alt: title, pending: true }))]);
+  const results = await Promise.all(photos.map(async (photo) => {
+    const { url } = photo;
+    try {
+      // Kept on the photo, so adding a second one doesn't save the first again.
+      photo.saved ||= uploadImage(photo.large, title);
+      const saved = await photo.saved;
+      setMedia((media) => media.map((entry) => (entry.clientKey === url ? { ...saved, clientKey: url } : entry)));
+      return true;
+    } catch {
+      photo.saved = null;
+      setMedia((media) => media.filter((entry) => entry.clientKey !== url));
+      return false;
+    }
+  }));
+  if (results.includes(false)) throw new Error('A photo didn’t save to Shopify. Add it again under Media.');
+}

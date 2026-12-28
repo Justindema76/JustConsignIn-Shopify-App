@@ -284,6 +284,7 @@ html .item-type-grid {
   max-width: 1100px;
   margin: 0 auto;
 }
+html .item-type-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 860px; }
 html .item-type-card {
   display: flex;
   flex-direction: column;
@@ -329,5 +330,5 @@ html .item-type-text {
 }
 html .item-type-go { width: 100%; min-width: 0; margin-top: auto; box-sizing: border-box; }
 @media (max-width: 760px) {
-  html .item-type-grid { grid-template-columns: 1fr; }
+  html .item-type-grid, html .item-type-grid.four { grid-template-columns: 1fr; }
 }

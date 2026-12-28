@@ -1,0 +1,91 @@
+/* eslint-disable react/prop-types */
+import { useState } from 'react';
+import { Camera, CircleX, RotateCcw, ShoppingBag, ThumbsUp, TriangleAlert } from 'lucide-react';
+import { buyVerdict, soldLikeThis } from '../../lib/photoAnswer';
+import Header from './Header';
+import { PhotoButton, PhotoButtons, PhotoReading, PhotoSources, dollars } from './PhotoParts';
+import { usePhotoCheck } from './usePhotoCheck';
+
+const STEPS = ['Looking at the picture', 'Finding what it is', 'Checking prices'];
+
+function Verdict({ price, cost, verdict }) {
+  const profit = (amount) => dollars(Math.round(amount - Number(cost)));
+  const make = `You’d make about ${profit(price.low) === profit(price.high) ? profit(price.low) : `${profit(price.low)} to ${profit(price.high)}`}, before fees and shipping.`;
+  const say = {
+    buy: { Icon: ThumbsUp, title: 'Worth buying', text: make },
+    maybe: { Icon: TriangleAlert, title: 'Only if they drop the price', text: `${make} Try to get it for ${dollars(verdict.most)} or less.` },
+    skip: { Icon: CircleX, title: 'Leave it', text: 'After fees and shipping you’d likely make nothing, or lose money.' },
+  }[verdict.tone];
+  return <div className={`worth-answer ${verdict.tone}`} role="status"><say.Icon size={26} /><div><strong>{say.title}</strong><p>{say.text}</p></div></div>;
+}
+
+// For someone out shopping: is this worth buying to resell?
+export default function WorthBuyingScreen({ usage, onUsed, items, onBack, onBought }) {
+  const [cost, setCost] = useState('');
+  const check = usePhotoCheck({ onUsed });
+  const { stage, answer, photos } = check;
+  const price = answer?.price;
+  const verdict = price ? buyVerdict(price, cost) : null;
+  return (
+    <>
+      <Header eyebrow="Out shopping" title="Worth buying?" onBack={onBack} />
+      <div className="consignment-body">
+        <section className="photo-start worth" aria-live="polite">
+          {stage === 'start' && (
+            <>
+              <div className="photo-start-head">
+                <span className="photo-start-icon"><Camera size={24} /></span>
+                <div><h2>Take a picture before you pay</h2><p>See what it is, what it’s likely to sell for, and the most you should pay for it.</p></div>
+              </div>
+              <PhotoButtons check={check} usage={usage} />
+            </>
+          )}
+
+          {stage === 'reading' && <PhotoReading photos={photos} steps={STEPS} />}
+
+          {stage === 'done' && (
+            <>
+              <div className="photo-start-result">
+                <div className="photo-start-shot"><img src={photos[0].url} alt={answer.item.description} /></div>
+                <div className="photo-start-found">
+                  <h2>{answer.item.description}</h2>
+                  <button type="button" className="photo-start-again" onClick={() => { check.reset(); setCost(''); }}><RotateCcw size={14} />Check something else</button>
+                </div>
+              </div>
+              {check.error && <p className="photo-start-error" role="alert">{check.error}</p>}
+
+              {price ? (
+                <>
+                  <div className="worth-numbers">
+                    <div className="worth-most"><span>Pay no more than</span><strong>{dollars(verdict.most)}</strong></div>
+                    <div><span>Likely sells for</span><strong>{price.low === price.high ? dollars(price.low) : `${dollars(price.low)} to ${dollars(price.high)}`}</strong></div>
+                  </div>
+                  <label className="worth-cost" htmlFor="worth-cost">
+                    <span>What are they asking?</span>
+                    <span className="worth-money"><b>$</b><input id="worth-cost" type="number" inputMode="decimal" min="0" step="0.01" value={cost} onChange={(event) => setCost(event.target.value)} /></span>
+                  </label>
+                  {verdict.tone !== 'none' && <Verdict price={price} cost={cost} verdict={verdict} />}
+                </>
+              ) : (
+                <div className="worth-answer maybe"><TriangleAlert size={26} /><div><strong>Not sure enough to say</strong><p>{answer.why}</p></div></div>
+              )}
+              {(!price || answer.nextPhoto) && !check.full && usage.left > 0 && (
+                <PhotoButton onFiles={check.add} className={`worth-bought ${price ? 'secondary' : ''}`}><Camera size={18} />{answer.nextPhoto || 'Add another photo'}</PhotoButton>
+              )}
+              <button type="button" className={`consignment-btn worth-bought ${price ? '' : 'secondary'}`} disabled={Boolean(price) && verdict.tone === 'none'} onClick={() => onBought({ answer, photos, cost: cost === '' ? null : Number(cost) })}><ShoppingBag size={18} />I bought it, list it</button>
+
+              {answer.buyChecks.length > 0 && <div className="photo-start-box worth-box"><h3>Before you pay</h3><ul className="photo-start-checks">{answer.buyChecks.map((line) => <li key={line}>{line}</li>)}</ul></div>}
+              {price && (
+                <div className="photo-start-box worth-box">
+                  <h3>Where the price comes from</h3>
+                  <PhotoSources answer={answer} sold={soldLikeThis(items, answer.item)} />
+                  <p>The most to pay is half the low price, so you at least double your money before fees and shipping.</p>
+                </div>
+              )}
+            </>
+          )}
+        </section>
+      </div>
+    </>
+  );
+}

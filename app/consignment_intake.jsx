@@ -8,6 +8,7 @@ import {
   ShoppingBag,
   Users,
   PackageSearch,
+  Camera,
   ArrowUp,
 } from 'lucide-react';
 import {
@@ -37,6 +38,8 @@ import ConsignorsScreen from './pages/consignment/ConsignorsScreen';
 import SalesScreen from './pages/consignment/SalesScreen';
 import PayoutsScreen from './pages/consignment/PayoutsScreen';
 import PayoutReceiptScreen from './pages/consignment/PayoutReceiptScreen';
+import WorthBuyingScreen from './components/consignment/WorthBuyingScreen';
+import { photoCheckStatus } from './lib/photoCheck';
 import ShopifyProductScreen from './pages/shopify/ShopifyProductScreen';
 import ExistingProductMetaPostScreen from './pages/shopify/ExistingProductMetaPostScreen';
 import ConsignorDashboard from './pages/consignment/ConsignorDashboard';
@@ -108,6 +111,11 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
   // /app?consignor=<id> opens that consignor's page (from Seller orders).
   const [activeId, setActiveId] = useState(() => (typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('consignor')));
   const [activeItemId, setActiveItemId] = useState(null);
+  // Photo reading: null until it's known to be on. limit is 0 on plans without it.
+  const [photoUsage, setPhotoUsage] = useState(null);
+  const [bought, setBought] = useState(null);
+  useEffect(() => { photoCheckStatus().then((status) => setPhotoUsage(status.on ? status : null)); }, []);
+  const onPhotoUsed = (change) => setPhotoUsage((current) => (current ? { ...current, ...change } : current));
   const [query, setQuery] = useState('');
   const [newConsignorNext, setNewConsignorNext] = useState('consignor');
   const [newConsignorBack, setNewConsignorBack] = useState('home');
@@ -641,7 +649,7 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
             onBack={() => setView('dashboard')}
           />
           <div className="consignment-body">
-            <div className="item-type-grid">
+            <div className={`item-type-grid${photoUsage ? ' four' : ''}`}>
               <button className="item-type-card" type="button" onClick={() => {
                   if (!consignors.length) {
                     startNewConsignor('intake', 'chooseItemType');
@@ -657,7 +665,7 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
                 </span>
                 <span className="consignment-btn item-type-go">Add consignment item</span>
               </button>
-              <button className="item-type-card" type="button" onClick={() => setView('shopifyProduct')}>
+              <button className="item-type-card" type="button" onClick={() => { setBought(null); setView('shopifyProduct'); }}>
                 <span className="item-type-icon"><ShoppingBag size={24} /></span>
                 <span className="item-type-title">Shopify Product</span>
                 <span className="item-type-text">
@@ -675,13 +683,34 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
                 </span>
                 <span className="consignment-btn item-type-go">Choose a product to post</span>
               </button>
+              {photoUsage && (
+                <button className="item-type-card" type="button" onClick={() => (photoUsage.limit > 0 ? setView('worthBuying') : routerNavigate('/app/plans'))}>
+                  <span className="item-type-icon"><Camera size={24} /></span>
+                  <span className="item-type-title">Worth Buying?</span>
+                  <span className="item-type-text">
+                    Out at a thrift store? Take a picture before you pay. See what it could sell for and
+                    the most you should pay.
+                  </span>
+                  <span className="consignment-btn item-type-go">{photoUsage.limit > 0 ? 'Check an item' : 'Comes with Growth'}</span>
+                </button>
+              )}
             </div>
           </div>
         </>
       )}
+      {ready && view === 'worthBuying' && photoUsage?.limit > 0 && (
+        <WorthBuyingScreen
+          usage={photoUsage}
+          onUsed={onPhotoUsed}
+          items={items}
+          onBack={() => setView('chooseItemType')}
+          onBought={(find) => { setBought(find); setView('shopifyProduct'); window.scrollTo(0, 0); }}
+        />
+      )}
       {ready && view === 'shopifyProduct' && (
         <ShopifyProductScreen
           onBack={() => setView('chooseItemType')}
+          bought={bought}
           tier2Enabled={tier2Enabled}
           onCreated={() => flash('Shopify product created', 'success')}
         />
@@ -774,6 +803,8 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
           onSaveBatch={handleSaveBatch}
           onSaveAndSync={handleSaveAndSync}
           tier2Enabled={tier2Enabled}
+          photoUsage={photoUsage?.limit > 0 ? photoUsage : null}
+          onPhotoUsed={onPhotoUsed}
         />
       )}
       {ready && view === 'editItem' && activeItem && (

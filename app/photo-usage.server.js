@@ -1,0 +1,50 @@
+// Counts photo checks, so no store can use up the reading everyone shares.
+import db from './db.server.js';
+
+const EVERYONE = '*';
+
+// All stores together. PHOTO_CHECKS_PER_MONTH on the server changes it.
+export function everyoneLimit() {
+  const set = Number(process.env.PHOTO_CHECKS_PER_MONTH);
+  return Number.isInteger(set) && set >= 0 && process.env.PHOTO_CHECKS_PER_MONTH !== '' ? set : 400;
+}
+
+export const monthKey = (now = new Date()) => now.toISOString().slice(0, 7);
+
+export async function photoChecksUsed(shop, { client = db, month = monthKey() } = {}) {
+  const row = await client.photoUsage.findUnique({ where: { shop_month: { shop, month } } });
+  return row?.used || 0;
+}
+
+// Adds one only while there's room, in a single step, so two people tapping
+// at once can't both take the last one.
+async function takeOne(client, shop, month, limit) {
+  await client.photoUsage.createMany({ data: [{ shop, month }], skipDuplicates: true });
+  const { count } = await client.photoUsage.updateMany({
+    where: { shop, month, used: { lt: limit } },
+    data: { used: { increment: 1 } },
+  });
+  return count === 1;
+}
+
+async function giveBack(client, shop, month) {
+  await client.photoUsage.updateMany({ where: { shop, month, used: { gt: 0 } }, data: { used: { decrement: 1 } } });
+}
+
+// { ok: true, refund } or { ok: false, reason: 'store' | 'everyone' }.
+// A check that failed doesn't cost the store one. The shared count only goes
+// back when nothing was read, because a reading costs money either way.
+export async function takePhotoCheck(shop, limit, { client = db, month = monthKey() } = {}) {
+  if (!(await takeOne(client, shop, month, limit))) return { ok: false, reason: 'store' };
+  if (!(await takeOne(client, EVERYONE, month, everyoneLimit()))) {
+    await giveBack(client, shop, month);
+    return { ok: false, reason: 'everyone' };
+  }
+  return {
+    ok: true,
+    async refund({ wasRead }) {
+      await giveBack(client, shop, month);
+      if (!wasRead) await giveBack(client, EVERYONE, month);
+    },
+  };
+}

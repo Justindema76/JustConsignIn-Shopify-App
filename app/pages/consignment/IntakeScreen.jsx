@@ -1,9 +1,11 @@
 /* eslint-disable react/prop-types, jsx-a11y/label-has-associated-control */
 import { useState, useEffect } from 'react';
 import Header from '../../components/consignment/Header';
+import PhotoStart from '../../components/consignment/PhotoStart';
 import { ManualItemCore } from '../../components/consignment/ManualItemCore';
 import ShopifyProductPanel from '../../components/consignment/ShopifyProductPanel';
 import SocialPostPanel from '../../components/social/SocialPostPanel';
+import { addPhotosToListing } from '../../lib/photoCheck';
 import { buildShopifyAutoFill } from '../../lib/itemFields';
 
 export default function IntakeScreen({
@@ -13,6 +15,8 @@ export default function IntakeScreen({
   onSaveBatch,
   onSaveAndSync,
   tier2Enabled = false,
+  photoUsage = null,
+  onPhotoUsed,
 }) {
   const emptyForm = {
     category: 'Clothing',
@@ -53,6 +57,24 @@ export default function IntakeScreen({
   const [form, setForm] = useState(emptyForm);
   const [shopifyForm, setShopifyForm] = useState(emptyShopifyForm);
   const [syncing, setSyncing] = useState(false);
+  // The description and tags written from the photo, kept over the automatic ones.
+  const [written, setWritten] = useState(null);
+  const [photoError, setPhotoError] = useState('');
+
+  function fillFromPhoto(answer, photos) {
+    setWritten({ productDescription: answer.text, tags: ['Consignment', answer.tags].filter(Boolean).join(', ') });
+    setForm((current) => ({ ...current, ...answer.item, price: answer.price?.middle ?? '' }));
+    setShopifyForm((current) => ({ ...current, productType: answer.item.type, media: [], photo: null, photoId: null }));
+    setPhotoError('');
+    addPhotosToListing(photos, answer.item.description, setShopifyForm).catch((error) => setPhotoError(error.message));
+  }
+
+  function clearPhoto() {
+    setWritten(null);
+    setPhotoError('');
+    setForm(emptyForm);
+    setShopifyForm(emptyShopifyForm);
+  }
 
   const canSave = Boolean(form.description.trim() && form.price !== '');
 
@@ -76,6 +98,7 @@ export default function IntakeScreen({
     setShopifyForm((current) => ({
       ...current,
       ...auto,
+      ...(written || {}),
       sku: current.sku ?? nextItemNumber,
       seoTitle: current.seoTitle || auto.seoTitle,
       seoDescription: current.seoDescription || auto.seoDescription,
@@ -99,6 +122,7 @@ export default function IntakeScreen({
     form.type,
     consignor.number,
     nextItemNumber,
+    written,
   ]);
 
   async function saveShopifyProduct() {
@@ -126,6 +150,18 @@ export default function IntakeScreen({
 
       <div className="consignment-body">
         <div className="consignment-form-shell">
+          {photoUsage && (
+            <PhotoStart
+              usage={photoUsage}
+              onUsed={onPhotoUsed}
+              items={items}
+              price={form.price}
+              onFill={fillFromPhoto}
+              onPrice={(price) => setForm((current) => ({ ...current, price }))}
+              onClear={clearPhoto}
+            />
+          )}
+          {photoError && <p className="photo-start-error-line" role="alert">{photoError}</p>}
           <section className="consignment-form-section">
             <div className="consignment-form-section-head">
               <span

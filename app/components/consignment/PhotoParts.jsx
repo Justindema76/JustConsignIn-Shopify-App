@@ -1,0 +1,88 @@
+/* eslint-disable react/prop-types */
+import { useEffect, useRef, useState } from 'react';
+import { Camera, Check, ExternalLink, ImagePlus, RefreshCw } from 'lucide-react';
+import './photo-start.css';
+
+const money = (amount) => `$${Number(amount) % 1 ? Number(amount).toFixed(2) : Number(amount)}`;
+export { money as dollars };
+
+export function PhotoButton({ onFiles, camera = false, multiple = false, className = '', children }) {
+  const input = useRef(null);
+  return (
+    <>
+      <button type="button" className={`consignment-btn ${className}`} onClick={() => input.current?.click()}>{children}</button>
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        hidden
+        multiple={multiple}
+        {...(camera ? { capture: 'environment' } : {})}
+        onChange={(event) => { onFiles([...event.target.files]); event.target.value = ''; }}
+      />
+    </>
+  );
+}
+
+export function PhotoButtons({ check, usage }) {
+  const none = usage.left <= 0;
+  return (
+    <>
+      {check.error && <p className="photo-start-error" role="alert">{check.error}</p>}
+      {none ? (
+        <p className="photo-start-left">You’ve used all {usage.limit} photo checks this month. They start over on the 1st.</p>
+      ) : (
+        <>
+          <div className="photo-start-buttons">
+            {check.error && check.photos.length > 0 && <button type="button" className="consignment-btn" onClick={check.retry}><RefreshCw size={18} />Try again</button>}
+            <PhotoButton camera onFiles={check.fresh} className={check.error && check.photos.length ? 'secondary' : ''}><Camera size={18} />Take a photo</PhotoButton>
+            <PhotoButton multiple onFiles={check.fresh} className="secondary"><ImagePlus size={18} />Choose photos</PhotoButton>
+          </div>
+          <p className="photo-start-left">{usage.left} of {usage.limit} photo checks left this month. Up to 4 photos picked together count as one.</p>
+        </>
+      )}
+    </>
+  );
+}
+
+// The steps move on a clock; the last one stays until the answer is here.
+export function PhotoReading({ photos, steps }) {
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    const timers = [setTimeout(() => setStep(1), 5000), setTimeout(() => setStep(2), 12000)];
+    return () => timers.forEach(clearTimeout);
+  }, []);
+  return (
+    <div className="photo-start-row" role="status">
+      <div className="photo-start-shot is-scanning"><img src={photos[photos.length - 1]?.url} alt="" /></div>
+      <div>
+        <ol className="photo-start-steps">
+          {steps.map((label, i) => (
+            <li key={label} className={i < step ? 'done' : i === step ? 'now' : ''}><span>{i < step ? <Check size={14} /> : null}</span>{label}</li>
+          ))}
+        </ol>
+        <p>This can take up to a minute.</p>
+      </div>
+    </div>
+  );
+}
+
+export function PhotoSources({ answer, sold }) {
+  return (
+    <>
+      <p>{answer.why}</p>
+      {answer.found.length > 0 ? (
+        <ul className="photo-start-seen">
+          {answer.found.map((entry) => (
+            <li key={`${entry.url}${entry.amount}`}>
+              <a href={entry.url} target="_blank" rel="noopener noreferrer">
+                <span>{entry.site} {entry.sold ? 'sold' : 'asking'}</span><b>{entry.currency} {entry.amount.toFixed(2)}</b><ExternalLink size={12} aria-hidden="true" />
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : answer.price && <p><b>No matching prices were found online,</b> so this is a rough guess.</p>}
+      <p className="photo-start-own"><b>Sold in your store:</b> {sold ? `${sold.count} like this, ${sold.low === sold.high ? money(sold.low) : `${money(sold.low)} to ${money(sold.high)}`}` : 'none like this yet'}</p>
+    </>
+  );
+}

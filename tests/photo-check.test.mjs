@@ -1,0 +1,176 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import process from 'node:process';
+import Anthropic from '@anthropic-ai/sdk';
+import { buyVerdict, cleanAnswer, photoLimit, soldLikeThis, tidyPrice } from '../app/lib/photoAnswer.js';
+import { CATEGORIES, CONDITIONS } from '../app/lib/itemFields.js';
+import { ANSWER_SCHEMA, readPhotos } from '../app/photo-reader.server.js';
+import { takePhotoCheck } from '../app/photo-usage.server.js';
+
+const lists = { categories: CATEGORIES, conditions: CONDITIONS };
+const RAW = {
+  is_item: true, title: 'Kodak Pony 828 film camera', brand: 'Kodak', category: 'Collectibles', type: 'Film camera', size: '', condition: 'Good',
+  details: 'A film camera.', tags: ['camera', 'film, vintage'],
+  prices_found: [
+    { site: 'eBay', url: 'https://www.ebay.com/itm/1?x=2', amount: 16.87, currency: 'USD', sold: true },
+    { site: 'Etsy', url: 'https://made-up.example/9', amount: 99, currency: 'USD', sold: false },
+  ],
+  sure_enough_to_price: true, price_low: 20, price_high: 40, why: 'Same model.', next_photo: '', check_before_listing: ['Does it work?'], check_before_buying: ['Press the shutter.'],
+};
+
+test('a price only counts when its page was in the search results', () => {
+  const answer = cleanAnswer(RAW, ['https://ebay.com/itm/1'], lists);
+  assert.deepEqual(answer.found.map((entry) => entry.site), ['eBay']);
+  assert.deepEqual(answer.price, { low: 20, middle: 30, high: 40 });
+  assert.equal(answer.tags, 'camera, film vintage');
+});
+
+test('unsure, swapped, missing and unknown answers stay safe', () => {
+  assert.equal(cleanAnswer({ ...RAW, sure_enough_to_price: false }, [], lists).price, null);
+  assert.equal(cleanAnswer({ ...RAW, price_low: 0, price_high: 0 }, [], lists).price, null);
+  assert.deepEqual(cleanAnswer({ ...RAW, price_low: 40, price_high: 20 }, [], lists).price, { low: 20, middle: 30, high: 40 });
+  assert.equal(cleanAnswer({ ...RAW, category: 'Spaceships' }, [], lists).item.category, 'Other');
+  assert.deepEqual(cleanAnswer({ ...RAW, is_item: false }, [], lists), { isItem: false });
+  assert.equal(cleanAnswer(null, [], lists), null);
+  assert.equal(cleanAnswer({ ...RAW, prices_found: [{ site: 'x', url: 'javascript:alert(1)', amount: 5, currency: 'USD', sold: false }] }, ['javascript:alert(1)'], lists).found.length, 0);
+});
+
+test('prices are rounded the way a shop would', () => {
+  assert.deepEqual([0, -3, 1.2, 0.1, 27.43, 143, 'x'].map(tidyPrice), [0, 0, 1, 0.5, 27, 145, 0]);
+});
+
+test('worth buying: half the low price or less', () => {
+  const price = { low: 20, middle: 25, high: 30 };
+  assert.deepEqual(['', '0', '10', '10.01', '19.99', '20'].map((cost) => buyVerdict(price, cost).tone), ['none', 'buy', 'buy', 'maybe', 'maybe', 'skip']);
+  assert.equal(buyVerdict(price, '').most, 10);
+  assert.equal(buyVerdict({ low: 1 }, '').most, 0.5);
+});
+
+test('sold like this needs the same brand and two words in common', () => {
+  const items = [
+    { status: 'Sold', description: 'Kodak film camera', brand: 'Kodak', price: 30, salePrice: 25 },
+    { status: 'Sold', description: 'Canon film camera', brand: 'Canon', price: 90 },
+    { status: 'For sale', description: 'Kodak film camera', brand: 'Kodak', price: 70 },
+  ];
+  assert.deepEqual(soldLikeThis(items, { description: 'Vintage Kodak Pony film camera', brand: 'Kodak' }), { count: 1, low: 25, high: 25 });
+  assert.equal(soldLikeThis([], { description: 'x', brand: '' }), null);
+});
+
+test('photo reading comes with Growth and Marketplace', () => {
+  assert.deepEqual(['FREE', 'TIER1', null].map(photoLimit), [0, 0, 0]);
+  assert.ok(photoLimit('TIER2') > 0 && photoLimit('MARKETPLACE') > photoLimit('TIER2'));
+});
+
+test('every field the schema asks for is required', () => {
+  assert.deepEqual(Object.keys(ANSWER_SCHEMA.properties).sort(), [...ANSWER_SCHEMA.required].sort());
+});
+
+// A stand-in for the real service, so nothing here costs money.
+async function withService(replies, run) {
+  const requests = [];
+  const server = http.createServer((request, response) => {
+    let body = '';
+    request.on('data', (part) => { body += part; });
+    request.on('end', () => {
+      requests.push({ body: JSON.parse(body), beta: request.headers['anthropic-beta'] });
+      const reply = replies[Math.min(requests.length, replies.length) - 1];
+      if (reply.status) {
+        response.writeHead(reply.status, { 'content-type': 'application/json' });
+        response.end(JSON.stringify({ type: 'error', error: { type: 'x', message: 'no' } }));
+        return;
+      }
+      response.writeHead(200, { 'content-type': 'text/event-stream' });
+      const send = (type, data) => response.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
+      send('message_start', { message: { id: 'm', type: 'message', role: 'assistant', model: 'claude-opus-5-6', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } });
+      reply.content.forEach((block, index) => {
+        if (block.type === 'text') {
+          send('content_block_start', { index, content_block: { type: 'text', text: '' } });
+          send('content_block_delta', { index, delta: { type: 'text_delta', text: block.text } });
+        } else send('content_block_start', { index, content_block: block });
+        send('content_block_stop', { index });
+      });
+      send('message_delta', { delta: { stop_reason: reply.stop, stop_sequence: null }, usage: { output_tokens: 5 } });
+      send('message_stop', {});
+      response.end();
+    });
+  });
+  await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+  try {
+    const client = new Anthropic({ apiKey: 'test', baseURL: `http://127.0.0.1:${server.address().port}`, maxRetries: 0 });
+    return await run(client, requests);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+}
+const photo = [{ type: 'image/jpeg', data: 'AAAA' }];
+const found = { type: 'web_search_tool_result', tool_use_id: 's', content: [{ type: 'web_search_result', url: 'https://www.ebay.com/itm/1', title: 'x', encrypted_content: 'e' }] };
+const quiet = async (run) => { const log = console.error; console.error = () => {}; try { return await run(); } finally { console.error = log; } };
+
+test('a paused search carries on, and its results still count', async () => {
+  await withService([{ stop: 'pause_turn', content: [found] }, { stop: 'end_turn', content: [{ type: 'text', text: 'Looking.' }, { type: 'text', text: JSON.stringify(RAW) }] }], async (client, requests) => {
+    const answer = await readPhotos(photo, { currency: 'CAD', country: 'CA' }, { client });
+    assert.equal(answer.item.brand, 'Kodak');
+    assert.equal(answer.found.length, 1);
+    assert.equal(requests.length, 2);
+    assert.equal(requests[1].body.messages[1].role, 'assistant');
+    assert.equal(requests[0].body.tools[0].user_location.country, 'CA');
+    assert.match(requests[0].body.messages[0].content[1].text, /CAD/);
+    assert.match(requests[0].beta, /server-side-fallback/);
+  });
+});
+
+test('failures give a plain message and say whether anything was read', async () => {
+  const cases = [
+    [{ status: 500 }, false, /went wrong/],
+    [{ status: 429 }, false, /busy/],
+    [{ stop: 'refusal', content: [] }, true, /can’t be read/],
+    [{ stop: 'max_tokens', content: [{ type: 'text', text: '{"is_' }] }, true, /went wrong/],
+    [{ stop: 'end_turn', content: [{ type: 'text', text: 'not json' }] }, true, /went wrong/],
+  ];
+  for (const [reply, wasRead, message] of cases) {
+    await withService([reply], (client) => quiet(() => assert.rejects(readPhotos(photo, {}, { client }), (error) => error.wasRead === wasRead && message.test(error.message))));
+  }
+});
+
+function fakeDb() {
+  const rows = new Map();
+  const key = (row) => `${row.shop}|${row.month}`;
+  return {
+    rows,
+    photoUsage: {
+      async createMany({ data }) { data.forEach((row) => { if (!rows.has(key(row))) rows.set(key(row), 0); }); },
+      async updateMany({ where, data }) {
+        const used = rows.get(key(where));
+        if (where.used.lt !== undefined ? !(used < where.used.lt) : !(used > where.used.gt)) return { count: 0 };
+        rows.set(key(where), used + (data.used.increment || -data.used.decrement));
+        return { count: 1 };
+      },
+    },
+  };
+}
+
+test('a store stops at its limit, and a failed check is given back', async () => {
+  const client = fakeDb();
+  const take = () => takePhotoCheck('a', 2, { client, month: '2026-12' });
+  const first = await take();
+  assert.equal((await take()).ok, true);
+  assert.deepEqual(await take(), { ok: false, reason: 'store' });
+  await first.refund({ wasRead: true });
+  assert.equal(client.rows.get('a|2026-12'), 1);
+  assert.equal(client.rows.get('*|2026-12'), 2);
+  assert.equal((await take()).ok, true);
+});
+
+test('all stores together stop at the shared limit', async () => {
+  process.env.PHOTO_CHECKS_PER_MONTH = '1';
+  try {
+    const client = fakeDb();
+    assert.equal((await takePhotoCheck('a', 5, { client, month: 'm' })).ok, true);
+    assert.deepEqual(await takePhotoCheck('b', 5, { client, month: 'm' }), { ok: false, reason: 'everyone' });
+    assert.equal(client.rows.get('b|m'), 0);
+  } finally {
+    delete process.env.PHOTO_CHECKS_PER_MONTH;
+  }
+});

@@ -1,9 +1,12 @@
 /* eslint-disable react/prop-types */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Header from '../../components/consignment/Header';
 import ShopifyProductPanel from '../../components/consignment/ShopifyProductPanel';
 import SocialPostPanel from '../../components/social/SocialPostPanel';
 import MetaProductPostPanel from '../../components/social/MetaProductPostPanel';
+import '../../components/consignment/photo-start.css';
+import { dollars } from '../../components/consignment/PhotoParts';
+import { addPhotosToListing } from '../../lib/photoCheck';
 import { createShopifyProduct } from '../../consignmentApi';
 
 const EMPTY_PRODUCT = {
@@ -34,11 +37,29 @@ export default function ShopifyProductScreen({
   onBack,
   onCreated,
   tier2Enabled = false,
+  bought = null,
 }) {
-  const [shopifyForm, setShopifyForm] = useState(EMPTY_PRODUCT);
+  // bought: something checked with "Worth buying?", with its listing ready.
+  const [shopifyForm, setShopifyForm] = useState(() => (bought ? {
+    ...EMPTY_PRODUCT,
+    shopifyTitle: bought.answer.item.description,
+    shopifyPrice: bought.answer.price?.middle ?? '',
+    vendor: bought.answer.item.brand,
+    productType: bought.answer.item.type,
+    productDescription: bought.answer.text,
+    tags: bought.answer.tags,
+  } : EMPTY_PRODUCT));
   const [syncing, setSyncing] = useState(false);
   const [linkedProduct, setLinkedProduct] = useState(null);
   const [error, setError] = useState('');
+
+  const photosSent = useRef(false);
+  useEffect(() => {
+    if (!bought || photosSent.current) return;
+    photosSent.current = true;
+    addPhotosToListing(bought.photos, bought.answer.item.description, setShopifyForm).catch((value) => setError(value.message));
+  }, [bought]);
+  const price = Number(shopifyForm.shopifyPrice) || 0;
 
   async function createProduct() {
     setSyncing(true);
@@ -71,6 +92,17 @@ export default function ShopifyProductScreen({
             </div>
           )}
 
+          {bought && (
+            <section className="photo-start bought-strip">
+              <div className="photo-start-shot"><img src={bought.photos[0].url} alt="" /></div>
+              <div>
+                <h2>Your listing is filled in</h2>
+                {bought.cost !== null && price > 0
+                  ? <p>You paid <b>{dollars(bought.cost)}</b>. At <b>{dollars(price)}</b> you’d make about <b>{dollars(Math.max(0, Math.round(price - bought.cost)))}</b>, before fees and shipping.</p>
+                  : <p>{price > 0 ? 'Check it over, then create the product.' : 'Add a price and check it over, then create the product.'}</p>}
+              </div>
+            </section>
+          )}
           <ShopifyProductPanel
             shopifyForm={shopifyForm}
             setShopifyForm={setShopifyForm}

@@ -61,3 +61,13 @@ model BufferOAuthState {
   @@index([shop])
   @@index([expiresAt])
 }
+
+// Photo checks each store used in a month ("2026-12"). The row for "*" counts
+// every store together. Photos and answers are never stored.
+model PhotoUsage {
+  shop  String
+  month String
+  used  Int    @default(0)
+
+  @@id([shop, month])
+}
