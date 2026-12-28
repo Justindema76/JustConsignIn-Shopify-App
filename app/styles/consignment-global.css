@@ -1835,6 +1835,10 @@ details[open] > .consignment-shopify-summary::after {
 .consignment-invite p:last-child { margin-bottom: 0; }
 .consignment-invite-link { display: flex; gap: 10px; margin-bottom: 10px; }
 .consignment-invite-link input { flex: 1; min-width: 0; }
+@media (max-width: 560px) {
+  .consignment-invite-link { flex-direction: column; }
+  .consignment-invite-link input { flex: none; width: 100%; }
+}
 .consignment-invite-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; font-size: 14px; }
 .consignment-invite-actions a { text-decoration: none; }
 .consignment-invite-code { display: block; width: 220px; max-width: 100%; height: auto; margin-bottom: 14px; border: 1px solid #ece9f6; border-radius: 6px; }

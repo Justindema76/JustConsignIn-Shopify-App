@@ -631,6 +631,13 @@
   grid-template-columns: minmax(0, 1fr) 300px;
 }
 
+/* Phones and small tablets: one column, so the preview never covers the caption. */
+@media (max-width: 900px) {
+  .social-composer-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .social-post-channel-grid {
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
 }
