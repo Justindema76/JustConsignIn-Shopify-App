@@ -5,7 +5,7 @@ import process from 'node:process';
 import Anthropic from '@anthropic-ai/sdk';
 import { buyVerdict, cleanAnswer, photoLimit, soldLikeThis, tidyPrice } from '../app/lib/photoAnswer.js';
 import { CATEGORIES, CONDITIONS } from '../app/lib/itemFields.js';
-import { ANSWER_SCHEMA, readPhotos } from '../app/photo-reader.server.js';
+import { ANSWER_SCHEMA, photoReaderOn, readPhotos } from '../app/photo-reader.server.js';
 import { takePhotoCheck } from '../app/photo-usage.server.js';
 
 const lists = { categories: CATEGORIES, conditions: CONDITIONS };
@@ -172,5 +172,18 @@ test('all stores together stop at the shared limit', async () => {
     assert.equal(client.rows.get('b|m'), 0);
   } finally {
     delete process.env.PHOTO_CHECKS_PER_MONTH;
+  }
+});
+
+test('hidden without a key, and only the test store sees it for now', () => {
+  const before = process.env.ANTHROPIC_API_KEY;
+  try {
+    delete process.env.ANTHROPIC_API_KEY;
+    assert.equal(photoReaderOn('justinnovate-test.myshopify.com'), false);
+    process.env.ANTHROPIC_API_KEY = 'test';
+    assert.equal(photoReaderOn('justinnovate-test.myshopify.com'), true);
+    assert.equal(photoReaderOn('another-store.myshopify.com'), false);
+  } finally {
+    if (before === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = before;
   }
 });

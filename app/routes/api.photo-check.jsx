@@ -12,7 +12,7 @@ const MAX_SIZE = 4 * 1024 * 1024;
 // Is photo reading on for this store, and how many are left this month?
 export async function loader({ request }) {
   const { admin, session } = await authenticate.admin(request);
-  if (!photoReaderOn()) return Response.json({ on: false });
+  if (!photoReaderOn(session.shop)) return Response.json({ on: false });
   const limit = photoLimit(await activePlanCached(admin, session.shop));
   const used = limit ? await photoChecksUsed(session.shop) : 0;
   return Response.json({ on: true, limit, left: Math.max(0, limit - used) });
@@ -33,7 +33,7 @@ export async function action({ request }) {
   const { admin, session } = await authenticate.admin(request);
   const fail = (error, status) => Response.json({ error }, { status });
   if (request.method !== 'POST') return fail('Unsupported operation', 405);
-  if (!photoReaderOn()) return fail('Photo reading isn’t on yet.', 503);
+  if (!photoReaderOn(session.shop)) return fail('Photo reading isn’t on yet.', 503);
   const limit = photoLimit(await activePlanCached(admin, session.shop));
   if (!limit) return fail('Photo reading comes with the Growth plan.', 403);
 

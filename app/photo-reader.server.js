@@ -4,7 +4,14 @@ import Anthropic from '@anthropic-ai/sdk';
 import { CATEGORIES, CONDITIONS } from './lib/itemFields.js';
 import { cleanAnswer } from './lib/photoAnswer.js';
 
-export const photoReaderOn = () => Boolean(process.env.ANTHROPIC_API_KEY);
+// Only the test store sees photo reading until it has been tried on real
+// photos. Then OPEN_TO_ALL becomes true.
+const OPEN_TO_ALL = false;
+const TEST_STORE = 'justinnovate-test.myshopify.com';
+
+export function photoReaderOn(shop) {
+  return Boolean(process.env.ANTHROPIC_API_KEY) && (OPEN_TO_ALL || shop === TEST_STORE);
+}
 
 const string = (description) => ({ type: 'string', description });
 const list = (description) => ({ type: 'array', items: { type: 'string' }, description });
