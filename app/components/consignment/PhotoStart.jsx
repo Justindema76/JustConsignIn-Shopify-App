@@ -1,15 +1,19 @@
 /* eslint-disable react/prop-types */
-import { Camera, RotateCcw, Sparkles, TriangleAlert } from 'lucide-react';
+import { useState } from 'react';
+import { Camera, Check, ImagePlus, RotateCcw, Sparkles, TriangleAlert } from 'lucide-react';
 import { soldLikeThis } from '../../lib/photoAnswer';
-import { PhotoButton, PhotoButtons, PhotoReading, PhotoSources, dollars } from './PhotoParts';
+import { PhotoButton, PhotoButtons, PhotoPicked, PhotoReading, PhotoSources, dollars } from './PhotoParts';
 import { usePhotoCheck } from './usePhotoCheck';
 
 const STEPS = ['Looking at the picture', 'Writing the listing', 'Checking prices'];
 
-// Top of the Add item page: a photo fills in the form below it.
-export default function PhotoStart({ usage, onUsed, items, price, onFill, onPrice, onClear }) {
+// Top of the Add item page: a photo goes in the listing, and can fill in the
+// form below it if they ask for that.
+export default function PhotoStart({ usage, onUsed, items, price, onFill, onKeep, onPrice, onClear }) {
   const check = usePhotoCheck({ onAnswer: onFill, onUsed });
   const { stage, answer, photos } = check;
+  const [kept, setKept] = useState(0);
+  const one = photos.length === 1;
   return (
     <section className="photo-start" aria-live="polite">
       {stage === 'start' && (
@@ -18,11 +22,25 @@ export default function PhotoStart({ usage, onUsed, items, price, onFill, onPric
             <span className="photo-start-icon"><Camera size={24} /></span>
             <div>
               <h2>Start with a photo</h2>
-              <p>Take a picture of the item. The form fills itself in and a price is suggested. Nothing is saved until you check it.</p>
+              <p>Take a picture of the item, then choose: have the form filled in for you with a price, or just use the photo.</p>
             </div>
           </div>
+          {kept > 0 && <p className="photo-start-kept" role="status"><Check size={18} />{kept === 1 ? 'Photo added' : `${kept} photos added`} to the listing. Fill in the form below.</p>}
           <PhotoButtons check={check} usage={usage} onUsed={onUsed} />
         </>
+      )}
+
+      {stage === 'picked' && (
+        <PhotoPicked
+          check={check}
+          usage={usage}
+          onUsed={onUsed}
+          title={`What do you want to do with ${one ? 'this photo' : 'these photos'}?`}
+          text={answer ? 'Reading them together can give a better answer.' : 'We can write the listing and suggest a price from it. Or add it to the listing and fill in the form yourself.'}
+          action="Fill in the form for me"
+        >
+          {!answer && <button type="button" className="consignment-btn secondary" onClick={() => { onKeep(photos); setKept(photos.length); check.reset(); }}><ImagePlus size={18} />Just use the {one ? 'photo' : 'photos'}</button>}
+        </PhotoPicked>
       )}
 
       {stage === 'reading' && <PhotoReading photos={photos} steps={STEPS} />}
@@ -34,7 +52,7 @@ export default function PhotoStart({ usage, onUsed, items, price, onFill, onPric
             <div className="photo-start-found">
               <span className="photo-start-tag"><Sparkles size={13} />Filled in from your photo</span>
               <h2>{answer.item.description}</h2>
-              <button type="button" className="photo-start-again" onClick={() => { check.reset(); onClear(); }}><RotateCcw size={14} />Start over</button>
+              <button type="button" className="photo-start-again" onClick={() => { check.reset(); setKept(0); onClear(); }}><RotateCcw size={14} />Start over</button>
             </div>
           </div>
           {check.error && <p className="photo-start-error" role="alert">{check.error}</p>}

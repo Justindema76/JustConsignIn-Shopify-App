@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Camera, CircleX, RotateCcw, ShoppingBag, ThumbsUp, TriangleAlert } from 'lucide-react';
 import { buyVerdict, soldLikeThis } from '../../lib/photoAnswer';
 import Header from './Header';
-import { PhotoButton, PhotoButtons, PhotoReading, PhotoSources, dollars } from './PhotoParts';
+import { PhotoButton, PhotoButtons, PhotoPicked, PhotoReading, PhotoSources, dollars } from './PhotoParts';
 import { usePhotoCheck } from './usePhotoCheck';
 
 const STEPS = ['Looking at the picture', 'Finding what it is', 'Checking prices'];
@@ -39,6 +39,17 @@ export default function WorthBuyingScreen({ usage, onUsed, items, onBack, onBoug
               </div>
               <PhotoButtons check={check} usage={usage} onUsed={onUsed} />
             </>
+          )}
+
+          {stage === 'picked' && (
+            <PhotoPicked
+              check={check}
+              usage={usage}
+              onUsed={onUsed}
+              title={photos.length === 1 ? 'Check this photo?' : 'Check these photos?'}
+              text="You’ll see what it is, what it’s likely to sell for, and the most to pay."
+              action="Yes, check it"
+            />
           )}
 
           {stage === 'reading' && <PhotoReading photos={photos} steps={STEPS} />}

@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types */
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Check, ExternalLink, ImagePlus, RefreshCw } from 'lucide-react';
+import { Camera, Check, ExternalLink, ImagePlus, Sparkles } from 'lucide-react';
 import BuyChecks from './BuyChecks';
 import './photo-start.css';
 
@@ -36,14 +36,39 @@ export function PhotoButtons({ check, usage, onUsed }) {
       ) : (
         <>
           <div className="photo-start-buttons">
-            {check.error && check.photos.length > 0 && <button type="button" className="consignment-btn" onClick={check.retry}><RefreshCw size={18} />Try again</button>}
-            <PhotoButton camera onFiles={check.fresh} className={check.error && check.photos.length ? 'secondary' : ''}><Camera size={18} />Take a photo</PhotoButton>
+            <PhotoButton camera onFiles={check.fresh}><Camera size={18} />Take a photo</PhotoButton>
             <PhotoButton multiple onFiles={check.fresh} className="secondary"><ImagePlus size={18} />Choose photos</PhotoButton>
           </div>
           <p className="photo-start-left">{usage.unlimited ? 'No monthly limit on your store.' : `${usage.left} of ${usage.limit} free photo checks left this month${extra ? `, plus ${extra} you bought` : ''}.`} Up to 4 photos picked together count as one.</p>
         </>
       )}
       {usage.canBuy && <BuyChecks open={none} onBought={onUsed} />}
+    </>
+  );
+}
+
+// The photo is in, and nothing has been read yet. They choose what happens.
+export function PhotoPicked({ check, usage, onUsed, title, text, action, children }) {
+  const { photos, error } = check;
+  const none = usage.left + (usage.extra || 0) <= 0;
+  return (
+    <>
+      <h2>{title}</h2>
+      <p>{text}</p>
+      <div className="photo-start-picked">
+        {photos.map((photo, i) => <img key={photo.url} src={photo.url} alt={`Number ${i + 1} you picked`} />)}
+      </div>
+      {error && <p className="photo-start-error" role="alert">{error}</p>}
+      <div className="photo-start-buttons">
+        {!none && <button type="button" className="consignment-btn" onClick={check.read}><Sparkles size={18} />{error ? 'Try again' : action}</button>}
+        {children}
+        {!check.full && <PhotoButton multiple onFiles={check.add} className="secondary"><ImagePlus size={18} />Add another photo</PhotoButton>}
+      </div>
+      <p className="photo-start-left">
+        {none ? `You’ve used all ${usage.limit} free photo checks this month. They start over on the 1st.` : !usage.unlimited && 'This uses 1 photo check.'}
+        <button type="button" className="photo-start-again" onClick={check.cancel}>{check.answer ? 'Never mind' : 'Remove and start over'}</button>
+      </p>
+      {none && usage.canBuy && <BuyChecks open onBought={onUsed} />}
     </>
   );
 }

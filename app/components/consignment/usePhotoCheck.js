@@ -3,17 +3,19 @@ import { checkPhotos, openPhoto } from '../../lib/photoCheck';
 
 const MAX_PHOTOS = 4;
 
-// start -> reading -> done. A reading that fails goes back a step and says
-// why, with the photos kept so it can be tried again.
+// start -> picked -> reading -> done. Nothing is read until they ask for it. A
+// reading that fails goes back to picked and says why, with the photos kept.
 export function usePhotoCheck({ onAnswer, onUsed }) {
   const [stage, setStage] = useState('start');
   const [photos, setPhotos] = useState([]);
   const [answer, setAnswer] = useState(null);
   const [error, setError] = useState('');
   const run = useRef(0);
+  const answered = useRef([]);
   useEffect(() => () => { run.current += 1; }, []);
 
-  async function read(all) {
+  async function read() {
+    const all = photos;
     const mine = (run.current += 1);
     setError('');
     setStage('reading');
@@ -23,12 +25,13 @@ export function usePhotoCheck({ onAnswer, onUsed }) {
       onUsed?.({ left: result.left, extra: result.extra });
       if (!result.answer.isItem) throw new Error('No item found in that photo. Get closer, with just the one thing in the picture.');
       setAnswer(result.answer);
+      answered.current = all;
       setStage('done');
       onAnswer?.(result.answer, all);
     } catch (problem) {
       if (mine !== run.current) return;
       setError(problem.message);
-      setStage(answer ? 'done' : 'start');
+      setStage('picked');
     }
   }
 
@@ -38,9 +41,8 @@ export function usePhotoCheck({ onAnswer, onUsed }) {
     setError('');
     try {
       const opened = await Promise.all(files.map(openPhoto));
-      const all = [...kept, ...opened];
-      setPhotos(all);
-      await read(all);
+      setPhotos([...kept, ...opened]);
+      setStage('picked');
     } catch (problem) {
       setError(problem.message);
     }
@@ -54,5 +56,13 @@ export function usePhotoCheck({ onAnswer, onUsed }) {
     setStage('start');
   }
 
-  return { stage, photos, answer, error, add: (files) => open(files, photos), fresh: (files) => open(files, []), reset, retry: () => read(photos), full: photos.length >= MAX_PHOTOS };
+  // Back to the last answer if there is one, or to the start.
+  function cancel() {
+    if (!answer) return reset();
+    setPhotos(answered.current);
+    setError('');
+    return setStage('done');
+  }
+
+  return { stage, photos, answer, error, add: (files) => open(files, photos), fresh: (files) => open(files, []), read, cancel, reset, full: photos.length >= MAX_PHOTOS };
 }

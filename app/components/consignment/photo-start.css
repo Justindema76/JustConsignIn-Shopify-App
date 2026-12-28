@@ -76,3 +76,8 @@ html .photo-start .photo-start-box h3 { margin: 0 0 10px; font: 800 15px/1.2 Mon
 .buy-checks-go { width: 100%; margin-top: 12px; }
 .photo-start p.buy-checks-done { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: #e6f6ec; color: #14613a; font-weight: 700; }
 .buy-checks-done svg { flex: none; margin-top: 2px; }
+.photo-start-picked { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.photo-start-picked img { width: 104px; height: 116px; border-radius: 12px; object-fit: cover; background: #eee; }
+.photo-start-left .photo-start-again { margin: 0 0 0 10px; font-size: 13px; }
+.photo-start p.photo-start-kept { display: flex; align-items: center; gap: 8px; margin-top: 14px; padding: 10px 12px; border-radius: 10px; background: #e6f6ec; color: #14613a; font-weight: 700; }
+@media (max-width: 480px) { .photo-start-buttons .consignment-btn { width: 100%; } }

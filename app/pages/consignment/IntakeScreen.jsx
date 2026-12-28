@@ -64,9 +64,14 @@ export default function IntakeScreen({
   function fillFromPhoto(answer, photos) {
     setWritten({ productDescription: answer.text, tags: ['Consignment', answer.tags].filter(Boolean).join(', ') });
     setForm((current) => ({ ...current, ...answer.item, price: answer.price?.middle ?? '' }));
-    setShopifyForm((current) => ({ ...current, productType: answer.item.type, media: [], photo: null, photoId: null }));
+    setShopifyForm((current) => ({ ...current, productType: answer.item.type, media: (current.media || []).filter((entry) => !photos.some((photo) => photo.url === entry.clientKey)) }));
     setPhotoError('');
     addPhotosToListing(photos, answer.item.description, setShopifyForm).catch((error) => setPhotoError(error.message));
+  }
+
+  function keepPhotos(photos) {
+    setPhotoError('');
+    addPhotosToListing(photos, form.description || 'Item photo', setShopifyForm).catch((error) => setPhotoError(error.message));
   }
 
   function clearPhoto() {
@@ -157,6 +162,7 @@ export default function IntakeScreen({
               items={items}
               price={form.price}
               onFill={fillFromPhoto}
+              onKeep={keepPhotos}
               onPrice={(price) => setForm((current) => ({ ...current, price }))}
               onClear={clearPhoto}
             />
