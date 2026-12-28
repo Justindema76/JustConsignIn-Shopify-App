@@ -21,7 +21,7 @@ export default function PhotoStart({ usage, onUsed, items, price, onFill, onPric
               <p>Take a picture of the item. The form fills itself in and a price is suggested. Nothing is saved until you check it.</p>
             </div>
           </div>
-          <PhotoButtons check={check} usage={usage} />
+          <PhotoButtons check={check} usage={usage} onUsed={onUsed} />
         </>
       )}
 
@@ -54,7 +54,7 @@ export default function PhotoStart({ usage, onUsed, items, price, onFill, onPric
                 </div>
               ) : <div className="photo-start-unsure"><TriangleAlert size={18} />Not sure enough to suggest a price</div>}
               <PhotoSources answer={answer} sold={soldLikeThis(items, answer.item)} />
-              {(!answer.price || answer.nextPhoto) && !check.full && usage.left > 0 && (
+              {(!answer.price || answer.nextPhoto) && !check.full && usage.left + (usage.extra || 0) > 0 && (
                 <PhotoButton onFiles={check.add} className="secondary photo-start-more"><Camera size={17} />{answer.nextPhoto || 'Add another photo'}</PhotoButton>
               )}
             </div>

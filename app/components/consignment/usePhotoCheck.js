@@ -20,7 +20,7 @@ export function usePhotoCheck({ onAnswer, onUsed }) {
     try {
       const result = await checkPhotos(all);
       if (mine !== run.current) return;
-      onUsed?.({ left: result.left });
+      onUsed?.({ left: result.left, extra: result.extra });
       if (!result.answer.isItem) throw new Error('No item found in that photo. Get closer, with just the one thing in the picture.');
       setAnswer(result.answer);
       setStage('done');

@@ -3,7 +3,8 @@ import { authenticate } from '../shopify.server';
 import { activePlanCached } from '../billing.server';
 import { NO_LIMIT, photoLimit } from '../lib/photoAnswer';
 import { photoReaderOn, readPhotos } from '../photo-reader.server';
-import { photoChecksUsed, takePhotoCheck } from '../photo-usage.server';
+import { packsOn, settlePacks } from '../photo-packs.server';
+import { photoChecksUsed, photoCreditsLeft, takePhotoCheck } from '../photo-usage.server';
 
 const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_PHOTOS = 4;
@@ -14,8 +15,16 @@ export async function loader({ request }) {
   const { admin, session } = await authenticate.admin(request);
   if (!photoReaderOn(session.shop)) return Response.json({ on: false });
   const limit = photoLimit(await activePlanCached(admin, session.shop), session.shop);
-  const used = limit ? await photoChecksUsed(session.shop) : 0;
-  return Response.json({ on: true, limit, left: Math.max(0, limit - used), unlimited: limit === NO_LIMIT });
+  if (!limit) return Response.json({ on: true, limit, left: 0, extra: 0 });
+  const unlimited = limit === NO_LIMIT;
+  const canBuy = !unlimited && packsOn();
+  if (canBuy) await settlePacks(session.shop);
+  return Response.json({ on: true, limit, ...(await checksLeft(session.shop, limit)), unlimited, canBuy });
+}
+
+async function checksLeft(shop, limit) {
+  const [used, extra] = await Promise.all([photoChecksUsed(shop), photoCreditsLeft(shop)]);
+  return { left: Math.max(0, limit - used), extra };
 }
 
 async function storeDetails(admin) {
@@ -52,12 +61,12 @@ export async function action({ request }) {
   const check = await takePhotoCheck(session.shop, limit, { shared: limit !== NO_LIMIT });
   if (!check.ok) {
     return fail(check.reason === 'store'
-      ? `You’ve used all ${limit} photo checks this month. They start over on the 1st.`
+      ? `You’ve used all ${limit} free photo checks this month. They start over on the 1st.`
       : 'Photo reading is resting until the 1st. You can still add items by hand.', 429);
   }
   try {
     const answer = await readPhotos(photos, store);
-    return Response.json({ answer, left: Math.max(0, limit - await photoChecksUsed(session.shop)), limit });
+    return Response.json({ answer, limit, ...(await checksLeft(session.shop, limit)) });
   } catch (error) {
     await check.refund({ wasRead: error.wasRead !== false }).catch(() => {});
     return fail(error.message || 'Something went wrong reading the photo. Try again.', 502);

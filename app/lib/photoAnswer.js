@@ -2,7 +2,8 @@
 // way: the numbers must make sense, and a price only counts as "found online"
 // when its page was really in the search results.
 
-export const PHOTO_LIMITS = { TIER2: 50, MARKETPLACE: 100 };
+// Free photo checks a month. After that a store can buy more.
+export const PHOTO_LIMITS = { TIER2: 10, MARKETPLACE: 10 };
 
 // Justin's own stores aren't held to a limit.
 export const OWNER_STORES = ['justinnovate-test.myshopify.com'];
@@ -107,3 +108,6 @@ export function soldLikeThis(items, item) {
     .map(soldFor);
   return prices.length ? { count: prices.length, low: Math.min(...prices), high: Math.max(...prices) } : null;
 }
+
+// How many extra checks can be bought at once.
+export const PACK_SIZES = [25, 50, 100];

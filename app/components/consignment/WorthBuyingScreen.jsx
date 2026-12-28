@@ -37,7 +37,7 @@ export default function WorthBuyingScreen({ usage, onUsed, items, onBack, onBoug
                 <span className="photo-start-icon"><Camera size={24} /></span>
                 <div><h2>Take a picture before you pay</h2><p>See what it is, what it’s likely to sell for, and the most you should pay for it.</p></div>
               </div>
-              <PhotoButtons check={check} usage={usage} />
+              <PhotoButtons check={check} usage={usage} onUsed={onUsed} />
             </>
           )}
 
@@ -69,7 +69,7 @@ export default function WorthBuyingScreen({ usage, onUsed, items, onBack, onBoug
               ) : (
                 <div className="worth-answer maybe"><TriangleAlert size={26} /><div><strong>Not sure enough to say</strong><p>{answer.why}</p></div></div>
               )}
-              {(!price || answer.nextPhoto) && !check.full && usage.left > 0 && (
+              {(!price || answer.nextPhoto) && !check.full && usage.left + (usage.extra || 0) > 0 && (
                 <PhotoButton onFiles={check.add} className={`worth-bought ${price ? 'secondary' : ''}`}><Camera size={18} />{answer.nextPhoto || 'Add another photo'}</PhotoButton>
               )}
               <button type="button" className={`consignment-btn worth-bought ${price ? '' : 'secondary'}`} disabled={Boolean(price) && verdict.tone === 'none'} onClick={() => onBought({ answer, photos, cost: cost === '' ? null : Number(cost) })}><ShoppingBag size={18} />I bought it, list it</button>

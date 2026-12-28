@@ -11,6 +11,21 @@ export async function photoCheckStatus() {
   }
 }
 
+async function packs(options) {
+  let response;
+  try {
+    response = await fetch('/api/photo-packs', options);
+  } catch {
+    throw new Error('No connection. Check your signal and try again.');
+  }
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw Object.assign(new Error(payload.error || 'Something went wrong. Try again.'), { answered: Boolean(payload.error) });
+  return payload;
+}
+export const photoPacks = () => packs();
+// The same id is sent again on a retry, so pressing twice can't charge twice.
+export const buyPhotoPack = (id, checks) => packs({ method: 'POST', body: new URLSearchParams({ id, checks }) });
+
 function openImage(url) {
   return new Promise((resolve, reject) => {
     const image = new Image();

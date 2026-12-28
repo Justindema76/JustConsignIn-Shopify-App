@@ -1,6 +1,7 @@
 /* eslint-disable react/prop-types */
 import { useEffect, useRef, useState } from 'react';
 import { Camera, Check, ExternalLink, ImagePlus, RefreshCw } from 'lucide-react';
+import BuyChecks from './BuyChecks';
 import './photo-start.css';
 
 const money = (amount) => `$${Number(amount) % 1 ? Number(amount).toFixed(2) : Number(amount)}`;
@@ -24,13 +25,14 @@ export function PhotoButton({ onFiles, camera = false, multiple = false, classNa
   );
 }
 
-export function PhotoButtons({ check, usage }) {
-  const none = usage.left <= 0;
+export function PhotoButtons({ check, usage, onUsed }) {
+  const extra = usage.extra || 0;
+  const none = usage.left + extra <= 0;
   return (
     <>
       {check.error && <p className="photo-start-error" role="alert">{check.error}</p>}
       {none ? (
-        <p className="photo-start-left">You’ve used all {usage.limit} photo checks this month. They start over on the 1st.</p>
+        <p className="photo-start-left">You’ve used all {usage.limit} free photo checks this month. They start over on the 1st.</p>
       ) : (
         <>
           <div className="photo-start-buttons">
@@ -38,9 +40,10 @@ export function PhotoButtons({ check, usage }) {
             <PhotoButton camera onFiles={check.fresh} className={check.error && check.photos.length ? 'secondary' : ''}><Camera size={18} />Take a photo</PhotoButton>
             <PhotoButton multiple onFiles={check.fresh} className="secondary"><ImagePlus size={18} />Choose photos</PhotoButton>
           </div>
-          <p className="photo-start-left">{usage.unlimited ? 'No monthly limit on your store.' : `${usage.left} of ${usage.limit} photo checks left this month.`} Up to 4 photos picked together count as one.</p>
+          <p className="photo-start-left">{usage.unlimited ? 'No monthly limit on your store.' : `${usage.left} of ${usage.limit} free photo checks left this month${extra ? `, plus ${extra} you bought` : ''}.`} Up to 4 photos picked together count as one.</p>
         </>
       )}
+      {usage.canBuy && <BuyChecks open={none} onBought={onUsed} />}
     </>
   );
 }

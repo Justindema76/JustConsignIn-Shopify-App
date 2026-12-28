@@ -27,6 +27,23 @@ async function takeOne(client, shop, month, limit) {
   return count === 1;
 }
 
+export async function photoCreditsLeft(shop, { client = db } = {}) {
+  const row = await client.photoCredit.findUnique({ where: { shop } });
+  return row?.left || 0;
+}
+
+// Bought checks don't touch the shared limit: the store has paid for them.
+async function takeCredit(client, shop) {
+  const { count } = await client.photoCredit.updateMany({ where: { shop, left: { gt: 0 } }, data: { left: { decrement: 1 } } });
+  if (count !== 1) return null;
+  return {
+    ok: true,
+    async refund() {
+      await client.photoCredit.updateMany({ where: { shop }, data: { left: { increment: 1 } } });
+    },
+  };
+}
+
 async function giveBack(client, shop, month) {
   await client.photoUsage.updateMany({ where: { shop, month, used: { gt: 0 } }, data: { used: { decrement: 1 } } });
 }
@@ -36,11 +53,12 @@ async function giveBack(client, shop, month) {
 // back when nothing was read, because a reading costs money either way.
 // shared: false for the owner's stores, which neither count toward the shared
 // limit nor stop at it.
+// The free ones go first, then any the store has bought.
 export async function takePhotoCheck(shop, limit, { client = db, month = monthKey(), shared = true } = {}) {
-  if (!(await takeOne(client, shop, month, limit))) return { ok: false, reason: 'store' };
+  if (!(await takeOne(client, shop, month, limit))) return (await takeCredit(client, shop)) || { ok: false, reason: 'store' };
   if (shared && !(await takeOne(client, EVERYONE, month, everyoneLimit()))) {
     await giveBack(client, shop, month);
-    return { ok: false, reason: 'everyone' };
+    return (await takeCredit(client, shop)) || { ok: false, reason: 'everyone' };
   }
   return {
     ok: true,

@@ -6,6 +6,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { buyVerdict, cleanAnswer, photoLimit, NO_LIMIT, soldLikeThis, tidyPrice } from '../app/lib/photoAnswer.js';
 import { CATEGORIES, CONDITIONS } from '../app/lib/itemFields.js';
 import { ANSWER_SCHEMA, photoReaderOn, readPhotos } from '../app/photo-reader.server.js';
+import { meterPrice } from '../app/photo-packs.server.js';
 import { takePhotoCheck } from '../app/photo-usage.server.js';
 
 const lists = { categories: CATEGORIES, conditions: CONDITIONS };
@@ -59,7 +60,7 @@ test('sold like this needs the same brand and two words in common', () => {
 
 test('photo reading comes with Growth and Marketplace', () => {
   assert.deepEqual(['FREE', 'TIER1', null].map((plan) => photoLimit(plan)), [0, 0, 0]);
-  assert.ok(photoLimit('TIER2') > 0 && photoLimit('MARKETPLACE') > photoLimit('TIER2'));
+  assert.ok(photoLimit('TIER2') > 0 && photoLimit('MARKETPLACE') > 0);
 });
 
 test('every field the schema asks for is required', () => {
@@ -134,11 +135,20 @@ test('failures give a plain message and say whether anything was read', async ()
   }
 });
 
-function fakeDb() {
+function fakeDb(credits = 0) {
   const rows = new Map();
+  const credit = { left: credits };
   const key = (row) => `${row.shop}|${row.month}`;
   return {
     rows,
+    credit,
+    photoCredit: {
+      async updateMany({ where, data }) {
+        if (where.left && !(credit.left > where.left.gt)) return { count: 0 };
+        credit.left += data.left.increment || -data.left.decrement;
+        return { count: 1 };
+      },
+    },
     photoUsage: {
       async createMany({ data }) { data.forEach((row) => { if (!rows.has(key(row))) rows.set(key(row), 0); }); },
       async updateMany({ where, data }) {
@@ -190,7 +200,7 @@ test('hidden without a key, and only the test store sees it for now', () => {
 
 test("the owner's store has no limit and doesn't use up the shared one", async () => {
   assert.equal(photoLimit(null, 'justinnovate-test.myshopify.com'), NO_LIMIT);
-  assert.equal(photoLimit('TIER2', 'another-store.myshopify.com'), 50);
+  assert.equal(photoLimit('TIER2', 'another-store.myshopify.com'), 10);
   process.env.PHOTO_CHECKS_PER_MONTH = '0';
   try {
     const client = fakeDb();
@@ -202,4 +212,43 @@ test("the owner's store has no limit and doesn't use up the shared one", async (
   } finally {
     delete process.env.PHOTO_CHECKS_PER_MONTH;
   }
+});
+
+test('bought checks are used after the free ones, and come back if a reading fails', async () => {
+  const client = fakeDb(2);
+  const take = () => takePhotoCheck('a', 1, { client, month: 'm' });
+  assert.equal((await take()).ok, true);
+  assert.equal(client.credit.left, 2);
+  const bought = await take();
+  assert.equal(client.credit.left, 1);
+  await bought.refund({ wasRead: true });
+  assert.equal(client.credit.left, 2);
+  assert.equal(client.rows.get('*|m'), 1);
+  await take();
+  await take();
+  assert.deepEqual(await take(), { ok: false, reason: 'store' });
+});
+
+test('a store that paid is not stopped by the shared limit', async () => {
+  process.env.PHOTO_CHECKS_PER_MONTH = '0';
+  try {
+    const client = fakeDb(1);
+    assert.equal((await takePhotoCheck('a', 10, { client, month: 'm' })).ok, true);
+    assert.deepEqual(await takePhotoCheck('a', 10, { client, month: 'm' }), { ok: false, reason: 'everyone' });
+    assert.equal(client.rows.get('a|m'), 0);
+  } finally {
+    delete process.env.PHOTO_CHECKS_PER_MONTH;
+  }
+});
+
+test('extra checks only sell at one plain price from the plan', () => {
+  const meter = (tiers, more = {}) => [{ price: { __typename: 'FlatRatePrice', amount: '29' } }, { price: { __typename: 'TieredPrice', currency: 'USD', active: true, tiers, ...more } }];
+  const plain = [{ upTo: null, amountPerUnit: '0.5', amount: '0.0' }];
+  assert.equal(meterPrice(meter(plain)), 0.5);
+  assert.equal(meterPrice(meter([{ upTo: null, amountPerUnit: '0.0', amount: null }])), 0);
+  assert.equal(meterPrice(meter([...plain, ...plain])), null);
+  assert.equal(meterPrice(meter([{ upTo: null, amountPerUnit: null, amount: '5' }])), null);
+  assert.equal(meterPrice(meter(plain, { currency: 'CAD' })), null);
+  assert.equal(meterPrice([{ price: { __typename: 'FlatRatePrice', amount: '29' } }]), null);
+  assert.equal(meterPrice(undefined), null);
 });

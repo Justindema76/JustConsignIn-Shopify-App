@@ -71,3 +71,21 @@ model PhotoUsage {
 
   @@id([shop, month])
 }
+
+// Extra photo checks a store has bought and not used yet.
+model PhotoCredit {
+  shop String @id
+  left Int    @default(0)
+}
+
+// Each time a store buys extra checks. status: sending, done or failed.
+model PhotoPack {
+  id        String   @id
+  shop      String
+  shopId    String
+  checks    Int
+  status    String   @default("sending")
+  createdAt DateTime @default(now())
+
+  @@index([shop, createdAt])
+}
