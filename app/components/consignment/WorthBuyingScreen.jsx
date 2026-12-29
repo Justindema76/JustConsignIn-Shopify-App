@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { Camera, CircleX, RotateCcw, ShoppingBag, ThumbsUp, TriangleAlert } from 'lucide-react';
 import { buyVerdict, soldLikeThis } from '../../lib/photoAnswer';
+import CheckCosts from './CheckCosts';
 import Header from './Header';
 import { PhotoButton, PhotoButtons, PhotoPicked, PhotoReading, PhotoSources, dollars } from './PhotoParts';
 import { usePhotoCheck } from './usePhotoCheck';
@@ -96,6 +97,7 @@ export default function WorthBuyingScreen({ usage, onUsed, items, onBack, onBoug
             </>
           )}
         </section>
+        {usage.owner && (stage === 'start' || stage === 'done') && <CheckCosts key={stage} />}
       </div>
     </>
   );

@@ -81,3 +81,14 @@ html .photo-start .photo-start-box h3 { margin: 0 0 10px; font: 800 15px/1.2 Mon
 .photo-start-left .photo-start-again { margin: 0 0 0 10px; font-size: 13px; }
 .photo-start p.photo-start-kept { display: flex; align-items: center; gap: 8px; margin-top: 14px; padding: 10px 12px; border-radius: 10px; background: #e6f6ec; color: #14613a; font-weight: 700; }
 @media (max-width: 480px) { .photo-start-buttons .consignment-btn { width: 100%; } }
+.photo-start.check-costs { margin-top: 18px; background: #fff; box-shadow: none; }
+.check-costs-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+.check-costs-grid > div { padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.check-costs-grid span, .check-costs-grid small { display: block; font-size: 13px; line-height: 1.4; color: #4b4f58; }
+.check-costs-grid span { font-weight: 600; }
+.check-costs-grid strong { display: block; font: 800 22px/1.4 Montserrat, sans-serif; color: var(--ink); }
+.check-costs table { width: 100%; margin-top: 14px; border-collapse: collapse; font-size: 14px; color: var(--ink); }
+.check-costs th, .check-costs td { padding: 8px 0 8px 12px; border-bottom: 1px solid var(--line); text-align: right; }
+.check-costs th { font-size: 13px; font-weight: 600; color: #4b4f58; }
+.check-costs th:first-child, .check-costs td:first-child { padding-left: 0; text-align: left; overflow-wrap: anywhere; }
+@media (max-width: 480px) { .check-costs-grid { grid-template-columns: 1fr; } }

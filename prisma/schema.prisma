@@ -89,3 +89,17 @@ model PhotoPack {
 
   @@index([shop, createdAt])
 }
+
+// What each photo check cost to run, in ten-thousandths of a US dollar.
+// finished is false when it was cut off, so the real cost may be higher.
+model PhotoCost {
+  id        Int      @id @default(autoincrement())
+  shop      String
+  cost      Int
+  searches  Int
+  photos    Int
+  finished  Boolean
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}

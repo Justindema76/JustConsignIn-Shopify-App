@@ -11,10 +11,10 @@ export async function photoCheckStatus() {
   }
 }
 
-async function packs(options) {
+async function ask(url, options) {
   let response;
   try {
-    response = await fetch('/api/photo-packs', options);
+    response = await fetch(url, options);
   } catch {
     throw new Error('No connection. Check your signal and try again.');
   }
@@ -22,9 +22,10 @@ async function packs(options) {
   if (!response.ok) throw Object.assign(new Error(payload.error || 'Something went wrong. Try again.'), { answered: Boolean(payload.error) });
   return payload;
 }
-export const photoPacks = () => packs();
+export const photoCosts = () => ask('/api/photo-costs');
+export const photoPacks = () => ask('/api/photo-packs');
 // The same id is sent again on a retry, so pressing twice can't charge twice.
-export const buyPhotoPack = (id, checks) => packs({ method: 'POST', body: new URLSearchParams({ id, checks }) });
+export const buyPhotoPack = (id, checks) => ask('/api/photo-packs', { method: 'POST', body: new URLSearchParams({ id, checks }) });
 
 function openImage(url) {
   return new Promise((resolve, reject) => {

@@ -6,7 +6,7 @@ import db from "../db.server";
 // shop-related data the app still holds.
 //
 // The app's own database stores OAuth session records and a monthly count of
-// photo checks, plus any extra ones bought, for this shop (see prisma/schema.prisma) — webhooks.app.uninstalled.jsx already
+// photo checks and what they cost, plus any extra ones bought, for this shop (see prisma/schema.prisma) — webhooks.app.uninstalled.jsx already
 // clears these when the shop uninstalls, but this webhook is Shopify's
 // mandatory backstop in case that cleanup didn't happen (e.g. the
 // uninstall webhook failed to deliver). Consignor and item data are not
@@ -20,6 +20,8 @@ export const action = async ({ request }) => {
 
   await db.session.deleteMany({ where: { shop } });
   await db.photoUsage.deleteMany({ where: { shop } });
+  // The cost stays in the owner's totals, without the store's name on it.
+  await db.photoCost.updateMany({ where: { shop }, data: { shop: 'Stores that left' } });
   await db.photoCredit.deleteMany({ where: { shop } });
   await db.photoPack.deleteMany({ where: { shop } });
 

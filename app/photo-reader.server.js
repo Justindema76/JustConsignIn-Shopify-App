@@ -88,6 +88,8 @@ function searchedUrls(content) {
 }
 
 // photos: [{ type: 'image/jpeg', data: base64 }]
+// options.onReply(reply, whole) hears about every reply that cost money. whole
+// is false for one that was cut off partway.
 export async function readPhotos(photos, { currency = 'USD', country = '' } = {}, options = {}) {
   const client = options.client || new Anthropic({ maxRetries: 1 });
   const signal = options.signal || AbortSignal.timeout(150 * 1000);
@@ -102,12 +104,14 @@ export async function readPhotos(photos, { currency = 'USD', country = '' } = {}
     ],
   }];
 
+  const onReply = options.onReply || (() => {});
+  let stream = null;
   let wasRead = false;
   const urls = [];
   try {
     // A long search can pause; sending it back carries on where it stopped.
     for (let turn = 0; turn < 4; turn += 1) {
-      const reply = await client.beta.messages.stream({
+      stream = client.beta.messages.stream({
         model: 'claude-opus-5-6',
         max_tokens: 16000,
         system: SYSTEM,
@@ -116,8 +120,11 @@ export async function readPhotos(photos, { currency = 'USD', country = '' } = {}
         betas: ['server-side-fallback-2026-07-01'],
         fallbacks: 'default',
         messages,
-      }, { signal }).finalMessage();
+      }, { signal });
+      const reply = await stream.finalMessage();
+      stream = null;
       wasRead = true;
+      onReply(reply, true);
       urls.push(...searchedUrls(reply.content));
       if (reply.stop_reason === 'pause_turn') {
         messages.push({ role: 'assistant', content: reply.content });
@@ -132,6 +139,7 @@ export async function readPhotos(photos, { currency = 'USD', country = '' } = {}
     }
     throw new Error('paused too many times');
   } catch (error) {
+    if (stream?.currentMessage) onReply(stream.currentMessage, false);
     if (error instanceof PhotoReadError) throw error;
     console.error('Photo reading failed:', error?.status || '', error?.message);
     if (error instanceof Anthropic.APIUserAbortError || signal.aborted) throw new PhotoReadError('That took too long. Try again.', true);

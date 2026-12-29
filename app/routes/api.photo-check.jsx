@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { authenticate } from '../shopify.server';
-import { NO_LIMIT } from '../lib/photoAnswer';
+import { NO_LIMIT, OWNER_STORES } from '../lib/photoAnswer';
+import { startBill } from '../photo-costs.server';
 import { photoReaderOn, readPhotos } from '../photo-reader.server';
 import { packsOn, settlePacks, storeLimit } from '../photo-packs.server';
 import { photoChecksUsed, photoCreditsLeft, takePhotoCheck } from '../photo-usage.server';
@@ -18,7 +19,7 @@ export async function loader({ request }) {
   const unlimited = limit === NO_LIMIT;
   const canBuy = !unlimited && packsOn();
   if (canBuy) await settlePacks(session.shop);
-  return Response.json({ on: true, limit, ...(await checksLeft(session.shop, limit)), unlimited, canBuy });
+  return Response.json({ on: true, limit, ...(await checksLeft(session.shop, limit)), unlimited, canBuy, owner: OWNER_STORES.includes(session.shop) });
 }
 
 async function checksLeft(shop, limit) {
@@ -63,11 +64,14 @@ export async function action({ request }) {
       ? `You’ve used all ${limit} free photo checks this month. They start over on the 1st.`
       : 'Photo reading is resting until the 1st. You can still add items by hand.', 429);
   }
+  const bill = startBill({ shop: session.shop, photos: photos.length });
   try {
-    const answer = await readPhotos(photos, store);
+    const answer = await readPhotos(photos, store, { onReply: bill.add });
     return Response.json({ answer, limit, ...(await checksLeft(session.shop, limit)) });
   } catch (error) {
     await check.refund({ wasRead: error.wasRead !== false }).catch(() => {});
     return fail(error.message || 'Something went wrong reading the photo. Try again.', 502);
+  } finally {
+    await bill.save();
   }
 }

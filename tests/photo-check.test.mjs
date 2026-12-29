@@ -7,6 +7,7 @@ import { buyVerdict, cleanAnswer, photoLimit, NO_LIMIT, soldLikeThis, tidyPrice 
 import { CATEGORIES, CONDITIONS } from '../app/lib/itemFields.js';
 import { ANSWER_SCHEMA, photoReaderOn, readPhotos } from '../app/photo-reader.server.js';
 import { meterPrice, storeLimit } from '../app/photo-packs.server.js';
+import { costSummary, replyCost, startBill } from '../app/photo-costs.server.js';
 import { takePhotoCheck } from '../app/photo-usage.server.js';
 
 const lists = { categories: CATEGORIES, conditions: CONDITIONS };
@@ -91,7 +92,8 @@ async function withService(replies, run) {
         } else send('content_block_start', { index, content_block: block });
         send('content_block_stop', { index });
       });
-      send('message_delta', { delta: { stop_reason: reply.stop, stop_sequence: null }, usage: { output_tokens: 5 } });
+      send('message_delta', { delta: { stop_reason: reply.stop, stop_sequence: null }, usage: { output_tokens: 5, ...reply.usage } });
+      if (reply.cut) { setTimeout(() => response.destroy(), 50); return; }
       send('message_stop', {});
       response.end();
     });
@@ -259,4 +261,51 @@ test("the owner's store acts like a customer's only while it's on the test plan"
   assert.equal(await storeLimit(on('Beta Tester'), 'justinnovate-test.myshopify.com'), NO_LIMIT);
   assert.equal(await storeLimit(on('Growth'), 'growth-store.myshopify.com'), 10);
   assert.equal(await storeLimit(on('Free'), 'free-store.myshopify.com'), 0);
+});
+
+const near = (actual, wanted) => assert.ok(Math.abs(actual - wanted) < 1e-9, `${actual} is not ${wanted}`);
+
+test('what a reply cost follows the price list', () => {
+  const model = 'claude-opus-5-6';
+  near(replyCost({ model, usage: { input_tokens: 10000, output_tokens: 2000, server_tool_use: { web_search_requests: 3 } } }), 0.04 + 0.04 + 0.03);
+  near(replyCost({ model, usage: { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 1e6, cache_creation_input_tokens: 1e6 } }), 0.2 + 5);
+  near(replyCost({ model, usage: { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 1e6, cache_creation: { ephemeral_1h_input_tokens: 1e6 } } }), 8);
+  near(replyCost({ model, usage: { input_tokens: 1e6, output_tokens: 0, inference_geo: 'us' } }), 4.4);
+  // Turns of one search are already in the totals; a fallback's tries are not.
+  near(replyCost({ model, usage: { input_tokens: 1e6, output_tokens: 0, iterations: [{ type: 'message', model, input_tokens: 5e5, output_tokens: 0 }, { type: 'message', model, input_tokens: 5e5, output_tokens: 0 }] } }), 4);
+  near(replyCost({ model: 'claude-opus-4-8', usage: { input_tokens: 1e6, output_tokens: 0, iterations: [{ type: 'message', model, input_tokens: 1e6, output_tokens: 0 }, { type: 'fallback_message', model: 'claude-opus-4-8', input_tokens: 1e6, output_tokens: 0 }] } }), 9);
+  assert.equal(replyCost({ model }), 0);
+});
+
+test('a check saves one cost for all its replies, even when it fails', async () => {
+  const saved = [];
+  const client = { photoCost: { async create({ data }) { saved.push(data); } } };
+  const run = async (replies, fails) => {
+    const bill = startBill({ shop: 'a', photos: 1 }, { client });
+    await withService(replies, (service) => {
+      const reading = readPhotos(photo, {}, { client: service, onReply: bill.add });
+      return fails ? quiet(() => assert.rejects(reading)) : reading;
+    });
+    await bill.save();
+    return saved.pop();
+  };
+  const usage = { input_tokens: 10000, output_tokens: 1000, server_tool_use: { web_search_requests: 1 } };
+  const done = { stop: 'end_turn', usage, content: [{ type: 'text', text: JSON.stringify(RAW) }] };
+  assert.deepEqual(await run([{ stop: 'pause_turn', usage, content: [found] }, done]), { shop: 'a', photos: 1, searches: 2, finished: true, cost: 1400 });
+  assert.equal((await run([{ ...done, content: [{ type: 'text', text: 'not json' }] }], true)).cost, 700);
+  assert.deepEqual(await run([{ ...done, cut: true }], true), { shop: 'a', photos: 1, searches: 1, finished: false, cost: 700 });
+  assert.equal(await run([{ status: 500 }], true), undefined);
+});
+
+test('a cost that will not save never breaks the check', async () => {
+  const bill = startBill({ shop: 'a', photos: 1 }, { client: { photoCost: { async create() { throw new Error('down'); } } } });
+  bill.add({ model: 'claude-opus-5-6', usage: { input_tokens: 1, output_tokens: 1 } });
+  await quiet(() => bill.save());
+});
+
+test('costs add up when there are none yet', async () => {
+  const none = { _count: { _all: 0 }, _avg: { cost: null }, _min: { cost: null }, _max: { cost: null } };
+  const client = { photoCost: { aggregate: async () => none, count: async () => 0, findFirst: async () => null, groupBy: async () => [] } };
+  const costs = await costSummary({ client });
+  assert.deepEqual([costs.checks, costs.average, costs.last, costs.month], [0, 0, null, { cost: 0, checks: 0, stores: [] }]);
 });
