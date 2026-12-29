@@ -4,6 +4,7 @@ import { Camera, CircleX, RotateCcw, ShoppingBag, ThumbsUp, TriangleAlert } from
 import { buyVerdict, soldLikeThis } from '../../lib/photoAnswer';
 import CheckCosts from './CheckCosts';
 import Header from './Header';
+import CheaperChecks from './CheaperChecks';
 import { PhotoButton, PhotoButtons, PhotoPicked, PhotoReading, PhotoSources, InCurrency, money, moneySign } from './PhotoParts';
 import { usePhotoCheck } from './usePhotoCheck';
 
@@ -49,8 +50,8 @@ export default function WorthBuyingScreen({ usage, onUsed, items, onBack, onBoug
               usage={usage}
               onUsed={onUsed}
               title={photos.length === 1 ? 'Check this photo?' : 'Check these photos?'}
-              text="You’ll see what it is, what it’s likely to sell for, and the most to pay."
-              action="Yes, check it"
+              text="Say if it’s new or used. You’ll see what it is, what it’s likely to sell for, and the most to pay."
+              actions={['It’s used, check it', 'It’s new, check it']}
             />
           )}
 
@@ -99,7 +100,7 @@ export default function WorthBuyingScreen({ usage, onUsed, items, onBack, onBoug
             </>
           )}
         </section>
-        {usage.owner && (stage === 'start' || stage === 'done') && <CheckCosts key={stage} className="worth" latest={stage === 'done' ? usage.cost : null} />}
+        {usage.owner && (stage === 'start' || stage === 'done') && <CheckCosts key={stage} className="worth" latest={stage === 'done' ? usage.cost : null}>{stage === 'done' && <CheaperChecks photos={photos} isNew={answer.isNew} />}</CheckCosts>}
       </div>
     </>
   );

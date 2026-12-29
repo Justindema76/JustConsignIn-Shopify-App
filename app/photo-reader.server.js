@@ -55,13 +55,15 @@ export const ANSWER_SCHEMA = {
   required: ['is_item', 'title', 'brand', 'category', 'type', 'size', 'condition', 'details', 'tags', 'prices_found', 'sure_enough_to_price', 'price_low', 'price_high', 'why', 'next_photo', 'check_before_listing', 'check_before_buying'],
 };
 
-const SYSTEM = `You help people who run second-hand and consignment stores. You get one or more photos of a single item, and you return what it is, a listing for it, and what it would sell for used.
+const SYSTEM = `You help people who run second-hand and consignment stores. You get one or more photos of a single item, and you return what it is, a listing for it, and what it would sell for.
 
 They use your price to decide what to pay for things and what to charge, so a wrong confident price costs them real money. When something you can't see decides the value (a maker's mark, a label, the fabric, whether it is real), say you are not sure enough and name the photo that would settle it.
 
 How to work:
 - Read every label, stamp and number in the photos first. Search for the exact name and model when you have one.
-- Search for what the same thing sells for used. Sold prices are the best evidence. Asking prices run high, so lean toward the low end when they are all you have.
+- You are told whether the item is new or used. Believe it, whatever the photos suggest, and price it that way.
+- Used: search for what the same thing sells for used. Sold prices are the best evidence. Asking prices run high, so lean toward the low end when they are all you have.
+- New: search for what ordinary shops charge for the same thing new today. price_low is the cheapest usual shop price and price_high the normal full price. Don't mark it down for being resold. Leave out used prices, sold out listings and one-off high prices.
 - Search the store's own country first: put the country in the search words and look for its local sites and sellers. When there isn't enough there, use other countries, and say in why that you did. A sold price from another country still beats an asking price at home.
 - Turn other currencies into the store's with the rates you are given. In why, write every amount in the store's currency only.
 - Only list a price in prices_found if you saw it in a search result, with that result's address and in the currency it was shown in. Never fill one in from memory.
@@ -75,6 +77,10 @@ How to work:
 - If a person is in the photo, describe only the item.
 
 Write for a busy shop owner: short everyday words, no hype, no dashes between phrases.`;
+
+// What reads the photos. Stores get "best"; the owner can try the others on the
+// same photos to see if they're good enough.
+export const READERS = { best: 'claude-opus-5-6', cheaper: 'claude-sonnet-5-6', cheapest: 'claude-haiku-5-5' };
 
 // Countries the search can be aimed at. Anywhere else, it searches everywhere.
 const SEARCH_COUNTRIES = ['US', 'CA', 'GB', 'AU', 'NZ', 'IE', 'FR', 'DE', 'ES', 'IT', 'NL'];
@@ -107,9 +113,10 @@ function searchedUrls(content) {
 // photos: [{ type: 'image/jpeg', data: base64 }]
 // options.onReply(reply, whole) hears about every reply that cost money. whole
 // is false for one that was cut off partway.
-export async function readPhotos(photos, { currency = 'USD', country = '', rates = {}, google = null } = {}, options = {}) {
+export async function readPhotos(photos, { currency = 'USD', country = '', rates = {}, google = null, isNew = false, reader = 'best' } = {}, options = {}) {
   const client = options.client || new Anthropic({ maxRetries: 1 });
   const signal = options.signal || AbortSignal.timeout(150 * 1000);
+  const model = READERS[reader] || READERS.best;
   const search = { type: 'web_search_20260318', name: 'web_search', max_uses: 3 };
   if (SEARCH_COUNTRIES.includes(country)) search.user_location = { type: 'approximate', country };
 
@@ -117,7 +124,7 @@ export async function readPhotos(photos, { currency = 'USD', country = '', rates
     role: 'user',
     content: [
       ...photos.map((photo) => ({ type: 'image', source: { type: 'base64', media_type: photo.type, data: photo.data } })),
-      { type: 'text', text: `${photos.length > 1 ? 'These photos are all of the same item.' : 'Here is the item.'} ${aboutStore(currency, country, rates)}${fromGoogle(google)}` },
+      { type: 'text', text: `${photos.length > 1 ? 'These photos are all of the same item.' : 'Here is the item.'} ${isNew ? 'It is new and unused. Price it as new.' : 'It is used. Price it as used.'} Today is ${new Date().toISOString().slice(0, 10)}. ${aboutStore(currency, country, rates)}${fromGoogle(google)}` },
     ],
   }];
 
@@ -129,13 +136,13 @@ export async function readPhotos(photos, { currency = 'USD', country = '', rates
     // A long search can pause; sending it back carries on where it stopped.
     for (let turn = 0; turn < 4; turn += 1) {
       stream = client.beta.messages.stream({
-        model: 'claude-opus-5-6',
+        model,
         max_tokens: 16000,
         system: SYSTEM,
         tools: [search],
         output_config: { effort: 'medium', format: { type: 'json_schema', schema: ANSWER_SCHEMA } },
-        betas: ['server-side-fallback-2026-07-01'],
-        fallbacks: 'default',
+        // Haiku has no model to fall back on.
+        ...(model === READERS.cheapest ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
         messages,
       }, { signal });
       const reply = await stream.finalMessage();
@@ -152,7 +159,8 @@ export async function readPhotos(photos, { currency = 'USD', country = '', rates
       const last = reply.content.filter((block) => block.type === 'text').pop();
       const answer = cleanAnswer(JSON.parse(last?.text || 'null'), urls, { categories: CATEGORIES, conditions: CONDITIONS });
       if (!answer) throw new Error('empty answer');
-      return { ...answer, currency, ...(answer.found && { found: inStoreCurrency(answer.found, currency, rates) }) };
+      if (isNew && answer.isItem && !answer.item.condition.startsWith('New')) answer.item.condition = 'New without tags';
+      return { ...answer, currency, isNew, ...(answer.found && { found: inStoreCurrency(answer.found, currency, rates) }) };
     }
     throw new Error('paused too many times');
   } catch (error) {

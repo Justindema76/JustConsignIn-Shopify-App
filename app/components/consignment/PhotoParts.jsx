@@ -57,7 +57,8 @@ export function PhotoButtons({ check, usage, onUsed }) {
 }
 
 // The photo is in, and nothing has been read yet. They choose what happens.
-export function PhotoPicked({ check, usage, onUsed, title, text, action, children }) {
+// actions: the button for a used one, then the button for a new one.
+export function PhotoPicked({ check, usage, onUsed, title, text, actions, children }) {
   const { photos, error } = check;
   const none = usage.left + (usage.extra || 0) <= 0;
   return (
@@ -69,7 +70,7 @@ export function PhotoPicked({ check, usage, onUsed, title, text, action, childre
       </div>
       {error && <p className="photo-start-error" role="alert">{error}</p>}
       <div className="photo-start-buttons">
-        {!none && <button type="button" className="consignment-btn" onClick={check.read}><Sparkles size={18} />{error ? 'Try again' : action}</button>}
+        {!none && actions.map((label, i) => <button key={label} type="button" className="consignment-btn" onClick={() => check.read(i === 1)}><Sparkles size={18} />{label}</button>)}
         {children}
         {!check.full && <PhotoButton multiple onFiles={check.add} className="secondary"><ImagePlus size={18} />Add another photo</PhotoButton>}
       </div>
@@ -113,7 +114,7 @@ export function PhotoSources({ answer, sold }) {
           {answer.found.map((entry) => (
             <li key={`${entry.url}${entry.amount}`}>
               <a href={entry.url} target="_blank" rel="noopener noreferrer">
-                <span>{entry.site} {entry.sold ? 'sold' : 'asking'}</span><b>{entry.local ? `${entry.converted ? 'about ' : ''}${money(entry.local, answer.currency)}` : `${entry.currency} ${entry.amount.toFixed(2)}`}</b><ExternalLink size={12} aria-hidden="true" />
+                <span>{entry.site} {entry.sold ? 'sold' : answer.isNew ? 'new' : 'asking'}</span><b>{entry.local ? `${entry.converted ? 'about ' : ''}${money(entry.local, answer.currency)}` : `${entry.currency} ${entry.amount.toFixed(2)}`}</b><ExternalLink size={12} aria-hidden="true" />
               </a>
             </li>
           ))}

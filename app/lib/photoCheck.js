@@ -75,8 +75,11 @@ export async function openPhoto(source) {
   }
 }
 
-export async function checkPhotos(photos) {
+// reader: the owner can ask for a cheaper model.
+export async function checkPhotos(photos, { isNew = false, reader = '' } = {}) {
   const body = new FormData();
+  body.append('state', isNew ? 'new' : 'used');
+  if (reader) body.append('reader', reader);
   photos.forEach((photo) => body.append('photo', photo.small, 'photo.jpg'));
   let response;
   try {

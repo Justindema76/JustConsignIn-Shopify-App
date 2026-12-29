@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { photoCosts } from '../../lib/photoCheck';
 
-const price = (amount) => (amount < 1 ? `${(amount * 100).toFixed(1).replace('.0', '')}¢` : `$${amount.toFixed(2)}`);
+export const price = (amount) => (amount < 1 ? `${(amount * 100).toFixed(1).replace('.0', '')}¢` : `$${amount.toFixed(2)}`);
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 function Costs({ costs }) {
@@ -30,7 +30,7 @@ function Costs({ costs }) {
 
 // What photo checks cost to run. Only the app owner's store gets this.
 // latest: what the check on the screen just cost, in dollars.
-export default function CheckCosts({ latest = null, className = '' }) {
+export default function CheckCosts({ latest = null, className = '', children = null }) {
   const [open, setOpen] = useState(false);
   const [costs, setCosts] = useState(null);
   const [error, setError] = useState('');
@@ -49,6 +49,7 @@ export default function CheckCosts({ latest = null, className = '' }) {
       <p>Stores never see this.</p>
       {open && (error ? <p className="photo-start-error" role="alert">{error}</p> : costs ? <Costs costs={costs} /> : <p role="status">Loading…</p>)}
       <button type="button" className="photo-start-again" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide costs' : latest ? 'Show all costs' : 'Show costs'}</button>
+      {children}
     </section>
   );
 }

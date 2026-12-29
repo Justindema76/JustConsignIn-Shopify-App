@@ -296,9 +296,9 @@ test('a check saves one cost for all its replies, even when it fails', async () 
   };
   const usage = { input_tokens: 10000, output_tokens: 1000, server_tool_use: { web_search_requests: 1 } };
   const done = { stop: 'end_turn', usage, content: [{ type: 'text', text: JSON.stringify(RAW) }] };
-  assert.deepEqual(await run([{ stop: 'pause_turn', usage, content: [found] }, done]), { shop: 'a', photos: 1, searches: 2, finished: true, cost: 1400 });
+  assert.deepEqual(await run([{ stop: 'pause_turn', usage, content: [found] }, done]), { shop: 'a', photos: 1, model: 'claude-opus-5-6', searches: 2, finished: true, cost: 1400 });
   assert.equal((await run([{ ...done, content: [{ type: 'text', text: 'not json' }] }], true)).cost, 700);
-  assert.deepEqual(await run([{ ...done, cut: true }], true), { shop: 'a', photos: 1, searches: 1, finished: false, cost: 700 });
+  assert.deepEqual(await run([{ ...done, cut: true }], true), { shop: 'a', photos: 1, model: 'claude-opus-5-6', searches: 1, finished: false, cost: 700 });
   assert.equal(await run([{ status: 500 }], true), undefined);
 });
 
@@ -378,4 +378,31 @@ test('what Google found is passed on as a clue, and descriptions keep their line
     assert.match(requests[0].body.messages[0].content[1].text, /Best guess: keurig k elite\nPages showing/);
     assert.equal(answer.text, 'A coffee maker.\n\n\u2022 Five cup sizes\n\u2022 Iced button');
   });
+});
+
+test('new or used is passed on, and new items get a new condition', async () => {
+  const done = { stop: 'end_turn', content: [{ type: 'text', text: JSON.stringify(RAW) }] };
+  await withService([done], async (client, requests) => {
+    const used = await readPhotos(photo, {}, { client });
+    const fresh = await readPhotos(photo, { isNew: true }, { client });
+    assert.deepEqual([used.isNew, used.item.condition, fresh.isNew, fresh.item.condition], [false, 'Good', true, 'New without tags']);
+    assert.match(requests[0].body.messages[0].content[1].text, /It is used\./);
+    assert.match(requests[1].body.messages[0].content[1].text, /It is new and unused\./);
+  });
+});
+
+test('the cheaper models are asked the way each one allows', async () => {
+  const done = { stop: 'end_turn', content: [{ type: 'text', text: JSON.stringify(RAW) }] };
+  await withService([done], async (client, requests) => {
+    for (const reader of ['best', 'cheaper', 'cheapest', 'made-up']) await readPhotos(photo, { reader }, { client });
+    assert.deepEqual(requests.map((request) => [request.body.model, request.body.fallbacks]), [['claude-opus-5-6', 'default'], ['claude-sonnet-5-6', 'default'], ['claude-haiku-5-5', undefined], ['claude-opus-5-6', 'default']]);
+  });
+});
+
+test('Haiku is priced by how long each turn was', () => {
+  const model = 'claude-haiku-5-5';
+  const turn = (input_tokens) => ({ type: 'message', model, input_tokens, output_tokens: 0 });
+  near(replyCost({ model, usage: { input_tokens: 1e5, output_tokens: 1e4 } }), 0.01 + 0.005);
+  near(replyCost({ model, usage: { input_tokens: 1.6e5, output_tokens: 0, iterations: [turn(8e4), turn(8e4)] } }), 0.016);
+  near(replyCost({ model, usage: { input_tokens: 2e5, output_tokens: 0, iterations: [turn(2e5)] } }), 0.1);
 });

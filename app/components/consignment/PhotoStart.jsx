@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Camera, Check, ImagePlus, RotateCcw, Sparkles, TriangleAlert } from 'lucide-react';
 import { soldLikeThis } from '../../lib/photoAnswer';
 import CheckCosts from './CheckCosts';
+import CheaperChecks from './CheaperChecks';
 import { PhotoButton, PhotoButtons, PhotoPicked, PhotoReading, PhotoSources, InCurrency, money } from './PhotoParts';
 import { usePhotoCheck } from './usePhotoCheck';
 
@@ -48,8 +49,8 @@ export default function PhotoStart({ usage, onUsed, items, price, onFill, onKeep
             usage={usage}
             onUsed={onUsed}
             title={`What do you want to do with ${one ? 'this photo' : 'these photos'}?`}
-            text={answer ? 'Reading them together can give a better answer.' : !added ? 'We can write the listing and suggest a price from it.' : 'We can write the listing and suggest a price from it. Or add it to the listing and fill in the form yourself.'}
-            action="Fill in the form for me"
+            text={answer ? 'Reading them together can give a better answer.' : !added ? 'Say if it’s new or used, and we’ll write the listing and suggest a price.' : 'Say if it’s new or used, and we’ll write the listing and suggest a price. Or add it to the listing and fill in the form yourself.'}
+            actions={['It’s used, fill in the form', 'It’s new, fill in the form']}
           >
             {!answer && added > 0 && <button type="button" className="consignment-btn secondary" onClick={() => { onKeep(photos); setKept(added); check.reset(); }}><ImagePlus size={18} />Just use the {one ? 'photo' : 'photos'}</button>}
           </PhotoPicked>
@@ -70,7 +71,7 @@ export default function PhotoStart({ usage, onUsed, items, price, onFill, onKeep
             {check.error && <p className="photo-start-error" role="alert">{check.error}</p>}
             <div className="photo-start-cols">
               <div className="photo-start-box">
-                <h3>Price</h3>
+                <h3>{answer.isNew ? 'Price, as new' : 'Price, as used'}</h3>
                 {answer.price ? (
                   <div className="photo-start-prices">
                     {[['Sell faster', answer.price.low], ['Suggested', answer.price.middle], ['Aim higher', answer.price.high]].map(([label, amount]) => {
@@ -100,7 +101,7 @@ export default function PhotoStart({ usage, onUsed, items, price, onFill, onKeep
           </>
         )}
       </section>
-      {usage.owner && (stage === 'start' || stage === 'done') && <CheckCosts key={stage} latest={stage === 'done' ? usage.cost : null} />}
+      {usage.owner && (stage === 'start' || stage === 'done') && <CheckCosts key={stage} latest={stage === 'done' ? usage.cost : null}>{stage === 'done' && <CheaperChecks photos={photos} isNew={answer.isNew} />}</CheckCosts>}
     </>
   );
 }

@@ -99,6 +99,7 @@ model PhotoCost {
   searches  Int
   photos    Int
   finished  Boolean
+  model     String   @default("claude-opus-5-6")
   createdAt DateTime @default(now())
 
   @@index([createdAt])

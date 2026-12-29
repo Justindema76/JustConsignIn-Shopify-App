@@ -15,13 +15,13 @@ export function usePhotoCheck({ onAnswer, onUsed }) {
   const answered = useRef([]);
   useEffect(() => () => { run.current += 1; }, []);
 
-  async function read() {
+  async function read(isNew) {
     const all = photos;
     const mine = (run.current += 1);
     setError('');
     setStage('reading');
     try {
-      const result = await checkPhotos(all);
+      const result = await checkPhotos(all, { isNew });
       if (mine !== run.current) return;
       onUsed?.({ left: result.left, extra: result.extra, cost: result.cost });
       if (!result.answer.isItem) throw new Error('No item found in that photo. Get closer, with just the one thing in the picture.');
