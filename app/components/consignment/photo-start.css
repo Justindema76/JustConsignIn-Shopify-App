@@ -71,6 +71,7 @@ html .photo-start p.photo-start-currency { margin-top: 10px; font-size: 13px; }
 
 .photo-start p.photo-start-error { margin-top: 14px; padding: 10px 12px; border-radius: 10px; background: #fee4e2; color: #8f1a12; font-weight: 600; }
 .photo-start p.photo-start-left { margin-top: 12px; font-size: 13px; }
+.read-listing-photos { width: 100%; margin-top: 12px; }
 .photo-start-error-line { margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: #fee4e2; color: #8f1a12; font-size: 14px; font-weight: 600; }
 .buy-checks { margin-top: 14px; max-width: 460px; }
 .buy-checks-go { width: 100%; margin-top: 12px; }

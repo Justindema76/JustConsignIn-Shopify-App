@@ -50,13 +50,25 @@ async function shrink(image, longest) {
   return blob;
 }
 
-// { url } shows it, small goes to be read, large goes to Shopify.
-export async function openPhoto(file) {
+// A photo that's already in the listing, fetched back so it can be read.
+async function fromListing(entry) {
+  const url = new URL(entry.url, window.location.href);
+  if (url.hostname === 'cdn.shopify.com') url.searchParams.set('width', '2000');
+  const response = await fetch(url).catch(() => null);
+  if (!response?.ok) throw new Error('That photo can’t be opened. Try again, or take a new one.');
+  return response.blob();
+}
+
+// { url } shows it, small goes to be read, large goes to Shopify. Takes a file,
+// or a photo from the listing, which is marked so it isn't added twice.
+export async function openPhoto(source) {
+  const inListing = !(source instanceof Blob);
+  const file = inListing ? await fromListing(source) : source;
   const url = URL.createObjectURL(file);
   try {
     const image = await openImage(url);
     const [small, large] = await Promise.all([shrink(image, 1500), shrink(image, 2400)]);
-    return { url, small, large: new File([large], 'item-photo.jpg', { type: 'image/jpeg' }) };
+    return { url, inListing, small, large: new File([large], 'item-photo.jpg', { type: 'image/jpeg' }) };
   } catch (error) {
     URL.revokeObjectURL(url);
     throw error;
@@ -79,7 +91,8 @@ export async function checkPhotos(photos) {
 
 // Shows the photos in the listing straight away, then swaps each one for its
 // Shopify copy. A photo that can't be saved is taken out and reported.
-export async function addPhotosToListing(photos, title, setForm) {
+export async function addPhotosToListing(chosen, title, setForm) {
+  const photos = chosen.filter((photo) => !photo.inListing);
   const setMedia = (change) => setForm((current) => {
     const media = change(current.media || []);
     return { ...current, media, photo: media[0]?.url || null, photoId: media[0]?.id || null };

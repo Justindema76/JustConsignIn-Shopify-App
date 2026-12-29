@@ -711,6 +711,9 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
         <ShopifyProductScreen
           onBack={() => setView('chooseItemType')}
           bought={bought}
+          items={items}
+          photoUsage={photoUsage?.limit > 0 ? photoUsage : null}
+          onPhotoUsed={onPhotoUsed}
           tier2Enabled={tier2Enabled}
           onCreated={() => flash('Shopify product created', 'success')}
         />

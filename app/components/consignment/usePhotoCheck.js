@@ -10,6 +10,7 @@ export function usePhotoCheck({ onAnswer, onUsed }) {
   const [photos, setPhotos] = useState([]);
   const [answer, setAnswer] = useState(null);
   const [error, setError] = useState('');
+  const [opening, setOpening] = useState(false);
   const run = useRef(0);
   const answered = useRef([]);
   useEffect(() => () => { run.current += 1; }, []);
@@ -39,12 +40,15 @@ export function usePhotoCheck({ onAnswer, onUsed }) {
     const files = [...(fileList || [])].slice(0, MAX_PHOTOS - kept.length);
     if (!files.length) return;
     setError('');
+    setOpening(true);
     try {
       const opened = await Promise.all(files.map(openPhoto));
       setPhotos([...kept, ...opened]);
       setStage('picked');
     } catch (problem) {
       setError(problem.message);
+    } finally {
+      setOpening(false);
     }
   }
 
@@ -64,5 +68,5 @@ export function usePhotoCheck({ onAnswer, onUsed }) {
     return setStage('done');
   }
 
-  return { stage, photos, answer, error, add: (files) => open(files, photos), fresh: (files) => open(files, []), read, cancel, reset, full: photos.length >= MAX_PHOTOS };
+  return { stage, photos, answer, error, opening, add: (files) => open(files, photos), fresh: (files) => open(files, []), read, cancel, reset, full: photos.length >= MAX_PHOTOS };
 }

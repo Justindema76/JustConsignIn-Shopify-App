@@ -75,7 +75,7 @@ export function PhotoPicked({ check, usage, onUsed, title, text, action, childre
       </div>
       <p className="photo-start-left">
         {none ? `You’ve used all ${usage.limit} free photo checks this month. They start over on the 1st.` : !usage.unlimited && 'This uses 1 photo check.'}
-        <button type="button" className="photo-start-again" onClick={check.cancel}>{check.answer ? 'Never mind' : 'Remove and start over'}</button>
+        <button type="button" className="photo-start-again" onClick={check.cancel}>{check.answer || photos.every((photo) => photo.inListing) ? 'Never mind' : 'Remove and start over'}</button>
       </p>
       {none && usage.canBuy && <BuyChecks open onBought={onUsed} />}
     </>

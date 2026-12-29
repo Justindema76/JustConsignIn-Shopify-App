@@ -1,6 +1,7 @@
 /* eslint-disable react/prop-types */
 import { useEffect, useRef, useState } from 'react';
 import Header from '../../components/consignment/Header';
+import PhotoStart from '../../components/consignment/PhotoStart';
 import ShopifyProductPanel from '../../components/consignment/ShopifyProductPanel';
 import SocialPostPanel from '../../components/social/SocialPostPanel';
 import MetaProductPostPanel from '../../components/social/MetaProductPostPanel';
@@ -33,25 +34,31 @@ const EMPTY_PRODUCT = {
   publishMeta: false,
 };
 
+const fromAnswer = (answer) => ({
+  shopifyTitle: answer.item.description,
+  shopifyPrice: answer.price?.middle ?? '',
+  vendor: answer.item.brand,
+  productType: answer.item.type,
+  productDescription: answer.text,
+  tags: answer.tags,
+});
+
 export default function ShopifyProductScreen({
   onBack,
   onCreated,
   tier2Enabled = false,
   bought = null,
+  items = [],
+  photoUsage = null,
+  onPhotoUsed,
 }) {
   // bought: something checked with "Worth buying?", with its listing ready.
-  const [shopifyForm, setShopifyForm] = useState(() => (bought ? {
-    ...EMPTY_PRODUCT,
-    shopifyTitle: bought.answer.item.description,
-    shopifyPrice: bought.answer.price?.middle ?? '',
-    vendor: bought.answer.item.brand,
-    productType: bought.answer.item.type,
-    productDescription: bought.answer.text,
-    tags: bought.answer.tags,
-  } : EMPTY_PRODUCT));
+  const [shopifyForm, setShopifyForm] = useState(() => (bought ? { ...EMPTY_PRODUCT, ...fromAnswer(bought.answer) } : EMPTY_PRODUCT));
   const [syncing, setSyncing] = useState(false);
   const [linkedProduct, setLinkedProduct] = useState(null);
   const [error, setError] = useState('');
+  const [filled, setFilled] = useState(false);
+  const [asked, setAsked] = useState(null);
 
   const photosSent = useRef(false);
   useEffect(() => {
@@ -60,6 +67,27 @@ export default function ShopifyProductScreen({
     addPhotosToListing(bought.photos, bought.answer.item.description, setShopifyForm).catch((value) => setError(value.message));
   }, [bought]);
   const price = Number(shopifyForm.shopifyPrice) || 0;
+
+  const addPhotos = (photos, title) => {
+    setError('');
+    addPhotosToListing(photos, title, setShopifyForm).catch((value) => setError(value.message));
+  };
+
+  function fillFromPhoto(answer, photos) {
+    setFilled(true);
+    setShopifyForm((current) => ({
+      ...current,
+      ...fromAnswer(answer),
+      media: (current.media || []).filter((entry) => !photos.some((photo) => photo.url === entry.clientKey)),
+    }));
+    addPhotos(photos, answer.item.description);
+  }
+
+  function clearPhoto() {
+    setFilled(false);
+    setError('');
+    setShopifyForm(EMPTY_PRODUCT);
+  }
 
   async function createProduct() {
     setSyncing(true);
@@ -92,6 +120,20 @@ export default function ShopifyProductScreen({
             </div>
           )}
 
+          {photoUsage && !bought && !linkedProduct && (
+            <PhotoStart
+              usage={photoUsage}
+              onUsed={onPhotoUsed}
+              items={items}
+              price={shopifyForm.shopifyPrice}
+              onFill={fillFromPhoto}
+              onKeep={(photos) => addPhotos(photos, shopifyForm.shopifyTitle || 'Item photo')}
+              onPrice={(amount) => setShopifyForm((current) => ({ ...current, shopifyPrice: amount }))}
+              onClear={clearPhoto}
+              asked={asked}
+            />
+          )}
+
           {bought && (
             <section className="photo-start bought-strip">
               <div className="photo-start-shot"><img src={bought.photos[0].url} alt="" /></div>
@@ -112,6 +154,7 @@ export default function ShopifyProductScreen({
             syncing={syncing}
             onSync={linkedProduct ? null : createProduct}
             direct
+            onReadPhotos={photoUsage && !bought && !filled ? setAsked : null}
           />
 
           <SocialPostPanel

@@ -60,6 +60,7 @@ export default function IntakeScreen({
   // The description and tags written from the photo, kept over the automatic ones.
   const [written, setWritten] = useState(null);
   const [photoError, setPhotoError] = useState('');
+  const [asked, setAsked] = useState(null);
 
   function fillFromPhoto(answer, photos) {
     setWritten({ productDescription: answer.text, tags: ['Consignment', answer.tags].filter(Boolean).join(', ') });
@@ -165,6 +166,7 @@ export default function IntakeScreen({
               onKeep={keepPhotos}
               onPrice={(price) => setForm((current) => ({ ...current, price }))}
               onClear={clearPhoto}
+              asked={asked}
             />
           )}
           {photoError && <p className="photo-start-error-line" role="alert">{photoError}</p>}
@@ -221,6 +223,7 @@ export default function IntakeScreen({
             tier2Enabled={tier2Enabled}
             syncing={syncing}
             onSync={canSave ? saveShopifyProduct : null}
+            onReadPhotos={photoUsage && !written ? setAsked : null}
           />
 
           <SocialPostPanel

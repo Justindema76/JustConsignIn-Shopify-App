@@ -1,5 +1,5 @@
 /* eslint-disable react/prop-types */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Camera, Check, ImagePlus, RotateCcw, Sparkles, TriangleAlert } from 'lucide-react';
 import { soldLikeThis } from '../../lib/photoAnswer';
 import { PhotoButton, PhotoButtons, PhotoPicked, PhotoReading, PhotoSources, InCurrency, money } from './PhotoParts';
@@ -8,14 +8,23 @@ import { usePhotoCheck } from './usePhotoCheck';
 const STEPS = ['Looking at the picture', 'Writing the listing', 'Checking prices'];
 
 // Top of the Add item page: a photo goes in the listing, and can fill in the
-// form below it if they ask for that.
-export default function PhotoStart({ usage, onUsed, items, price, onFill, onKeep, onPrice, onClear }) {
+// form below it if they ask for that. asked: photos already in the listing that
+// they want read, sent up from the Media section.
+export default function PhotoStart({ usage, onUsed, items, price, onFill, onKeep, onPrice, onClear, asked = null }) {
   const check = usePhotoCheck({ onAnswer: onFill, onUsed });
   const { stage, answer, photos } = check;
   const [kept, setKept] = useState(0);
   const one = photos.length === 1;
+  const added = photos.filter((photo) => !photo.inListing).length;
+  const card = useRef(null);
+  const start = useRef(null);
+  start.current = () => {
+    card.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (stage !== 'reading') check.fresh(asked);
+  };
+  useEffect(() => { if (asked) start.current(); }, [asked]);
   return (
-    <section className="photo-start" aria-live="polite">
+    <section ref={card} className="photo-start" aria-live="polite">
       {stage === 'start' && (
         <>
           <div className="photo-start-head">
@@ -26,6 +35,7 @@ export default function PhotoStart({ usage, onUsed, items, price, onFill, onKeep
             </div>
           </div>
           {kept > 0 && <p className="photo-start-kept" role="status"><Check size={18} />{kept === 1 ? 'Photo added' : `${kept} photos added`} to the listing. Fill in the form below.</p>}
+          {check.opening && <p role="status">Getting your photo ready…</p>}
           <PhotoButtons check={check} usage={usage} onUsed={onUsed} />
         </>
       )}
@@ -36,10 +46,10 @@ export default function PhotoStart({ usage, onUsed, items, price, onFill, onKeep
           usage={usage}
           onUsed={onUsed}
           title={`What do you want to do with ${one ? 'this photo' : 'these photos'}?`}
-          text={answer ? 'Reading them together can give a better answer.' : 'We can write the listing and suggest a price from it. Or add it to the listing and fill in the form yourself.'}
+          text={answer ? 'Reading them together can give a better answer.' : !added ? 'We can write the listing and suggest a price from it.' : 'We can write the listing and suggest a price from it. Or add it to the listing and fill in the form yourself.'}
           action="Fill in the form for me"
         >
-          {!answer && <button type="button" className="consignment-btn secondary" onClick={() => { onKeep(photos); setKept(photos.length); check.reset(); }}><ImagePlus size={18} />Just use the {one ? 'photo' : 'photos'}</button>}
+          {!answer && added > 0 && <button type="button" className="consignment-btn secondary" onClick={() => { onKeep(photos); setKept(added); check.reset(); }}><ImagePlus size={18} />Just use the {one ? 'photo' : 'photos'}</button>}
         </PhotoPicked>
       )}
 

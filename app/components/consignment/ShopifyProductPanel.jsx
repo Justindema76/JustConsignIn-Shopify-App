@@ -9,6 +9,7 @@ import {
   ImagePlus,
   Loader2,
   ShoppingBag,
+  Sparkles,
   X,
 } from 'lucide-react';
 
@@ -260,7 +261,7 @@ function ShopifyFilePicker({ onClose, onConfirm, existingIds = [] }) {
   );
 }
 
-function ProductMedia({ form, setForm, disabled }) {
+function ProductMedia({ form, setForm, disabled, onReadPhotos }) {
   const [showShopifyFiles, setShowShopifyFiles] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
@@ -470,6 +471,17 @@ function ProductMedia({ form, setForm, disabled }) {
           </div>
         </div>
       </div>
+
+      {onReadPhotos && !disabled && media.some((entry) => entry.url && !entry.pending) && (
+        <button
+          type="button"
+          className="consignment-btn secondary read-listing-photos"
+          onClick={() => onReadPhotos(media.filter((entry) => entry.url && !entry.pending))}
+        >
+          <Sparkles size={17} />
+          Fill in the form from {media.length === 1 ? 'this photo' : 'these photos'}
+        </button>
+      )}
 
       {uploading && (
         <div className="consignment-shopify-product-media-status">
@@ -682,6 +694,7 @@ export default function ShopifyProductPanel({
   syncing = false,
   tier2Enabled = true,
   direct = false,
+  onReadPhotos = null,
   embedded = false,
   hideActions = false,
 }) {
@@ -818,7 +831,7 @@ export default function ShopifyProductPanel({
                 onChange={(event) =>
                   setValue('shopifyTitle', event.target.value)
                 }
-                placeholder="Auto-filled from item description"
+                placeholder={direct ? undefined : 'Auto-filled from item description'}
               />
             </div>
 
@@ -883,6 +896,7 @@ export default function ShopifyProductPanel({
             </div>
 
             <ProductMedia
+              onReadPhotos={onReadPhotos}
               form={shopifyForm}
               setForm={setShopifyForm}
               disabled={disabled}
