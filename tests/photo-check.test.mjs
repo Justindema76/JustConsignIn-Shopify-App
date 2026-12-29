@@ -421,3 +421,19 @@ test('the same item comes before lookalikes, and unmarked ones count as lookalik
   const answer = cleanAnswer({ ...RAW, prices_found: [entry(1, false), entry(2, undefined), entry(3, true)] }, [1, 2, 3].map((n) => `https://shop.example/${n}`), lists);
   assert.deepEqual(answer.found.map(({ amount, same }) => [amount, same]), [[3, true], [1, false], [2, false]]);
 });
+
+test('searches run one at a time, and a failed one is logged without ending the check', async () => {
+  const failed = { type: 'web_search_tool_result', tool_use_id: 's', content: { type: 'web_search_tool_result_error', error_code: 'max_uses_exceeded' } };
+  const logged = [];
+  const log = console.error;
+  console.error = (...parts) => logged.push(parts.join(' '));
+  try {
+    await withService([{ stop: 'end_turn', content: [found, failed, { type: 'text', text: JSON.stringify(RAW) }] }], async (client, requests) => {
+      const answer = await readPhotos(photo, {}, { client });
+      assert.equal(answer.found.length, 1);
+      assert.deepEqual(requests[0].body.tools[0].allowed_callers, ['direct']);
+      assert.match(requests[0].body.messages[0].content[1].text, /up to 3 times, one search at a time/);
+    });
+  } finally { console.error = log; }
+  assert.deepEqual(logged, ['Photo search failed: claude-opus-5-6 max_uses_exceeded']);
+});

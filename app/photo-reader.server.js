@@ -116,6 +116,12 @@ export class PhotoReadError extends Error {
   }
 }
 
+// Which searches failed, so a bad price can be traced. Never what was searched.
+function logFailedSearches(content, model) {
+  const codes = content.filter((block) => block.type === 'web_search_tool_result' && block.content?.error_code).map((block) => block.content.error_code);
+  if (codes.length) console.error('Photo search failed:', model, codes.join(', '));
+}
+
 function searchedUrls(content) {
   return content
     .filter((block) => block.type === 'web_search_tool_result' && Array.isArray(block.content))
@@ -131,14 +137,17 @@ export async function readPhotos(photos, { currency = 'USD', country = '', rates
   const model = READERS[reader] || READERS.best;
   const isNew = state === 'new';
   const noPrice = state === 'priced';
-  const search = { type: 'web_search_20260318', name: 'web_search', max_uses: noPrice ? 1 : 3 };
+  const searches = noPrice ? 1 : 3;
+  // Direct: one search at a time. Left to run them from code, a batch that goes
+  // over the limit fails as a whole and every result in it is lost.
+  const search = { type: 'web_search_20260318', name: 'web_search', max_uses: searches, allowed_callers: ['direct'] };
   if (SEARCH_COUNTRIES.includes(country)) search.user_location = { type: 'approximate', country };
 
   const messages = [{
     role: 'user',
     content: [
       ...photos.map((photo) => ({ type: 'image', source: { type: 'base64', media_type: photo.type, data: photo.data } })),
-      { type: 'text', text: `${photos.length > 1 ? 'These photos are all of the same item.' : 'Here is the item.'} ${STATES[state] || STATES.used} Today is ${new Date().toISOString().slice(0, 10)}. ${aboutStore(currency, country, rates)}${fromGoogle(google)}` },
+      { type: 'text', text: `${photos.length > 1 ? 'These photos are all of the same item.' : 'Here is the item.'} ${STATES[state] || STATES.used} Today is ${new Date().toISOString().slice(0, 10)}. You can search ${searches === 1 ? 'once' : `up to ${searches} times, one search at a time`}. ${aboutStore(currency, country, rates)}${fromGoogle(google)}` },
     ],
   }];
 
@@ -164,6 +173,7 @@ export async function readPhotos(photos, { currency = 'USD', country = '', rates
       wasRead = true;
       onReply(reply, true);
       urls.push(...searchedUrls(reply.content));
+      logFailedSearches(reply.content, model);
       if (reply.stop_reason === 'pause_turn') {
         messages.push({ role: 'assistant', content: reply.content });
         continue;
