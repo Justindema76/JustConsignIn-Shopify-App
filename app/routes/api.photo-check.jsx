@@ -67,7 +67,8 @@ export async function action({ request }) {
   const bill = startBill({ shop: session.shop, photos: photos.length });
   try {
     const answer = await readPhotos(photos, store, { onReply: bill.add });
-    return Response.json({ answer, limit, ...(await checksLeft(session.shop, limit)) });
+    const cost = OWNER_STORES.includes(session.shop) ? bill.total() : undefined;
+    return Response.json({ answer, cost, limit, ...(await checksLeft(session.shop, limit)) });
   } catch (error) {
     await check.refund({ wasRead: error.wasRead !== false }).catch(() => {});
     return fail(error.message || 'Something went wrong reading the photo. Try again.', 502);

@@ -99,7 +99,7 @@ export default function WorthBuyingScreen({ usage, onUsed, items, onBack, onBoug
             </>
           )}
         </section>
-        {usage.owner && (stage === 'start' || stage === 'done') && <CheckCosts key={stage} />}
+        {usage.owner && (stage === 'start' || stage === 'done') && <CheckCosts key={stage} className="worth" latest={stage === 'done' ? usage.cost : null} />}
       </div>
     </>
   );

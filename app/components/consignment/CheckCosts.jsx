@@ -28,7 +28,8 @@ function Costs({ costs }) {
 }
 
 // What photo checks cost to run. Only the app owner's store gets this.
-export default function CheckCosts() {
+// latest: what the check on the screen just cost, in dollars.
+export default function CheckCosts({ latest = null, className = '' }) {
   const [open, setOpen] = useState(false);
   const [costs, setCosts] = useState(null);
   const [error, setError] = useState('');
@@ -42,11 +43,11 @@ export default function CheckCosts() {
   }, [open]);
 
   return (
-    <section className="photo-start worth check-costs">
-      <h2>What checks cost you</h2>
+    <section className={`photo-start check-costs ${className}`}>
+      <h2>{latest ? `This check cost you ${price(latest)}` : 'What checks cost you'}</h2>
       <p>Stores never see this.</p>
       {open && (error ? <p className="photo-start-error" role="alert">{error}</p> : costs ? <Costs costs={costs} /> : <p role="status">Loading…</p>)}
-      <button type="button" className="photo-start-again" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide costs' : 'Show costs'}</button>
+      <button type="button" className="photo-start-again" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide costs' : latest ? 'Show all costs' : 'Show costs'}</button>
     </section>
   );
 }

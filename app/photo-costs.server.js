@@ -44,6 +44,7 @@ export function startBill({ shop, photos }, { client = db } = {}) {
   let replies = 0;
   let finished = true;
   return {
+    total: () => dollars,
     add(reply, whole = true) {
       replies += 1;
       dollars += replyCost(reply);
