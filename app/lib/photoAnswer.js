@@ -37,6 +37,15 @@ export function tidyPrice(amount) {
   return Math.round(value / 5) * 5;
 }
 
+// Adds each found price in the store's own currency, when there's a rate for it.
+export function inStoreCurrency(found, currency, rates = {}) {
+  return found.map((entry) => {
+    if (entry.currency === currency) return { ...entry, local: entry.amount };
+    const rate = Number(rates[entry.currency]);
+    return rate > 0 ? { ...entry, local: Math.max(1, Math.round(entry.amount / rate)), converted: true } : entry;
+  });
+}
+
 export function cleanAnswer(raw, searchedUrls = [], { categories, conditions }) {
   if (!raw || typeof raw !== 'object') return null;
   if (!raw.is_item || !text(raw.title, 120)) return { isItem: false };

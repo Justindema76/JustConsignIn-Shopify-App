@@ -2,7 +2,7 @@
 // what the same thing sells for online. ANTHROPIC_API_KEY is set on the server.
 import Anthropic from '@anthropic-ai/sdk';
 import { CATEGORIES, CONDITIONS } from './lib/itemFields.js';
-import { OWNER_STORES, cleanAnswer } from './lib/photoAnswer.js';
+import { OWNER_STORES, cleanAnswer, inStoreCurrency } from './lib/photoAnswer.js';
 
 // Only Justin's own stores see photo reading until it has been tried on real
 // photos. Then OPEN_TO_ALL becomes true.
@@ -47,7 +47,7 @@ export const ANSWER_SCHEMA = {
     sure_enough_to_price: { type: 'boolean', description: 'False when something you cannot see would change the price a lot' },
     price_low: { type: 'number', description: 'Price that would sell it quickly, in the store currency. 0 if not sure enough' },
     price_high: { type: 'number', description: 'Top price it could reasonably reach, in the store currency. 0 if not sure enough' },
-    why: string('1 or 2 short sentences: where the price comes from or, if not sure enough, what is missing'),
+    why: string('1 or 2 short sentences: where the price comes from or, if not sure enough, what is missing. Every amount in the store currency'),
     next_photo: string('If another photo would settle it, a button label like: Take a photo of the label. Empty if not needed'),
     check_before_listing: list('2 to 4 short checks a photo cannot answer, for someone listing it'),
     check_before_buying: list('2 to 4 short checks to do in the shop before paying for it'),
@@ -62,7 +62,9 @@ They use your price to decide what to pay for things and what to charge, so a wr
 How to work:
 - Read every label, stamp and number in the photos first. Search for the exact name and model when you have one.
 - Search for what the same thing sells for used. Sold prices are the best evidence. Asking prices run high, so lean toward the low end when they are all you have.
-- Only list a price in prices_found if you saw it in a search result, with that result's address. Never fill one in from memory.
+- Search the store's own country first: put the country in the search words and look for its local sites and sellers. When there isn't enough there, use other countries, and say in why that you did. A sold price from another country still beats an asking price at home.
+- Turn other currencies into the store's with the rates you are given. In why, write every amount in the store's currency only.
+- Only list a price in prices_found if you saw it in a search result, with that result's address and in the currency it was shown in. Never fill one in from memory.
 - Common things with no brand can still be priced from what similar used ones sell for.
 - A photo can't prove a designer item, an autograph, a precious metal or an antique is real. Never say it is. Put it in the checks.
 - If the item is damaged, price it damaged.
@@ -73,6 +75,12 @@ Write for a busy shop owner: short everyday words, no sales talk, no dashes betw
 
 // Countries the search can be aimed at. Anywhere else, it searches everywhere.
 const SEARCH_COUNTRIES = ['US', 'CA', 'GB', 'AU', 'NZ', 'IE', 'FR', 'DE', 'ES', 'IT', 'NL'];
+
+function aboutStore(currency, country, rates) {
+  const place = country ? new Intl.DisplayNames(['en'], { type: 'region' }).of(country) : '';
+  const each = ['USD', 'CAD', 'GBP', 'EUR', 'AUD'].filter((code) => code !== currency && rates[code] > 0).map((code) => `1 ${code} = ${(1 / rates[code]).toFixed(3)} ${currency}`);
+  return `The store sells in ${currency}${place ? ` and is in ${place}` : ''}.${each.length ? ` Today's rates: ${each.join(', ')}.` : ''} Give price_low and price_high in ${currency}.`;
+}
 
 export class PhotoReadError extends Error {
   constructor(message, wasRead) {
@@ -90,7 +98,7 @@ function searchedUrls(content) {
 // photos: [{ type: 'image/jpeg', data: base64 }]
 // options.onReply(reply, whole) hears about every reply that cost money. whole
 // is false for one that was cut off partway.
-export async function readPhotos(photos, { currency = 'USD', country = '' } = {}, options = {}) {
+export async function readPhotos(photos, { currency = 'USD', country = '', rates = {} } = {}, options = {}) {
   const client = options.client || new Anthropic({ maxRetries: 1 });
   const signal = options.signal || AbortSignal.timeout(150 * 1000);
   const search = { type: 'web_search_20260318', name: 'web_search', max_uses: 3 };
@@ -100,7 +108,7 @@ export async function readPhotos(photos, { currency = 'USD', country = '' } = {}
     role: 'user',
     content: [
       ...photos.map((photo) => ({ type: 'image', source: { type: 'base64', media_type: photo.type, data: photo.data } })),
-      { type: 'text', text: `${photos.length > 1 ? 'These photos are all of the same item.' : 'Here is the item.'} The store sells in ${currency}${country ? ` and is in ${country}` : ''}. Give price_low and price_high in ${currency}.` },
+      { type: 'text', text: `${photos.length > 1 ? 'These photos are all of the same item.' : 'Here is the item.'} ${aboutStore(currency, country, rates)}` },
     ],
   }];
 
@@ -135,7 +143,7 @@ export async function readPhotos(photos, { currency = 'USD', country = '' } = {}
       const last = reply.content.filter((block) => block.type === 'text').pop();
       const answer = cleanAnswer(JSON.parse(last?.text || 'null'), urls, { categories: CATEGORIES, conditions: CONDITIONS });
       if (!answer) throw new Error('empty answer');
-      return { ...answer, currency };
+      return { ...answer, currency, ...(answer.found && { found: inStoreCurrency(answer.found, currency, rates) }) };
     }
     throw new Error('paused too many times');
   } catch (error) {

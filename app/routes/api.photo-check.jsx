@@ -2,6 +2,7 @@ import { Buffer } from 'node:buffer';
 import { authenticate } from '../shopify.server';
 import { NO_LIMIT, OWNER_STORES } from '../lib/photoAnswer';
 import { startBill } from '../photo-costs.server';
+import { ratesFor } from '../exchange-rates.server';
 import { photoReaderOn, readPhotos } from '../photo-reader.server';
 import { packsOn, settlePacks, storeLimit } from '../photo-packs.server';
 import { photoChecksUsed, photoCreditsLeft, takePhotoCheck } from '../photo-usage.server';
@@ -53,6 +54,7 @@ export async function action({ request }) {
   if (files.some((file) => !TYPES.includes(file.type) || file.size > MAX_SIZE)) return fail('That photo can’t be used. Try a JPG or PNG.', 400);
 
   const store = await storeDetails(admin);
+  const rates = await ratesFor(store.currency || 'USD');
   const photos = await Promise.all(files.map(async (file) => ({
     type: file.type,
     data: Buffer.from(await file.arrayBuffer()).toString('base64'),
@@ -66,7 +68,7 @@ export async function action({ request }) {
   }
   const bill = startBill({ shop: session.shop, photos: photos.length });
   try {
-    const answer = await readPhotos(photos, store, { onReply: bill.add });
+    const answer = await readPhotos(photos, { ...store, rates }, { onReply: bill.add });
     const cost = OWNER_STORES.includes(session.shop) ? bill.total() : undefined;
     return Response.json({ answer, cost, limit, ...(await checksLeft(session.shop, limit)) });
   } catch (error) {

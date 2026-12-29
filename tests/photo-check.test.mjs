@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import process from 'node:process';
 import Anthropic from '@anthropic-ai/sdk';
-import { buyVerdict, cleanAnswer, photoLimit, NO_LIMIT, soldLikeThis, tidyPrice } from '../app/lib/photoAnswer.js';
+import { buyVerdict, cleanAnswer, inStoreCurrency, photoLimit, NO_LIMIT, soldLikeThis, tidyPrice } from '../app/lib/photoAnswer.js';
 import { CATEGORIES, CONDITIONS } from '../app/lib/itemFields.js';
 import { ANSWER_SCHEMA, photoReaderOn, readPhotos } from '../app/photo-reader.server.js';
 import { meterPrice, storeLimit } from '../app/photo-packs.server.js';
+import { ratesFor } from '../app/exchange-rates.server.js';
 import { costSummary, replyCost, startBill } from '../app/photo-costs.server.js';
 import { takePhotoCheck } from '../app/photo-usage.server.js';
 
@@ -113,7 +114,7 @@ const quiet = async (run) => { const log = console.error; console.error = () => 
 
 test('a paused search carries on, and its results still count', async () => {
   await withService([{ stop: 'pause_turn', content: [found] }, { stop: 'end_turn', content: [{ type: 'text', text: 'Looking.' }, { type: 'text', text: JSON.stringify(RAW) }] }], async (client, requests) => {
-    const answer = await readPhotos(photo, { currency: 'CAD', country: 'CA' }, { client });
+    const answer = await readPhotos(photo, { currency: 'CAD', country: 'CA', rates: { USD: 0.69689 } }, { client });
     assert.equal(answer.item.brand, 'Kodak');
     assert.equal(answer.found.length, 1);
     assert.equal(answer.currency, 'CAD');
@@ -121,6 +122,8 @@ test('a paused search carries on, and its results still count', async () => {
     assert.equal(requests[1].body.messages[1].role, 'assistant');
     assert.equal(requests[0].body.tools[0].user_location.country, 'CA');
     assert.match(requests[0].body.messages[0].content[1].text, /CAD/);
+    assert.match(requests[0].body.messages[0].content[1].text, /is in Canada\. Today's rates: 1 USD = 1\.435 CAD\./);
+    assert.equal(answer.found[0].local, 24);
     assert.match(requests[0].beta, /server-side-fallback/);
   });
 });
@@ -309,4 +312,25 @@ test('costs add up when there are none yet', async () => {
   const client = { photoCost: { aggregate: async () => none, count: async () => 0, findFirst: async () => null, groupBy: async () => [] } };
   const costs = await costSummary({ client });
   assert.deepEqual([costs.checks, costs.average, costs.last, costs.month], [0, 0, null, { cost: 0, checks: 0, stores: [] }]);
+});
+
+test('found prices are shown in the store currency', () => {
+  const entry = (amount, currency) => ({ site: 'x', amount, currency });
+  const found = inStoreCurrency([entry(240, 'USD'), entry(395, 'GBP'), entry(150.5, 'CAD'), entry(10, 'XYZ'), entry(0.2, 'USD')], 'CAD', { USD: 0.69689, GBP: 0.54525 });
+  assert.deepEqual(found.map((one) => one.local), [344, 724, 150.5, undefined, 1]);
+  assert.deepEqual(found.map((one) => one.converted), [true, true, undefined, undefined, true]);
+  assert.equal(inStoreCurrency([entry(5, 'USD')], 'CAD')[0].local, undefined);
+});
+
+test('exchange rates are kept, and a failure falls back to the last ones', async () => {
+  let calls = 0;
+  const good = async () => { calls += 1; return Response.json({ rates: { USD: 0.7 } }); };
+  const bad = async () => { throw new Error('down'); };
+  await quiet(async () => {
+    assert.deepEqual(await ratesFor('CAD', { get: bad, now: 0 }), {});
+    assert.deepEqual(await ratesFor('CAD', { get: good, now: 0 }), { USD: 0.7 });
+    assert.deepEqual(await ratesFor('CAD', { get: good, now: 1000 }), { USD: 0.7 });
+    assert.equal(calls, 1);
+    assert.deepEqual(await ratesFor('CAD', { get: bad, now: 9e9 }), { USD: 0.7 });
+  });
 });

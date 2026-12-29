@@ -113,12 +113,13 @@ export function PhotoSources({ answer, sold }) {
           {answer.found.map((entry) => (
             <li key={`${entry.url}${entry.amount}`}>
               <a href={entry.url} target="_blank" rel="noopener noreferrer">
-                <span>{entry.site} {entry.sold ? 'sold' : 'asking'}</span><b>{entry.currency} {entry.amount.toFixed(2)}</b><ExternalLink size={12} aria-hidden="true" />
+                <span>{entry.site} {entry.sold ? 'sold' : 'asking'}</span><b>{entry.local ? `${entry.converted ? 'about ' : ''}${money(entry.local, answer.currency)}` : `${entry.currency} ${entry.amount.toFixed(2)}`}</b><ExternalLink size={12} aria-hidden="true" />
               </a>
             </li>
           ))}
         </ul>
       ) : answer.price && <p><b>No matching prices were found online,</b> so this is a rough guess.</p>}
+      {answer.found.some((entry) => entry.converted) && <p className="photo-start-currency">“About” means the listing was in another currency, changed to {answer.currency} at the latest rate.</p>}
       <p className="photo-start-own"><b>Sold in your store:</b> {sold ? `${sold.count} like this, ${sold.low === sold.high ? money(sold.low, answer.currency) : `${money(sold.low, answer.currency)} to ${money(sold.high, answer.currency)}`}` : 'none like this yet'}</p>
     </>
   );
