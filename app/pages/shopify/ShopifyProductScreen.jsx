@@ -5,7 +5,7 @@ import ShopifyProductPanel from '../../components/consignment/ShopifyProductPane
 import SocialPostPanel from '../../components/social/SocialPostPanel';
 import MetaProductPostPanel from '../../components/social/MetaProductPostPanel';
 import '../../components/consignment/photo-start.css';
-import { dollars } from '../../components/consignment/PhotoParts';
+import { money } from '../../components/consignment/PhotoParts';
 import { addPhotosToListing } from '../../lib/photoCheck';
 import { createShopifyProduct } from '../../consignmentApi';
 
@@ -98,7 +98,7 @@ export default function ShopifyProductScreen({
               <div>
                 <h2>Your listing is filled in</h2>
                 {bought.cost !== null && price > 0
-                  ? <p>You paid <b>{dollars(bought.cost)}</b>. At <b>{dollars(price)}</b> you’d make about <b>{dollars(Math.max(0, Math.round(price - bought.cost)))}</b>, before fees and shipping.</p>
+                  ? <p>You paid <b>{money(bought.cost, bought.answer.currency)}</b>. At <b>{money(price, bought.answer.currency)}</b> you’d make about <b>{money(Math.max(0, Math.round(price - bought.cost)), bought.answer.currency)}</b>, before fees and shipping.</p>
                   : <p>{price > 0 ? 'Check it over, then create the product.' : 'Add a price and check it over, then create the product.'}</p>}
               </div>
             </section>

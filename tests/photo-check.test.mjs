@@ -116,6 +116,7 @@ test('a paused search carries on, and its results still count', async () => {
     const answer = await readPhotos(photo, { currency: 'CAD', country: 'CA' }, { client });
     assert.equal(answer.item.brand, 'Kodak');
     assert.equal(answer.found.length, 1);
+    assert.equal(answer.currency, 'CAD');
     assert.equal(requests.length, 2);
     assert.equal(requests[1].body.messages[1].role, 'assistant');
     assert.equal(requests[0].body.tools[0].user_location.country, 'CA');

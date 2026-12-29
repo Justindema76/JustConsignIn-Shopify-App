@@ -4,12 +4,12 @@ import { Camera, CircleX, RotateCcw, ShoppingBag, ThumbsUp, TriangleAlert } from
 import { buyVerdict, soldLikeThis } from '../../lib/photoAnswer';
 import CheckCosts from './CheckCosts';
 import Header from './Header';
-import { PhotoButton, PhotoButtons, PhotoPicked, PhotoReading, PhotoSources, dollars } from './PhotoParts';
+import { PhotoButton, PhotoButtons, PhotoPicked, PhotoReading, PhotoSources, InCurrency, money, moneySign } from './PhotoParts';
 import { usePhotoCheck } from './usePhotoCheck';
 
 const STEPS = ['Looking at the picture', 'Finding what it is', 'Checking prices'];
 
-function Verdict({ price, cost, verdict }) {
+function Verdict({ price, cost, verdict, dollars }) {
   const profit = (amount) => dollars(Math.round(amount - Number(cost)));
   const make = `You’d make about ${profit(price.low) === profit(price.high) ? profit(price.low) : `${profit(price.low)} to ${profit(price.high)}`}, before fees and shipping.`;
   const say = {
@@ -26,6 +26,7 @@ export default function WorthBuyingScreen({ usage, onUsed, items, onBack, onBoug
   const check = usePhotoCheck({ onUsed });
   const { stage, answer, photos } = check;
   const price = answer?.price;
+  const dollars = (amount) => money(amount, answer?.currency);
   const verdict = price ? buyVerdict(price, cost) : null;
   return (
     <>
@@ -72,11 +73,12 @@ export default function WorthBuyingScreen({ usage, onUsed, items, onBack, onBoug
                     <div className="worth-most"><span>Pay no more than</span><strong>{dollars(verdict.most)}</strong></div>
                     <div><span>Likely sells for</span><strong>{price.low === price.high ? dollars(price.low) : `${dollars(price.low)} to ${dollars(price.high)}`}</strong></div>
                   </div>
+                  <InCurrency code={answer.currency} />
                   <label className="worth-cost" htmlFor="worth-cost">
                     <span>What are they asking?</span>
-                    <span className="worth-money"><b>$</b><input id="worth-cost" type="number" inputMode="decimal" min="0" step="0.01" value={cost} onChange={(event) => setCost(event.target.value)} /></span>
+                    <span className="worth-money"><b>{moneySign(answer.currency)}</b><input id="worth-cost" type="number" inputMode="decimal" min="0" step="0.01" value={cost} onChange={(event) => setCost(event.target.value)} /></span>
                   </label>
-                  {verdict.tone !== 'none' && <Verdict price={price} cost={cost} verdict={verdict} />}
+                  {verdict.tone !== 'none' && <Verdict price={price} cost={cost} verdict={verdict} dollars={dollars} />}
                 </>
               ) : (
                 <div className="worth-answer maybe"><TriangleAlert size={26} /><div><strong>Not sure enough to say</strong><p>{answer.why}</p></div></div>

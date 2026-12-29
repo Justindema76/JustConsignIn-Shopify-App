@@ -135,7 +135,7 @@ export async function readPhotos(photos, { currency = 'USD', country = '' } = {}
       const last = reply.content.filter((block) => block.type === 'text').pop();
       const answer = cleanAnswer(JSON.parse(last?.text || 'null'), urls, { categories: CATEGORIES, conditions: CONDITIONS });
       if (!answer) throw new Error('empty answer');
-      return answer;
+      return { ...answer, currency };
     }
     throw new Error('paused too many times');
   } catch (error) {

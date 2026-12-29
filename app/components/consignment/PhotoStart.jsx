@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Camera, Check, ImagePlus, RotateCcw, Sparkles, TriangleAlert } from 'lucide-react';
 import { soldLikeThis } from '../../lib/photoAnswer';
-import { PhotoButton, PhotoButtons, PhotoPicked, PhotoReading, PhotoSources, dollars } from './PhotoParts';
+import { PhotoButton, PhotoButtons, PhotoPicked, PhotoReading, PhotoSources, InCurrency, money } from './PhotoParts';
 import { usePhotoCheck } from './usePhotoCheck';
 
 const STEPS = ['Looking at the picture', 'Writing the listing', 'Checking prices'];
@@ -65,12 +65,13 @@ export default function PhotoStart({ usage, onUsed, items, price, onFill, onKeep
                     const on = price !== '' && Number(price) === amount;
                     return (
                       <button key={label} type="button" className={on ? 'on' : ''} aria-pressed={on} onClick={() => onPrice(amount)}>
-                        <span>{label}</span><strong>{dollars(amount)}</strong>
+                        <span>{label}</span><strong>{money(amount, answer.currency)}</strong>
                       </button>
                     );
                   })}
                 </div>
               ) : <div className="photo-start-unsure"><TriangleAlert size={18} />Not sure enough to suggest a price</div>}
+              {answer.price && <InCurrency code={answer.currency} />}
               <PhotoSources answer={answer} sold={soldLikeThis(items, answer.item)} />
               {(!answer.price || answer.nextPhoto) && !check.full && usage.left + (usage.extra || 0) > 0 && (
                 <PhotoButton onFiles={check.add} className="secondary photo-start-more"><Camera size={17} />{answer.nextPhoto || 'Add another photo'}</PhotoButton>

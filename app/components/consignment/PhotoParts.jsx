@@ -4,8 +4,17 @@ import { Camera, Check, ExternalLink, ImagePlus, Sparkles } from 'lucide-react';
 import BuyChecks from './BuyChecks';
 import './photo-start.css';
 
-const money = (amount) => `$${Number(amount) % 1 ? Number(amount).toFixed(2) : Number(amount)}`;
-export { money as dollars };
+// $27, not $27.00, with the sign the store's own currency uses.
+export function money(amount, currency = 'USD') {
+  const cents = Number(amount) % 1 ? 2 : 0;
+  return new Intl.NumberFormat('en', { style: 'currency', currency, currencyDisplay: 'narrowSymbol', minimumFractionDigits: cents, maximumFractionDigits: cents }).format(amount);
+}
+export const moneySign = (currency) => money(0, currency).replace(/[\d\s]/g, '');
+
+// A plain "$" could be anyone's dollars, so say whose.
+export function InCurrency({ code }) {
+  return code ? <p className="photo-start-currency">Prices are in <b>{code}</b>, your store’s currency.</p> : null;
+}
 
 export function PhotoButton({ onFiles, camera = false, multiple = false, className = '', children }) {
   const input = useRef(null);
@@ -110,7 +119,7 @@ export function PhotoSources({ answer, sold }) {
           ))}
         </ul>
       ) : answer.price && <p><b>No matching prices were found online,</b> so this is a rough guess.</p>}
-      <p className="photo-start-own"><b>Sold in your store:</b> {sold ? `${sold.count} like this, ${sold.low === sold.high ? money(sold.low) : `${money(sold.low)} to ${money(sold.high)}`}` : 'none like this yet'}</p>
+      <p className="photo-start-own"><b>Sold in your store:</b> {sold ? `${sold.count} like this, ${sold.low === sold.high ? money(sold.low, answer.currency) : `${money(sold.low, answer.currency)} to ${money(sold.high, answer.currency)}`}` : 'none like this yet'}</p>
     </>
   );
 }

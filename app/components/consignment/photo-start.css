@@ -45,8 +45,9 @@ html .photo-start .photo-start-box h3 { margin: 0 0 10px; font: 800 15px/1.2 Mon
 }
 @media (prefers-reduced-motion: reduce) { .is-scanning::after, .photo-start-steps .now span { animation: none; } }
 .worth { max-width: 620px; margin: 0 auto; }
-.worth-numbers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
-.worth-numbers > div { padding: 14px; border-radius: 12px; border: 1px solid var(--line); background: #fff; }
+.worth-numbers { display: grid; grid-template-columns: 2fr 3fr; gap: 10px; margin-top: 16px; }
+html .photo-start p.photo-start-currency { margin-top: 10px; font-size: 13px; }
+.worth-numbers > div { min-width: 0; padding: 14px; border-radius: 12px; border: 1px solid var(--line); background: #fff; }
 .worth-numbers span { display: block; font-size: 13px; font-weight: 600; color: #4b4f58; }
 .worth-numbers strong { display: block; margin-top: 2px; font: italic 900 25px/1.25 Montserrat, sans-serif; color: #5b2fd6; white-space: nowrap; }
 .worth-numbers .worth-most { border: 0; background: var(--jc-gradient); }
@@ -64,7 +65,6 @@ html .photo-start .photo-start-box h3 { margin: 0 0 10px; font: 800 15px/1.2 Mon
 .worth-answer.skip { background: #fee4e2; color: #8f1a12; }
 .photo-start .worth-bought { width: 100%; margin-top: 12px; }
 .worth-box { margin-top: 14px; }
-.worth-box .photo-start-seen { margin-top: 0; }
 .bought-strip { display: flex; gap: 16px; align-items: center; }
 .bought-strip .photo-start-shot { flex-basis: 84px; height: 84px; }
 .bought-strip p b { color: var(--ink); }
@@ -80,7 +80,7 @@ html .photo-start .photo-start-box h3 { margin: 0 0 10px; font: 800 15px/1.2 Mon
 .photo-start-picked img { width: 104px; height: 116px; border-radius: 12px; object-fit: cover; background: #eee; }
 .photo-start-left .photo-start-again { margin: 0 0 0 10px; font-size: 13px; }
 .photo-start p.photo-start-kept { display: flex; align-items: center; gap: 8px; margin-top: 14px; padding: 10px 12px; border-radius: 10px; background: #e6f6ec; color: #14613a; font-weight: 700; }
-@media (max-width: 480px) { .photo-start-buttons .consignment-btn { width: 100%; } }
+@media (max-width: 480px) { .worth-numbers { grid-template-columns: 1fr; } .photo-start-prices strong { font-size: 17px; } .photo-start-buttons .consignment-btn { width: 100%; } }
 .photo-start.check-costs { margin-top: 18px; background: #fff; box-shadow: none; }
 .check-costs-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
 .check-costs-grid > div { padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
