@@ -1,5 +1,6 @@
 /* eslint-disable react/prop-types, jsx-a11y/label-has-associated-control */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import GrowingTextarea from './GrowingTextarea';
 import { uploadImage } from './productMedia.client';
 import {
   Check,
@@ -906,7 +907,7 @@ export default function ShopifyProductPanel({
               <label className="consignment-shopify-product-field-label">
                 Description
               </label>
-              <textarea
+              <GrowingTextarea
                 className="consignment-textarea consignment-shopify-product-description"
                 rows={5}
                 value={shopifyForm.productDescription || ''}
