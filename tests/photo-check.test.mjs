@@ -384,7 +384,7 @@ test('new or used is passed on, and new items get a new condition', async () => 
   const done = { stop: 'end_turn', content: [{ type: 'text', text: JSON.stringify(RAW) }] };
   await withService([done], async (client, requests) => {
     const used = await readPhotos(photo, {}, { client });
-    const fresh = await readPhotos(photo, { isNew: true }, { client });
+    const fresh = await readPhotos(photo, { state: 'new' }, { client });
     assert.deepEqual([used.isNew, used.item.condition, fresh.isNew, fresh.item.condition], [false, 'Good', true, 'New without tags']);
     assert.match(requests[0].body.messages[0].content[1].text, /It is used\./);
     assert.match(requests[1].body.messages[0].content[1].text, /It is new and unused\./);
@@ -405,4 +405,13 @@ test('Haiku is priced by how long each turn was', () => {
   near(replyCost({ model, usage: { input_tokens: 1e5, output_tokens: 1e4 } }), 0.01 + 0.005);
   near(replyCost({ model, usage: { input_tokens: 1.6e5, output_tokens: 0, iterations: [turn(8e4), turn(8e4)] } }), 0.016);
   near(replyCost({ model, usage: { input_tokens: 2e5, output_tokens: 0, iterations: [turn(2e5)] } }), 0.1);
+});
+
+test('with a price already, none is looked up or passed on', async () => {
+  await withService([{ stop: 'end_turn', content: [{ type: 'text', text: JSON.stringify(RAW) }] }], async (client, requests) => {
+    const answer = await readPhotos(photo, { state: 'priced' }, { client });
+    assert.deepEqual([answer.noPrice, answer.price, answer.found, answer.why], [true, null, [], '']);
+    assert.equal(requests[0].body.tools[0].max_uses, 1);
+    assert.match(requests[0].body.messages[0].content[1].text, /already has a price/);
+  });
 });

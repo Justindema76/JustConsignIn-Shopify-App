@@ -9,13 +9,13 @@ const READERS = [['cheaper', 'Middle one'], ['cheapest', 'Cheapest one']];
 // Owner's store only: the same photos read by the cheaper models, to see
 // whether their answers are good enough to switch to. Nothing in the form
 // changes.
-export default function CheaperChecks({ photos, isNew }) {
+export default function CheaperChecks({ photos, state }) {
   const [tries, setTries] = useState({});
   const set = (reader, value) => setTries((current) => ({ ...current, [reader]: value }));
   async function run(reader) {
     set(reader, { busy: true });
     try {
-      const { answer, cost } = await checkPhotos(photos, { isNew, reader });
+      const { answer, cost } = await checkPhotos(photos, { state, reader });
       set(reader, { answer, cost });
     } catch (problem) {
       set(reader, { error: problem.message });
@@ -34,8 +34,8 @@ export default function CheaperChecks({ photos, isNew }) {
             {answer?.isItem && (
               <>
                 <p><b>{answer.item.description}</b></p>
-                <p><b>{answer.price ? `${money(answer.price.low, answer.currency)}, ${money(answer.price.middle, answer.currency)}, ${money(answer.price.high, answer.currency)}` : 'Not sure enough to suggest a price'}</b></p>
-                <p>{answer.why}</p>
+                {!answer.noPrice && <p><b>{answer.price ? `${money(answer.price.low, answer.currency)}, ${money(answer.price.middle, answer.currency)}, ${money(answer.price.high, answer.currency)}` : 'Not sure enough to suggest a price'}</b></p>}
+                {answer.why && <p>{answer.why}</p>}
                 <p className="cheaper-text">{answer.text}</p>
               </>
             )}

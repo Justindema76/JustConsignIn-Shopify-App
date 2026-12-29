@@ -78,6 +78,7 @@ export default function ShopifyProductScreen({
     setShopifyForm((current) => ({
       ...current,
       ...fromAnswer(answer),
+      ...(answer.noPrice && { shopifyPrice: current.shopifyPrice }),
       media: (current.media || []).filter((entry) => !photos.some((photo) => photo.url === entry.clientKey)),
     }));
     addPhotos(photos, answer.item.description);

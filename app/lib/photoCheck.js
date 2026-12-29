@@ -75,10 +75,11 @@ export async function openPhoto(source) {
   }
 }
 
+// state: used, new, or priced when the store already has a price for it.
 // reader: the owner can ask for a cheaper model.
-export async function checkPhotos(photos, { isNew = false, reader = '' } = {}) {
+export async function checkPhotos(photos, { state = 'used', reader = '' } = {}) {
   const body = new FormData();
-  body.append('state', isNew ? 'new' : 'used');
+  body.append('state', state);
   if (reader) body.append('reader', reader);
   photos.forEach((photo) => body.append('photo', photo.small, 'photo.jpg'));
   let response;

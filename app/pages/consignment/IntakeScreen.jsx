@@ -64,7 +64,7 @@ export default function IntakeScreen({
 
   function fillFromPhoto(answer, photos) {
     setWritten({ productDescription: answer.text, tags: ['Consignment', answer.tags].filter(Boolean).join(', ') });
-    setForm((current) => ({ ...current, ...answer.item, price: answer.price?.middle ?? '' }));
+    setForm((current) => ({ ...current, ...answer.item, price: answer.noPrice ? current.price : answer.price?.middle ?? '' }));
     setShopifyForm((current) => ({ ...current, productType: answer.item.type, media: (current.media || []).filter((entry) => !photos.some((photo) => photo.url === entry.clientKey)) }));
     setPhotoError('');
     addPhotosToListing(photos, answer.item.description, setShopifyForm).catch((error) => setPhotoError(error.message));

@@ -61,7 +61,8 @@ They use your price to decide what to pay for things and what to charge, so a wr
 
 How to work:
 - Read every label, stamp and number in the photos first. Search for the exact name and model when you have one.
-- You are told whether the item is new or used. Believe it, whatever the photos suggest, and price it that way.
+- You are told whether the item is new or used, or that the store already has a price. Believe it, whatever the photos suggest.
+- Store already has a price: don't look for prices. Search once for the product itself, then answer with no prices_found, sure_enough_to_price false, both prices 0 and why empty. Ask for another photo only if you can't tell what the item is.
 - Used: search for what the same thing sells for used. Sold prices are the best evidence. Asking prices run high, so lean toward the low end when they are all you have.
 - New: search for what ordinary shops charge for the same thing new today. price_low is the cheapest usual shop price and price_high the normal full price. Don't mark it down for being resold. Leave out used prices, sold out listings and one-off high prices.
 - Search the store's own country first: put the country in the search words and look for its local sites and sellers. When there isn't enough there, use other countries, and say in why that you did. A sold price from another country still beats an asking price at home.
@@ -81,6 +82,13 @@ Write for a busy shop owner: short everyday words, no hype, no dashes between ph
 // What reads the photos. Stores get "best"; the owner can try the others on the
 // same photos to see if they're good enough.
 export const READERS = { best: 'claude-opus-5-6', cheaper: 'claude-sonnet-5-6', cheapest: 'claude-haiku-5-5' };
+
+// What the store said about the item, which decides how it's priced.
+export const STATES = {
+  used: 'It is used. Price it as used.',
+  new: 'It is new and unused. Price it as new.',
+  priced: 'The store already has a price for it, so leave the price out.',
+};
 
 // Countries the search can be aimed at. Anywhere else, it searches everywhere.
 const SEARCH_COUNTRIES = ['US', 'CA', 'GB', 'AU', 'NZ', 'IE', 'FR', 'DE', 'ES', 'IT', 'NL'];
@@ -113,18 +121,20 @@ function searchedUrls(content) {
 // photos: [{ type: 'image/jpeg', data: base64 }]
 // options.onReply(reply, whole) hears about every reply that cost money. whole
 // is false for one that was cut off partway.
-export async function readPhotos(photos, { currency = 'USD', country = '', rates = {}, google = null, isNew = false, reader = 'best' } = {}, options = {}) {
+export async function readPhotos(photos, { currency = 'USD', country = '', rates = {}, google = null, state = 'used', reader = 'best' } = {}, options = {}) {
   const client = options.client || new Anthropic({ maxRetries: 1 });
   const signal = options.signal || AbortSignal.timeout(150 * 1000);
   const model = READERS[reader] || READERS.best;
-  const search = { type: 'web_search_20260318', name: 'web_search', max_uses: 3 };
+  const isNew = state === 'new';
+  const noPrice = state === 'priced';
+  const search = { type: 'web_search_20260318', name: 'web_search', max_uses: noPrice ? 1 : 3 };
   if (SEARCH_COUNTRIES.includes(country)) search.user_location = { type: 'approximate', country };
 
   const messages = [{
     role: 'user',
     content: [
       ...photos.map((photo) => ({ type: 'image', source: { type: 'base64', media_type: photo.type, data: photo.data } })),
-      { type: 'text', text: `${photos.length > 1 ? 'These photos are all of the same item.' : 'Here is the item.'} ${isNew ? 'It is new and unused. Price it as new.' : 'It is used. Price it as used.'} Today is ${new Date().toISOString().slice(0, 10)}. ${aboutStore(currency, country, rates)}${fromGoogle(google)}` },
+      { type: 'text', text: `${photos.length > 1 ? 'These photos are all of the same item.' : 'Here is the item.'} ${STATES[state] || STATES.used} Today is ${new Date().toISOString().slice(0, 10)}. ${aboutStore(currency, country, rates)}${fromGoogle(google)}` },
     ],
   }];
 
@@ -160,6 +170,7 @@ export async function readPhotos(photos, { currency = 'USD', country = '', rates
       const answer = cleanAnswer(JSON.parse(last?.text || 'null'), urls, { categories: CATEGORIES, conditions: CONDITIONS });
       if (!answer) throw new Error('empty answer');
       if (isNew && answer.isItem && !answer.item.condition.startsWith('New')) answer.item.condition = 'New without tags';
+      if (noPrice && answer.isItem) return { ...answer, currency, noPrice, price: null, found: [], why: '' };
       return { ...answer, currency, isNew, ...(answer.found && { found: inStoreCurrency(answer.found, currency, rates) }) };
     }
     throw new Error('paused too many times');

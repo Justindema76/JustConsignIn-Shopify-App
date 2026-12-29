@@ -8,6 +8,7 @@ import { PhotoButton, PhotoButtons, PhotoPicked, PhotoReading, PhotoSources, InC
 import { usePhotoCheck } from './usePhotoCheck';
 
 const STEPS = ['Looking at the picture', 'Writing the listing', 'Checking prices'];
+const ACTIONS = [['used', 'It’s used, find a price'], ['new', 'It’s new, find a price'], ['priced', 'I have a price, just write it']];
 
 // Top of the Add item page: a photo goes in the listing, and can fill in the
 // form below it if they ask for that. asked: photos already in the listing that
@@ -49,8 +50,8 @@ export default function PhotoStart({ usage, onUsed, items, price, onFill, onKeep
             usage={usage}
             onUsed={onUsed}
             title={`What do you want to do with ${one ? 'this photo' : 'these photos'}?`}
-            text={answer ? 'Reading them together can give a better answer.' : !added ? 'Say if it’s new or used, and we’ll write the listing and suggest a price.' : 'Say if it’s new or used, and we’ll write the listing and suggest a price. Or add it to the listing and fill in the form yourself.'}
-            actions={['It’s used, fill in the form', 'It’s new, fill in the form']}
+            text={answer ? 'Reading them together can give a better answer.' : !added ? 'We’ll write the listing, and find a price if you need one.' : 'We’ll write the listing, and find a price if you need one. Or add it to the listing and fill in the form yourself.'}
+            actions={ACTIONS}
           >
             {!answer && added > 0 && <button type="button" className="consignment-btn secondary" onClick={() => { onKeep(photos); setKept(added); check.reset(); }}><ImagePlus size={18} />Just use the {one ? 'photo' : 'photos'}</button>}
           </PhotoPicked>
@@ -70,7 +71,15 @@ export default function PhotoStart({ usage, onUsed, items, price, onFill, onKeep
             </div>
             {check.error && <p className="photo-start-error" role="alert">{check.error}</p>}
             <div className="photo-start-cols">
-              <div className="photo-start-box">
+              {answer.noPrice ? (
+                <div className="photo-start-box">
+                  <h3>Price</h3>
+                  <p>{price !== '' && Number(price) > 0 ? <>Yours: <b>{money(price, answer.currency)}</b>. We didn’t look one up.</> : 'We didn’t look one up. Put yours in the form below.'}</p>
+                  {answer.nextPhoto && !check.full && usage.left + (usage.extra || 0) > 0 && (
+                    <PhotoButton onFiles={check.add} className="secondary photo-start-more"><Camera size={17} />{answer.nextPhoto}</PhotoButton>
+                  )}
+                </div>
+              ) : <div className="photo-start-box">
                 <h3>{answer.isNew ? 'Price, as new' : 'Price, as used'}</h3>
                 {answer.price ? (
                   <div className="photo-start-prices">
@@ -89,7 +98,7 @@ export default function PhotoStart({ usage, onUsed, items, price, onFill, onKeep
                 {(!answer.price || answer.nextPhoto) && !check.full && usage.left + (usage.extra || 0) > 0 && (
                   <PhotoButton onFiles={check.add} className="secondary photo-start-more"><Camera size={17} />{answer.nextPhoto || 'Add another photo'}</PhotoButton>
                 )}
-              </div>
+              </div>}
               {answer.checks.length > 0 && (
                 <div className="photo-start-box">
                   <h3>Check these yourself</h3>
@@ -97,11 +106,11 @@ export default function PhotoStart({ usage, onUsed, items, price, onFill, onKeep
                 </div>
               )}
             </div>
-            <p className="photo-start-next">{answer.price ? 'Everything below is filled in. Change anything you like, then save.' : 'The rest is filled in below. Add a price, check it, then save.'}</p>
+            <p className="photo-start-next">{answer.price || Number(price) > 0 ? 'Everything below is filled in. Change anything you like, then save.' : 'The rest is filled in below. Add a price, check it, then save.'}</p>
           </>
         )}
       </section>
-      {usage.owner && (stage === 'start' || stage === 'done') && <CheckCosts key={stage} latest={stage === 'done' ? usage.cost : null}>{stage === 'done' && <CheaperChecks photos={photos} isNew={answer.isNew} />}</CheckCosts>}
+      {usage.owner && (stage === 'start' || stage === 'done') && <CheckCosts key={stage} latest={stage === 'done' ? usage.cost : null}>{stage === 'done' && <CheaperChecks photos={photos} state={answer.noPrice ? 'priced' : answer.isNew ? 'new' : 'used'} />}</CheckCosts>}
     </>
   );
 }

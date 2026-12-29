@@ -57,7 +57,7 @@ export function PhotoButtons({ check, usage, onUsed }) {
 }
 
 // The photo is in, and nothing has been read yet. They choose what happens.
-// actions: the button for a used one, then the button for a new one.
+// actions: [what they're saying about it, the button for that].
 export function PhotoPicked({ check, usage, onUsed, title, text, actions, children }) {
   const { photos, error } = check;
   const none = usage.left + (usage.extra || 0) <= 0;
@@ -70,7 +70,7 @@ export function PhotoPicked({ check, usage, onUsed, title, text, actions, childr
       </div>
       {error && <p className="photo-start-error" role="alert">{error}</p>}
       <div className="photo-start-buttons">
-        {!none && actions.map((label, i) => <button key={label} type="button" className="consignment-btn" onClick={() => check.read(i === 1)}><Sparkles size={18} />{label}</button>)}
+        {!none && actions.map(([state, label]) => <button key={state} type="button" className="consignment-btn" onClick={() => check.read(state)}><Sparkles size={18} />{label}</button>)}
         {children}
         {!check.full && <PhotoButton multiple onFiles={check.add} className="secondary"><ImagePlus size={18} />Add another photo</PhotoButton>}
       </div>

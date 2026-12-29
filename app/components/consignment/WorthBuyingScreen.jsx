@@ -51,7 +51,7 @@ export default function WorthBuyingScreen({ usage, onUsed, items, onBack, onBoug
               onUsed={onUsed}
               title={photos.length === 1 ? 'Check this photo?' : 'Check these photos?'}
               text="Say if it’s new or used. You’ll see what it is, what it’s likely to sell for, and the most to pay."
-              actions={['It’s used, check it', 'It’s new, check it']}
+              actions={[['used', 'It’s used, check it'], ['new', 'It’s new, check it']]}
             />
           )}
 
@@ -100,7 +100,7 @@ export default function WorthBuyingScreen({ usage, onUsed, items, onBack, onBoug
             </>
           )}
         </section>
-        {usage.owner && (stage === 'start' || stage === 'done') && <CheckCosts key={stage} className="worth" latest={stage === 'done' ? usage.cost : null}>{stage === 'done' && <CheaperChecks photos={photos} isNew={answer.isNew} />}</CheckCosts>}
+        {usage.owner && (stage === 'start' || stage === 'done') && <CheckCosts key={stage} className="worth" latest={stage === 'done' ? usage.cost : null}>{stage === 'done' && <CheaperChecks photos={photos} state={answer.isNew ? 'new' : 'used'} />}</CheckCosts>}
       </div>
     </>
   );
