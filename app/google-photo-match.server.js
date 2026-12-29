@@ -17,6 +17,13 @@ export async function googleUsage(options = {}) {
 const line = (value) => String(value || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim().slice(0, 140);
 const lines = (values, max) => [...new Set((values || []).map(line).filter(Boolean))].slice(0, max);
 
+// The title and whose site it's on, so the search knows where to look.
+function page({ pageTitle, url }) {
+  const title = line(pageTitle).slice(0, 100);
+  const site = URL.canParse(url) ? new URL(url).hostname.replace(/^www\./, '') : '';
+  return title && site ? `${title} (${site})` : title;
+}
+
 // What Google thinks it is, or null. It only ever helps: any trouble here and
 // the check carries on without it. Only the first photo is sent.
 export async function googleMatch(photo, { client = db, get = fetch, month = monthKey() } = {}) {
@@ -36,7 +43,7 @@ export async function googleMatch(photo, { client = db, get = fetch, month = mon
     const match = {
       guesses: lines(web.bestGuessLabels?.map((entry) => entry.label), 3),
       names: lines(web.webEntities?.map((entry) => entry.description), 6),
-      pages: lines(web.pagesWithMatchingImages?.map((entry) => entry.pageTitle), 8),
+      pages: lines(web.pagesWithMatchingImages?.map(page), 8),
     };
     return match.guesses.length || match.names.length || match.pages.length ? match : null;
   } catch (error) {

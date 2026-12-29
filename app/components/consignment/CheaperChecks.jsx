@@ -36,6 +36,7 @@ export default function CheaperChecks({ photos, state }) {
                 <p><b>{answer.item.description}</b></p>
                 {!answer.noPrice && <p><b>{answer.price ? `${money(answer.price.low, answer.currency)}, ${money(answer.price.middle, answer.currency)}, ${money(answer.price.high, answer.currency)}` : 'Not sure enough to suggest a price'}</b></p>}
                 {answer.why && <p>{answer.why}</p>}
+                {answer.found.length > 0 && <p>{answer.found.some((entry) => entry.same) ? 'Found the same item' : 'Only found similar ones'}: {answer.found.filter((entry) => entry.same === answer.found[0].same).map((entry) => `${entry.site} ${money(entry.local || entry.amount, entry.local ? answer.currency : entry.currency)}`).join(', ')}</p>}
                 <p className="cheaper-text">{answer.text}</p>
               </>
             )}

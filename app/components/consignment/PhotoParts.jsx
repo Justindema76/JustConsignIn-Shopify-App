@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types */
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Check, ExternalLink, ImagePlus, Sparkles } from 'lucide-react';
+import { Camera, Check, ExternalLink, ImagePlus, Sparkles, TriangleAlert } from 'lucide-react';
 import BuyChecks from './BuyChecks';
 import './photo-start.css';
 
@@ -105,21 +105,32 @@ export function PhotoReading({ photos, steps }) {
   );
 }
 
+function PriceList({ found, answer }) {
+  return (
+    <ul className="photo-start-seen">
+      {found.map((entry) => (
+        <li key={`${entry.url}${entry.amount}`}>
+          <a href={entry.url} target="_blank" rel="noopener noreferrer">
+            <span>{entry.site} {entry.sold ? 'sold' : answer.isNew ? 'new' : 'asking'}</span><b>{entry.local ? `${entry.converted ? 'about ' : ''}${money(entry.local, answer.currency)}` : `${entry.currency} ${entry.amount.toFixed(2)}`}</b><ExternalLink size={12} aria-hidden="true" />
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function PhotoSources({ answer, sold }) {
+  const same = answer.found.filter((entry) => entry.same);
+  const similar = answer.found.filter((entry) => !entry.same);
   return (
     <>
+      {answer.price && !same.length && similar.length > 0 && (
+        <div className="photo-start-unsure photo-start-lookalike"><TriangleAlert size={18} /><span>We couldn’t find this exact item for sale. The price comes from similar ones, so check it before you use it.</span></div>
+      )}
       <p>{answer.why}</p>
-      {answer.found.length > 0 ? (
-        <ul className="photo-start-seen">
-          {answer.found.map((entry) => (
-            <li key={`${entry.url}${entry.amount}`}>
-              <a href={entry.url} target="_blank" rel="noopener noreferrer">
-                <span>{entry.site} {entry.sold ? 'sold' : answer.isNew ? 'new' : 'asking'}</span><b>{entry.local ? `${entry.converted ? 'about ' : ''}${money(entry.local, answer.currency)}` : `${entry.currency} ${entry.amount.toFixed(2)}`}</b><ExternalLink size={12} aria-hidden="true" />
-              </a>
-            </li>
-          ))}
-        </ul>
-      ) : answer.price && <p><b>No matching prices were found online,</b> so this is a rough guess.</p>}
+      {same.length > 0 && <><h4>Same item</h4><PriceList found={same} answer={answer} /></>}
+      {similar.length > 0 && <><h4>Similar, not the same</h4><PriceList found={similar} answer={answer} /></>}
+      {!answer.found.length && answer.price && <p><b>No matching prices were found online,</b> so this is a rough guess.</p>}
       {answer.found.some((entry) => entry.converted) && <p className="photo-start-currency">“About” means the listing was in another currency, changed to {answer.currency} at the latest rate.</p>}
       <p className="photo-start-own"><b>Sold in your store:</b> {sold ? `${sold.count} like this, ${sold.low === sold.high ? money(sold.low, answer.currency) : `${money(sold.low, answer.currency)} to ${money(sold.high, answer.currency)}`}` : 'none like this yet'}</p>
     </>

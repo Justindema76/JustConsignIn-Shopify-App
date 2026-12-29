@@ -98,3 +98,7 @@ html .photo-start p.photo-start-currency { margin-top: 10px; font-size: 13px; }
 .cheaper-checks > p { margin: 0; }
 .cheaper-checks .consignment-btn { margin-top: 4px; }
 .cheaper-text { white-space: pre-line; overflow-wrap: anywhere; }
+html .photo-start h4 { margin: 14px 0 0; font: 700 14px/1.3 Montserrat, sans-serif; color: var(--ink); }
+.photo-start h4 + .photo-start-seen { margin-top: 8px; }
+.photo-start-lookalike { align-items: flex-start; margin-top: 12px; line-height: 1.45; }
+.photo-start-lookalike svg { flex: none; margin-top: 1px; }

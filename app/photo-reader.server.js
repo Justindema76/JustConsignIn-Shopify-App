@@ -40,8 +40,9 @@ export const ANSWER_SCHEMA = {
           amount: { type: 'number' },
           currency: string('Three letter code, like USD'),
           sold: { type: 'boolean', description: 'True only if the page says it sold at this price' },
+          same: { type: 'boolean', description: 'True only if it is the same product as in the photos: same design, kind and size as far as anyone can tell. False for something similar' },
         },
-        required: ['site', 'url', 'amount', 'currency', 'sold'],
+        required: ['site', 'url', 'amount', 'currency', 'sold', 'same'],
       },
     },
     sure_enough_to_price: { type: 'boolean', description: 'False when something you cannot see would change the price a lot' },
@@ -60,7 +61,10 @@ const SYSTEM = `You help people who run second-hand and consignment stores. You 
 They use your price to decide what to pay for things and what to charge, so a wrong confident price costs them real money. When something you can't see decides the value (a maker's mark, a label, the fabric, whether it is real), say you are not sure enough and name the photo that would settle it.
 
 How to work:
-- Read every label, stamp and number in the photos first. Search for the exact name and model when you have one.
+- Read every label, stamp and number in the photos first. Search for the exact name and model when you have one. If a barcode number can be read, search for that number.
+- The goal of searching is to find this exact product for sale, not something like it. Search with the few plain words a shopper would type, like: chocolate bar squishy toy Canada. Leave out colours, counts and guesses, which hide the right page. If the first search doesn't bring up the same product, search again with different everyday words for it before settling for anything similar.
+- Look at every result of a search, small shops included, before choosing prices. Compare each one's design, size and details with the photos, and set same to true only when they match.
+- When you found the same product, set the price from those listings only, and don't let similar ones move it. When you found only similar ones, say so in why, and if a label, tag or barcode would settle what it is, ask for that in next_photo.
 - You are told whether the item is new or used, or that the store already has a price. Believe it, whatever the photos suggest.
 - Store already has a price: don't look for prices. Search once for the product itself, then answer with no prices_found, sure_enough_to_price false, both prices 0 and why empty. Ask for another photo only if you can't tell what the item is.
 - Used: search for what the same thing sells for used. Sold prices are the best evidence. Asking prices run high, so lean toward the low end when they are all you have.

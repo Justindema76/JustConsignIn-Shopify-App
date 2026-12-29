@@ -355,7 +355,7 @@ test('Google matches are tidied, and stop before the free photos run out', async
     const client = fakeDb();
     const sent = [];
     const get = async (url, options) => { sent.push([url, options]); return Response.json(GOOGLE_REPLY); };
-    assert.deepEqual(await googleMatch(photo[0], { client, get, month: 'm' }), { guesses: ['keurig k elite'], names: ['Keurig'], pages: ['Keurig K-Elite Coffee Maker'] });
+    assert.deepEqual(await googleMatch(photo[0], { client, get, month: 'm' }), { guesses: ['keurig k elite'], names: ['Keurig'], pages: ['Keurig K-Elite Coffee Maker (x.example)'] });
     assert.equal(sent[0][0].includes('test'), false);
     assert.equal(JSON.parse(sent[0][1].body).requests[0].image.content, 'AAAA');
     client.rows.set('*google|m', GOOGLE_LIMIT);
@@ -414,4 +414,10 @@ test('with a price already, none is looked up or passed on', async () => {
     assert.equal(requests[0].body.tools[0].max_uses, 1);
     assert.match(requests[0].body.messages[0].content[1].text, /already has a price/);
   });
+});
+
+test('the same item comes before lookalikes, and unmarked ones count as lookalikes', () => {
+  const entry = (n, same) => ({ site: `Shop ${n}`, url: `https://shop.example/${n}`, amount: n, currency: 'CAD', sold: false, same });
+  const answer = cleanAnswer({ ...RAW, prices_found: [entry(1, false), entry(2, undefined), entry(3, true)] }, [1, 2, 3].map((n) => `https://shop.example/${n}`), lists);
+  assert.deepEqual(answer.found.map(({ amount, same }) => [amount, same]), [[3, true], [1, false], [2, false]]);
 });

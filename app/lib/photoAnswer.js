@@ -58,6 +58,7 @@ export function cleanAnswer(raw, searchedUrls = [], { categories, conditions }) 
       amount: Number(entry?.amount),
       currency: /^[A-Z]{3}$/.test(entry?.currency) ? entry.currency : 'USD',
       sold: entry?.sold === true,
+      same: entry?.same === true,
     }))
     .filter((entry) => {
       const key = `${pageKey(entry.url)}|${entry.amount}`;
@@ -65,6 +66,7 @@ export function cleanAnswer(raw, searchedUrls = [], { categories, conditions }) 
       seen.add(key);
       return true;
     })
+    .sort((a, b) => b.same - a.same)
     .slice(0, 6);
 
   const ends = [tidyPrice(raw.price_low), tidyPrice(raw.price_high)].sort((a, b) => a - b);
