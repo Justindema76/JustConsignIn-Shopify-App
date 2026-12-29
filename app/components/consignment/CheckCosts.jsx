@@ -6,7 +6,7 @@ const price = (amount) => (amount < 1 ? `${(amount * 100).toFixed(1).replace('.0
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 function Costs({ costs }) {
-  const { average, checks, lowest, highest, last, month, cutOff } = costs;
+  const { average, checks, lowest, highest, last, month, cutOff, google } = costs;
   if (!last) return <p>Nothing yet. The next photo check will show up here.</p>;
   return (
     <>
@@ -22,6 +22,7 @@ function Costs({ costs }) {
         </table>
       )}
       {cutOff > 0 && <p>{count(cutOff, 'check')} this month got cut off and may have cost a bit more than shown.</p>}
+      {google && <p>Google photo matches this month: {google.used} of {google.limit} free ones used. It stops there, so Google never charges you.</p>}
       <p>US dollars, worked out from Claude’s price list. The bill in the Claude Console is the final number.</p>
     </>
   );

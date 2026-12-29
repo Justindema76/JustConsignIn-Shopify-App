@@ -3,7 +3,7 @@
 // when its page was really in the search results.
 
 // Free photo checks a month. After that a store can buy more.
-export const PHOTO_LIMITS = { TIER2: 10, MARKETPLACE: 10 };
+export const PHOTO_LIMITS = { TIER2: 5, MARKETPLACE: 5 };
 
 // Justin's own stores aren't held to a limit.
 export const OWNER_STORES = ['justinnovate-test.myshopify.com'];
@@ -79,7 +79,7 @@ export function cleanAnswer(raw, searchedUrls = [], { categories, conditions }) 
       condition: conditions.includes(raw.condition) ? raw.condition : 'Good',
       size: text(raw.size, 40),
     },
-    text: String(raw.details || '').trim().slice(0, 1500),
+    text: String(raw.details || '').replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, 1500),
     tags: lines(raw.tags, 8).map((tag) => tag.replace(/,/g, '')).join(', '),
     price: priced ? { low: ends[0], middle: tidyPrice((ends[0] + ends[1]) / 2), high: ends[1] } : null,
     why: text(raw.why, 400),

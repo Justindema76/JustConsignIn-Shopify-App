@@ -8,6 +8,7 @@ import { CATEGORIES, CONDITIONS } from '../app/lib/itemFields.js';
 import { ANSWER_SCHEMA, photoReaderOn, readPhotos } from '../app/photo-reader.server.js';
 import { meterPrice, storeLimit } from '../app/photo-packs.server.js';
 import { ratesFor } from '../app/exchange-rates.server.js';
+import { GOOGLE_LIMIT, googleMatch } from '../app/google-photo-match.server.js';
 import { costSummary, replyCost, startBill } from '../app/photo-costs.server.js';
 import { takePhotoCheck } from '../app/photo-usage.server.js';
 
@@ -206,7 +207,7 @@ test('hidden without a key, and only the test store sees it for now', () => {
 
 test("the owner's store has no limit and doesn't use up the shared one", async () => {
   assert.equal(photoLimit(null, 'justinnovate-test.myshopify.com'), NO_LIMIT);
-  assert.equal(photoLimit('TIER2', 'another-store.myshopify.com'), 10);
+  assert.equal(photoLimit('TIER2', 'another-store.myshopify.com'), 5);
   process.env.PHOTO_CHECKS_PER_MONTH = '0';
   try {
     const client = fakeDb();
@@ -261,9 +262,9 @@ test('extra checks only sell at one plain price from the plan', () => {
 
 test("the owner's store acts like a customer's only while it's on the test plan", async () => {
   const on = (name) => ({ graphql: async () => Response.json({ data: { currentAppInstallation: { activeSubscriptions: [{ id: '1', name, status: 'ACTIVE' }] } } }) });
-  assert.equal(await storeLimit(on('Shopify Test'), 'justinnovate-test.myshopify.com'), 10);
+  assert.equal(await storeLimit(on('Shopify Test'), 'justinnovate-test.myshopify.com'), 5);
   assert.equal(await storeLimit(on('Beta Tester'), 'justinnovate-test.myshopify.com'), NO_LIMIT);
-  assert.equal(await storeLimit(on('Growth'), 'growth-store.myshopify.com'), 10);
+  assert.equal(await storeLimit(on('Growth'), 'growth-store.myshopify.com'), 5);
   assert.equal(await storeLimit(on('Free'), 'free-store.myshopify.com'), 0);
 });
 
@@ -332,5 +333,49 @@ test('exchange rates are kept, and a failure falls back to the last ones', async
     assert.deepEqual(await ratesFor('CAD', { get: good, now: 1000 }), { USD: 0.7 });
     assert.equal(calls, 1);
     assert.deepEqual(await ratesFor('CAD', { get: bad, now: 9e9 }), { USD: 0.7 });
+  });
+});
+
+const GOOGLE_REPLY = { responses: [{ webDetection: {
+  bestGuessLabels: [{ label: 'keurig k elite' }],
+  webEntities: [{ description: 'Keurig' }, { score: 0.2 }],
+  pagesWithMatchingImages: [{ url: 'https://x.example', pageTitle: '<b>Keurig</b> K-Elite\nCoffee Maker' }],
+} }] };
+async function withGoogle(run) {
+  process.env.GOOGLE_VISION_KEY = 'test';
+  try { return await run(); } finally { delete process.env.GOOGLE_VISION_KEY; }
+}
+
+test('Google is skipped without a key', async () => {
+  assert.equal(await googleMatch(photo[0], { client: fakeDb(), get: () => assert.fail('asked') }), null);
+});
+
+test('Google matches are tidied, and stop before the free photos run out', async () => {
+  await withGoogle(async () => {
+    const client = fakeDb();
+    const sent = [];
+    const get = async (url, options) => { sent.push([url, options]); return Response.json(GOOGLE_REPLY); };
+    assert.deepEqual(await googleMatch(photo[0], { client, get, month: 'm' }), { guesses: ['keurig k elite'], names: ['Keurig'], pages: ['Keurig K-Elite Coffee Maker'] });
+    assert.equal(sent[0][0].includes('test'), false);
+    assert.equal(JSON.parse(sent[0][1].body).requests[0].image.content, 'AAAA');
+    client.rows.set('*google|m', GOOGLE_LIMIT);
+    assert.equal(await googleMatch(photo[0], { client, get, month: 'm' }), null);
+    assert.equal(sent.length, 1);
+  });
+});
+
+test('trouble at Google never stops a check', async () => {
+  await withGoogle(() => quiet(async () => {
+    const ways = [async () => { throw new Error('down'); }, async () => Response.json({ error: { message: 'no' } }, { status: 403 }), async () => Response.json({ responses: [{ error: { message: 'bad' } }] }), async () => Response.json({ responses: [{}] })];
+    for (const get of ways) assert.equal(await googleMatch(photo[0], { client: fakeDb(), get, month: 'm' }), null);
+  }));
+});
+
+test('what Google found is passed on as a clue, and descriptions keep their lines', async () => {
+  const details = 'A coffee maker.\n\n\n\n\u2022 Five cup sizes\n\u2022 Iced button';
+  await withService([{ stop: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ ...RAW, details }) }] }], async (client, requests) => {
+    const answer = await readPhotos(photo, { google: { guesses: ['keurig k elite'], names: [], pages: ['Keurig'] } }, { client });
+    assert.match(requests[0].body.messages[0].content[1].text, /Best guess: keurig k elite\nPages showing/);
+    assert.equal(answer.text, 'A coffee maker.\n\n\u2022 Five cup sizes\n\u2022 Iced button');
   });
 });

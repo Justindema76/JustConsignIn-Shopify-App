@@ -3,6 +3,7 @@ import { authenticate } from '../shopify.server';
 import { NO_LIMIT, OWNER_STORES } from '../lib/photoAnswer';
 import { startBill } from '../photo-costs.server';
 import { ratesFor } from '../exchange-rates.server';
+import { googleMatch } from '../google-photo-match.server';
 import { photoReaderOn, readPhotos } from '../photo-reader.server';
 import { packsOn, settlePacks, storeLimit } from '../photo-packs.server';
 import { photoChecksUsed, photoCreditsLeft, takePhotoCheck } from '../photo-usage.server';
@@ -68,7 +69,8 @@ export async function action({ request }) {
   }
   const bill = startBill({ shop: session.shop, photos: photos.length });
   try {
-    const answer = await readPhotos(photos, { ...store, rates }, { onReply: bill.add });
+    const google = await googleMatch(photos[0]);
+    const answer = await readPhotos(photos, { ...store, rates, google }, { onReply: bill.add });
     const cost = OWNER_STORES.includes(session.shop) ? bill.total() : undefined;
     return Response.json({ answer, cost, limit, ...(await checksLeft(session.shop, limit)) });
   } catch (error) {

@@ -18,7 +18,7 @@ export async function photoChecksUsed(shop, { client = db, month = monthKey() } 
 
 // Adds one only while there's room, in a single step, so two people tapping
 // at once can't both take the last one.
-async function takeOne(client, shop, month, limit) {
+export async function takeOne(client, shop, month, limit) {
   await client.photoUsage.createMany({ data: [{ shop, month }], skipDuplicates: true });
   const { count } = await client.photoUsage.updateMany({
     where: { shop, month, used: { lt: limit } },
