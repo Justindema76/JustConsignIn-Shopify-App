@@ -95,10 +95,7 @@ export default function App() {
 
 
   return (
-    <AppProvider
-      embedded
-      apiKey={apiKey}
-    >
+    <AppProvider apiKey={apiKey}>
 
       <s-app-nav>
         {/* Home is hidden in Shopify's sidebar; it stops every /app page from lighting up Approve. */}
