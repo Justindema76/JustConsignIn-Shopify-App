@@ -22,6 +22,12 @@ async function ask(url, options) {
   if (!response.ok) throw Object.assign(new Error(payload.error || 'Something went wrong. Try again.'), { answered: Boolean(payload.error) });
   return payload;
 }
+// Checks saved for later.
+const saved = (method, body) => ask('/api/saved-checks', { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+export const savedChecks = async () => (await ask('/api/saved-checks')).checks;
+export const changeSavedCheck = (id, change) => saved('POST', { id, ...change });
+export const removeSavedCheck = (id) => saved('DELETE', { id });
+
 export const photoCosts = () => ask('/api/photo-costs');
 export const photoPacks = () => ask('/api/photo-packs');
 // The same id is sent again on a retry, so pressing twice can't charge twice.
@@ -68,19 +74,45 @@ export async function openPhoto(source) {
   try {
     const image = await openImage(url);
     const [small, large] = await Promise.all([shrink(image, 1500), shrink(image, 2400)]);
-    return { url, inListing, small, large: new File([large], 'item-photo.jpg', { type: 'image/jpeg' }) };
+    return { url, inListing, small, ...(inListing && source.id && { saved: Promise.resolve({ id: source.id, url: source.url }) }), large: new File([large], 'item-photo.jpg', { type: 'image/jpeg' }) };
   } catch (error) {
     URL.revokeObjectURL(url);
     throw error;
   }
 }
 
+// A photo from a saved check only gets fetched when it has to be read again.
+export async function readyToRead(photo) {
+  if (photo.small) return;
+  const url = URL.createObjectURL(await fromListing(photo));
+  try {
+    photo.small = await shrink(await openImage(url), 1500);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+// The photo's copy in Shopify. Saved once, however many places need it.
+export async function savedPhoto(photo, title) {
+  photo.saved ||= uploadImage(photo.large, title);
+  try {
+    return await photo.saved;
+  } catch (error) {
+    photo.saved = null;
+    throw error;
+  }
+}
+
+// details: what they know that a photo can't show.
+// saved: the saved check this replaces.
 // state: used, new, or priced when the store already has a price for it.
 // reader: the owner can ask for a cheaper model.
-export async function checkPhotos(photos, { state = 'used', reader = '' } = {}) {
+export async function checkPhotos(photos, { state = 'used', reader = '', details = '', saved: id = '' } = {}) {
   const body = new FormData();
   body.append('state', state);
   if (reader) body.append('reader', reader);
+  if (details.trim()) body.append('details', details.trim());
+  if (id) body.append('saved', id);
   photos.forEach((photo) => body.append('photo', photo.small, 'photo.jpg'));
   let response;
   try {
@@ -105,13 +137,10 @@ export async function addPhotosToListing(chosen, title, setForm) {
   const results = await Promise.all(photos.map(async (photo) => {
     const { url } = photo;
     try {
-      // Kept on the photo, so adding a second one doesn't save the first again.
-      photo.saved ||= uploadImage(photo.large, title);
-      const saved = await photo.saved;
-      setMedia((media) => media.map((entry) => (entry.clientKey === url ? { ...saved, clientKey: url } : entry)));
+      const copy = await savedPhoto(photo, title);
+      setMedia((media) => media.map((entry) => (entry.clientKey === url ? { alt: title, ...copy, clientKey: url } : entry)));
       return true;
     } catch {
-      photo.saved = null;
       setMedia((media) => media.filter((entry) => entry.clientKey !== url));
       return false;
     }

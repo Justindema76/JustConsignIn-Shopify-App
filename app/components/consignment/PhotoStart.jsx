@@ -4,6 +4,8 @@ import { Camera, Check, ImagePlus, RotateCcw, Sparkles, TriangleAlert } from 'lu
 import { soldLikeThis } from '../../lib/photoAnswer';
 import CheckCosts from './CheckCosts';
 import CheaperChecks from './CheaperChecks';
+import { ItemDetails, MoreDetails, SavedNote } from './ItemDetails';
+import SavedChecks from './SavedChecks';
 import { PhotoButton, PhotoButtons, PhotoPicked, PhotoReading, PhotoSources, InCurrency, money } from './PhotoParts';
 import { usePhotoCheck } from './usePhotoCheck';
 
@@ -41,6 +43,7 @@ export default function PhotoStart({ usage, onUsed, items, price, onFill, onKeep
             {kept > 0 && <p className="photo-start-kept" role="status"><Check size={18} />{kept === 1 ? 'Photo added' : `${kept} photos added`} to the listing. Fill in the form below.</p>}
             {check.opening && <p role="status">Getting your photo ready…</p>}
             <PhotoButtons check={check} usage={usage} onUsed={onUsed} />
+            <SavedChecks folded onOpen={check.openSaved} />
           </>
         )}
 
@@ -52,6 +55,7 @@ export default function PhotoStart({ usage, onUsed, items, price, onFill, onKeep
             title={`What do you want to do with ${one ? 'this photo' : 'these photos'}?`}
             text={answer ? 'Reading them together can give a better answer.' : !added ? 'We’ll write the listing, and find a price if you need one.' : 'We’ll write the listing, and find a price if you need one. Or add it to the listing and fill in the form yourself.'}
             actions={ACTIONS}
+            details={<ItemDetails check={check} />}
           >
             {!answer && added > 0 && <button type="button" className="consignment-btn secondary" onClick={() => { onKeep(photos); setKept(added); check.reset(); }}><ImagePlus size={18} />Just use the {one ? 'photo' : 'photos'}</button>}
           </PhotoPicked>
@@ -62,11 +66,12 @@ export default function PhotoStart({ usage, onUsed, items, price, onFill, onKeep
         {stage === 'done' && (
           <>
             <div className="photo-start-result">
-              <div className="photo-start-shot"><img src={photos[0].url} alt={answer.item.description} /></div>
+              <div className="photo-start-shot">{photos[0] && <img src={photos[0].url} alt={answer.item.description} />}</div>
               <div className="photo-start-found">
                 <span className="photo-start-tag"><Sparkles size={13} />Filled in from your photo</span>
                 <h2>{answer.item.description}</h2>
                 <button type="button" className="photo-start-again" onClick={() => { check.reset(); setKept(0); onClear(); }}><RotateCcw size={14} />Start over</button>
+                <SavedNote check={check} />
               </div>
             </div>
             {check.error && <p className="photo-start-error" role="alert">{check.error}</p>}
@@ -106,11 +111,12 @@ export default function PhotoStart({ usage, onUsed, items, price, onFill, onKeep
                 </div>
               )}
             </div>
+            <MoreDetails check={check} usage={usage} />
             <p className="photo-start-next">{answer.price || Number(price) > 0 ? 'Everything below is filled in. Change anything you like, then save.' : 'The rest is filled in below. Add a price, check it, then save.'}</p>
           </>
         )}
       </section>
-      {usage.owner && (stage === 'start' || stage === 'done') && <CheckCosts key={stage} latest={stage === 'done' ? usage.cost : null}>{stage === 'done' && <CheaperChecks photos={photos} state={answer.noPrice ? 'priced' : answer.isNew ? 'new' : 'used'} />}</CheckCosts>}
+      {usage.owner && (stage === 'start' || stage === 'done') && <CheckCosts key={stage} latest={stage === 'done' ? usage.cost : null}>{stage === 'done' && photos.length > 0 && <CheaperChecks photos={photos} state={answer.noPrice ? 'priced' : answer.isNew ? 'new' : 'used'} details={check.details} />}</CheckCosts>}
     </>
   );
 }

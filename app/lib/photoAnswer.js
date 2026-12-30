@@ -107,6 +107,7 @@ export function cleanAnswer(raw, searchedUrls = [], { categories, conditions }) 
     why: text(raw.why, 400),
     nextPhoto: text(raw.next_photo, 60),
     found,
+    questions: lines(raw.questions, 3),
     checks: lines(raw.check_before_listing, 4),
     buyChecks: lines(raw.check_before_buying, 4),
   };

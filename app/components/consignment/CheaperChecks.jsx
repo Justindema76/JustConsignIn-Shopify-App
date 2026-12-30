@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types */
 import { useState } from 'react';
-import { checkPhotos } from '../../lib/photoCheck';
+import { checkPhotos, readyToRead } from '../../lib/photoCheck';
 import { price } from './CheckCosts';
 import { money } from './PhotoParts';
 
@@ -9,13 +9,14 @@ const READERS = [['cheaper', 'Middle one'], ['cheapest', 'Cheapest one']];
 // Owner's store only: the same photos read by the cheaper models, to see
 // whether their answers are good enough to switch to. Nothing in the form
 // changes.
-export default function CheaperChecks({ photos, state }) {
+export default function CheaperChecks({ photos, state, details = '' }) {
   const [tries, setTries] = useState({});
   const set = (reader, value) => setTries((current) => ({ ...current, [reader]: value }));
   async function run(reader) {
     set(reader, { busy: true });
     try {
-      const { answer, cost } = await checkPhotos(photos, { state, reader });
+      await Promise.all(photos.map(readyToRead));
+      const { answer, cost } = await checkPhotos(photos, { state, reader, details });
       set(reader, { answer, cost });
     } catch (problem) {
       set(reader, { error: problem.message });

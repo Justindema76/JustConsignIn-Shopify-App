@@ -137,7 +137,7 @@ export default function ShopifyProductScreen({
 
           {bought && (
             <section className="photo-start bought-strip">
-              <div className="photo-start-shot"><img src={bought.photos[0].url} alt="" /></div>
+              {bought.photos[0] && <div className="photo-start-shot"><img src={bought.photos[0].url} alt="" /></div>}
               <div>
                 <h2>Your listing is filled in</h2>
                 {bought.cost !== null && price > 0

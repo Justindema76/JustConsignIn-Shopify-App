@@ -21,7 +21,7 @@ const RAW = {
     { site: 'eBay', url: 'https://www.ebay.com/itm/1?x=2', amount: 16.87, currency: 'USD', sold: true },
     { site: 'Etsy', url: 'https://made-up.example/9', amount: 99, currency: 'USD', sold: false },
   ],
-  sure_enough_to_price: true, price_low: 20, price_high: 40, why: 'Same model.', next_photo: '', check_before_listing: ['Does it work?'], check_before_buying: ['Press the shutter.'],
+  sure_enough_to_price: true, price_low: 20, price_high: 40, why: 'Same model.', next_photo: '', questions: ['Is it brass?'], check_before_listing: ['Does it work?'], check_before_buying: ['Press the shutter.'],
 };
 
 test('a price only counts when its page was in the search results', () => {
@@ -517,4 +517,20 @@ test('a pack bills its price and adds its credits, once', async () => {
   assert.deepEqual(billed, [22]);
   assert.equal(credit.left, 50);
   await assert.rejects(buyPack({ id: 'two', shop: 'a', shopId: 'x', credits: 7 }, { client }));
+});
+
+test('what the person says is passed on, and a second look builds on the first', async () => {
+  await withService([{ stop: 'end_turn', content: [{ type: 'text', text: JSON.stringify(RAW) }] }], async (client, requests) => {
+    const words = (n) => requests[n].body.messages[0].content[1].text;
+    const plain = await readPhotos(photo, {}, { client });
+    assert.deepEqual([plain.questions, plain.found], [['Is it brass?'], []]);
+    assert.doesNotMatch(words(0), /says about it|checked this item before/);
+    const before = { ...plain, found: [{ site: 'eBay', url: 'https://www.ebay.com/itm/1', amount: 16.87, currency: 'USD', same: true }] };
+    const again = await readPhotos(photo, { details: 'A magnet does not stick', before }, { client });
+    assert.match(words(1), /says about it: A magnet does not stick/);
+    assert.match(words(1), /checked this item before[\s\S]*20 to 40 USD[\s\S]*eBay 16\.87 USD \(same item\)/);
+    assert.equal(requests[1].body.tools[0].max_uses, 2);
+    assert.equal(again.found.length, 1);
+    assert.deepEqual(requests[1].body.cache_control, { type: 'ephemeral' });
+  });
 });

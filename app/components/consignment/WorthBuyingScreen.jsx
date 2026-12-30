@@ -5,6 +5,8 @@ import { FULL_CREDIT, buyVerdict, soldLikeThis } from '../../lib/photoAnswer';
 import CheckCosts from './CheckCosts';
 import Header from './Header';
 import CheaperChecks from './CheaperChecks';
+import { ItemDetails, MoreDetails, SavedNote } from './ItemDetails';
+import SavedChecks from './SavedChecks';
 import { PhotoButton, PhotoButtons, PhotoPicked, PhotoReading, PhotoSources, InCurrency, money, moneySign } from './PhotoParts';
 import { usePhotoCheck } from './usePhotoCheck';
 
@@ -41,6 +43,7 @@ export default function WorthBuyingScreen({ usage, onUsed, items, onBack, onBoug
                 <div><h2>Take a picture before you pay</h2><p>See what it is, what it’s likely to sell for, and the most you should pay for it.</p></div>
               </div>
               <PhotoButtons check={check} usage={usage} onUsed={onUsed} needs={FULL_CREDIT} />
+              <SavedChecks onOpen={(saved) => { check.openSaved(saved); setCost(saved.asking ?? ''); window.scrollTo(0, 0); }} />
             </>
           )}
 
@@ -52,6 +55,7 @@ export default function WorthBuyingScreen({ usage, onUsed, items, onBack, onBoug
               title={photos.length === 1 ? 'Check this photo?' : 'Check these photos?'}
               text="Say if it’s new or used. You’ll see what it is, what it’s likely to sell for, and the most to pay."
               actions={[['used', 'It’s used, check it'], ['new', 'It’s new, check it']]}
+              details={<ItemDetails check={check} />}
             />
           )}
 
@@ -60,10 +64,11 @@ export default function WorthBuyingScreen({ usage, onUsed, items, onBack, onBoug
           {stage === 'done' && (
             <>
               <div className="photo-start-result">
-                <div className="photo-start-shot"><img src={photos[0].url} alt={answer.item.description} /></div>
+                <div className="photo-start-shot">{photos[0] && <img src={photos[0].url} alt={answer.item.description} />}</div>
                 <div className="photo-start-found">
                   <h2>{answer.item.description}</h2>
                   <button type="button" className="photo-start-again" onClick={() => { check.reset(); setCost(''); }}><RotateCcw size={14} />Check something else</button>
+                  <SavedNote check={check} />
                 </div>
               </div>
               {check.error && <p className="photo-start-error" role="alert">{check.error}</p>}
@@ -77,16 +82,17 @@ export default function WorthBuyingScreen({ usage, onUsed, items, onBack, onBoug
                   <InCurrency code={answer.currency} />
                   <label className="worth-cost" htmlFor="worth-cost">
                     <span>What are they asking?</span>
-                    <span className="worth-money"><b>{moneySign(answer.currency)}</b><input id="worth-cost" type="number" inputMode="decimal" min="0" step="0.01" value={cost} onChange={(event) => setCost(event.target.value)} /></span>
+                    <span className="worth-money"><b>{moneySign(answer.currency)}</b><input id="worth-cost" type="number" inputMode="decimal" min="0" step="0.01" value={cost} onChange={(event) => setCost(event.target.value)} onBlur={() => check.setAsking(cost)} /></span>
                   </label>
                   {verdict.tone !== 'none' && <Verdict price={price} cost={cost} verdict={verdict} dollars={dollars} />}
                 </>
               ) : (
-                <div className="worth-answer maybe"><TriangleAlert size={26} /><div><strong>Not sure enough to say</strong><p>{answer.why}</p></div></div>
+                <div className="worth-answer maybe"><TriangleAlert size={26} /><div><strong>{answer.noPrice ? 'No price was looked up' : 'Not sure enough to say'}</strong><p>{answer.noPrice ? 'This was only checked to write a listing.' : answer.why}</p></div></div>
               )}
               {(!price || answer.nextPhoto) && !check.full && usage.left + (usage.extra || 0) > 0 && (
                 <PhotoButton onFiles={check.add} className={`worth-bought ${price ? 'secondary' : ''}`}><Camera size={18} />{answer.nextPhoto || 'Add another photo'}</PhotoButton>
               )}
+              <MoreDetails check={check} usage={usage} />
               <button type="button" className={`consignment-btn worth-bought ${price ? '' : 'secondary'}`} disabled={Boolean(price) && verdict.tone === 'none'} onClick={() => onBought({ answer, photos, cost: cost === '' ? null : Number(cost) })}><ShoppingBag size={18} />I bought it, list it</button>
 
               {answer.buyChecks.length > 0 && <div className="photo-start-box worth-box"><h3>Before you pay</h3><ul className="photo-start-checks">{answer.buyChecks.map((line) => <li key={line}>{line}</li>)}</ul></div>}
@@ -100,7 +106,7 @@ export default function WorthBuyingScreen({ usage, onUsed, items, onBack, onBoug
             </>
           )}
         </section>
-        {usage.owner && (stage === 'start' || stage === 'done') && <CheckCosts key={stage} className="worth" latest={stage === 'done' ? usage.cost : null}>{stage === 'done' && <CheaperChecks photos={photos} state={answer.isNew ? 'new' : 'used'} />}</CheckCosts>}
+        {usage.owner && (stage === 'start' || stage === 'done') && <CheckCosts key={stage} className="worth" latest={stage === 'done' ? usage.cost : null}>{stage === 'done' && photos.length > 0 && <CheaperChecks photos={photos} state={answer.isNew ? 'new' : 'used'} details={check.details} />}</CheckCosts>}
       </div>
     </>
   );

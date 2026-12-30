@@ -6,6 +6,7 @@ import { ratesFor } from '../exchange-rates.server';
 import { googleMatch } from '../google-photo-match.server';
 import { READERS, STATES, photoReaderOn, readPhotos } from '../photo-reader.server';
 import { packsOn, settlePacks, storeLimit } from '../photo-packs.server';
+import { cleanDetails, findCheck, saveCheck } from '../saved-checks.server';
 import { photoFreeUsed, photoCreditsLeft, takePhotoCheck } from '../photo-usage.server';
 
 const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -58,6 +59,8 @@ export async function action({ request }) {
   const state = Object.hasOwn(STATES, said) ? said : 'used';
   const asked = String(body.get('reader') || '');
   const reader = OWNER_STORES.includes(session.shop) && Object.hasOwn(READERS, asked) ? asked : 'best';
+  const details = cleanDetails(body.get('details'));
+  const before = await Promise.resolve(findCheck(session.shop, body.get('saved'))).catch(() => null);
   const store = await storeDetails(admin);
   const rates = await ratesFor(store.currency || 'USD');
   const photos = await Promise.all(files.map(async (file) => ({
@@ -74,11 +77,13 @@ export async function action({ request }) {
   const bill = startBill({ shop: session.shop, photos: photos.length, model: READERS[reader] });
   try {
     const google = await googleMatch(photos[0]);
-    const answer = await readPhotos(photos, { ...store, rates, google, state, reader }, { onReply: bill.add });
+    const answer = await readPhotos(photos, { ...store, rates, google, state, reader, details, before: before?.answer }, { onReply: bill.add });
     const over = creditsFor(state) - creditsUsed(state, answer);
     if (over) await check.refund({ wasRead: true, amount: over }).catch((error) => console.error('Credit not given back', error?.message));
+    // The owner's tries of cheaper models are only for comparing.
+    const savedId = answer.isItem && reader === 'best' ? await saveCheck(session.shop, { id: before?.id, answer, state, details }) : '';
     const cost = OWNER_STORES.includes(session.shop) ? bill.total() : undefined;
-    return Response.json({ answer, cost, limit, ...(await checksLeft(session.shop, limit)) });
+    return Response.json({ answer, savedId, cost, limit, ...(await checksLeft(session.shop, limit)) });
   } catch (error) {
     await check.refund({ wasRead: error.wasRead !== false }).catch(() => {});
     return fail(error.message || 'Something went wrong reading the photo. Try again.', 502);

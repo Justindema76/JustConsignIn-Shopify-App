@@ -68,7 +68,7 @@ export function PhotoButtons({ check, usage, onUsed, needs = WRITE_CREDIT }) {
 
 // The photo is in, and nothing has been read yet. They choose what happens.
 // actions: [what they're saying about it, the button for that].
-export function PhotoPicked({ check, usage, onUsed, title, text, actions, children }) {
+export function PhotoPicked({ check, usage, onUsed, title, text, actions, details = null, children }) {
   const { photos, error } = check;
   const left = creditsLeft(usage);
   const needs = Math.min(...actions.map(([state]) => creditsFor(state)));
@@ -80,6 +80,7 @@ export function PhotoPicked({ check, usage, onUsed, title, text, actions, childr
       <div className="photo-start-picked">
         {photos.map((photo, i) => <img key={photo.url} src={photo.url} alt={`Number ${i + 1} you picked`} />)}
       </div>
+      {!none && details}
       {error && <p className="photo-start-error" role="alert">{error}</p>}
       <div className="photo-start-buttons">
         {!none && actions.map(([state, label]) => <button key={state} type="button" className="consignment-btn" disabled={left < creditsFor(state)} onClick={() => check.read(state)}><Sparkles size={18} /><span>{label}{!usage.unlimited && <small className="photo-start-uses">{credits(creditsFor(state))}</small>}</span></button>)}

@@ -63,7 +63,7 @@ model BufferOAuthState {
 }
 
 // Photo checks each store used in a month ("2026-12"). The row for "*" counts
-// every store together. Photos and answers are never stored.
+// every store together.
 model PhotoUsage {
   shop  String
   month String
@@ -103,4 +103,20 @@ model PhotoCost {
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+}
+
+// Photo checks a store can open again later. The photos themselves are in the
+// store's own Shopify files; this only has their addresses.
+model SavedCheck {
+  id        String   @id @default(cuid())
+  shop      String
+  answer    Json
+  state     String
+  details   String   @default("")
+  photos    Json     @default("[]")
+  asking    Float?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([shop, updatedAt])
 }
