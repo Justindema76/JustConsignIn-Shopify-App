@@ -204,7 +204,9 @@ const CANCEL_SUBSCRIPTION_MUTATION = `#graphql
  *   'Beta Tester' -> TIER2 (private, $0, full access)
  * If a plan is renamed in the Partner Dashboard, update this map.
  */
-const TEST_PLAN = 'Shopify Test';
+// Shopify sends a plan's display name, which is 'Test plan'. Its name on
+// invoices is 'Shopify Test', so that works too.
+const TEST_PLANS = ['Test plan', 'Shopify Test'];
 const SUBSCRIPTION_NAME_TO_PLAN = {
   // Stores from before the hosted pricing page keep everything.
   [PLANS.TIER1.name]: 'TIER1',
@@ -216,7 +218,7 @@ const SUBSCRIPTION_NAME_TO_PLAN = {
   Marketplace: 'MARKETPLACE',
   'Founding store': 'MARKETPLACE',
   // Shopify's own $0 plan for trying out charges. Only stores added to it see it.
-  [TEST_PLAN]: 'MARKETPLACE',
+  ...Object.fromEntries(TEST_PLANS.map((name) => [name, 'MARKETPLACE'])),
 };
 
 function planKeyFromSubscriptionName(name) {
@@ -225,7 +227,7 @@ function planKeyFromSubscriptionName(name) {
 
 
 export async function onTestPlan(admin) {
-  return (await getActiveSubscription(admin))?.name === TEST_PLAN;
+  return TEST_PLANS.includes((await getActiveSubscription(admin))?.name);
 }
 
 
