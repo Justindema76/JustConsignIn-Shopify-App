@@ -4,12 +4,14 @@ import { CircleCheck, Plus } from 'lucide-react';
 import { buyPhotoPack, photoPacks } from '../../lib/photoCheck';
 
 const cost = (amount) => `$${amount.toFixed(2)}`;
+// How much less each credit costs than in the smallest pack, in percent.
+const saving = (pack, smallest) => (smallest.price > 0 ? Math.round((1 - (pack.price / pack.credits) / (smallest.price / smallest.credits)) * 100) : 0);
 
-// Buy more photo checks. The price comes from the store's Shopify plan.
-export default function BuyChecks({ open: startOpen, onBought }) {
+// Buy more photo credits. The price comes from the store's Shopify plan.
+export default function BuyCredits({ open: startOpen, onBought }) {
   const [open, setOpen] = useState(startOpen);
   const [offer, setOffer] = useState(null);
-  const [checks, setChecks] = useState(25);
+  const [credits, setCredits] = useState(10);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState('');
@@ -28,15 +30,15 @@ export default function BuyChecks({ open: startOpen, onBought }) {
     setBusy(true);
     setError('');
     // A new id for each choice; the same one if this has to be sent again.
-    if (order.current?.checks !== checks) order.current = { id: crypto.randomUUID(), checks };
+    if (order.current?.credits !== credits) order.current = { id: crypto.randomUUID(), credits };
     try {
-      const result = await buyPhotoPack(order.current.id, checks);
+      const result = await buyPhotoPack(order.current.id, credits);
       if (result.status !== 'done') {
-        setDone('Shopify hasn’t confirmed this yet. Don’t buy again. Come back to this page in a few minutes and your checks will be here.');
+        setDone('Shopify hasn’t confirmed this yet. Don’t buy again. Come back to this page in a few minutes and your credits will be here.');
         return;
       }
       order.current = null;
-      setDone(`${checks} photo checks added.`);
+      setDone(`${credits} credits added.`);
       setOpen(false);
       onBought?.({ extra: result.extra });
     } catch (problem) {
@@ -48,12 +50,13 @@ export default function BuyChecks({ open: startOpen, onBought }) {
     }
   }
 
-  if (done) return <p className="buy-checks-done" role="status"><CircleCheck size={18} />{done}</p>;
-  if (!open) return <button type="button" className="photo-start-again" onClick={() => setOpen(true)}><Plus size={16} />Buy more photo checks</button>;
-  const chosen = offer?.packs.find((pack) => pack.checks === checks);
+  if (done) return <p className="buy-credits-done" role="status"><CircleCheck size={18} />{done}</p>;
+  if (!open) return <button type="button" className="photo-start-again" onClick={() => setOpen(true)}><Plus size={16} />Buy more credits</button>;
+  const chosen = offer?.packs.find((pack) => pack.credits === credits);
   return (
-    <div className="photo-start-box buy-checks">
-      <h3>Buy more photo checks</h3>
+    <div className="photo-start-box buy-credits">
+      <h3>Buy more credits</h3>
+      <p>A photo with a price takes 1 credit. Just writing the listing takes ½.</p>
       {error && <p className="photo-start-error" role="alert">{error}</p>}
       {!offer && !error && <p role="status">Getting the price…</p>}
       {!offer && error && <button type="button" className="consignment-btn secondary" onClick={retry}>Try again</button>}
@@ -66,15 +69,15 @@ export default function BuyChecks({ open: startOpen, onBought }) {
       )}
       {offer?.state === 'ready' && (
         <>
-          <div className="photo-start-prices" role="group" aria-label="How many to buy">
+          <div className="photo-start-prices buy-credits-packs" role="group" aria-label="How many to buy">
             {offer.packs.map((pack) => (
-              <button key={pack.checks} type="button" className={pack.checks === checks ? 'on' : ''} aria-pressed={pack.checks === checks} disabled={busy} onClick={() => setChecks(pack.checks)}>
-                <span>{pack.checks} checks</span><strong>{cost(pack.price)}</strong>
+              <button key={pack.credits} type="button" className={pack.credits === credits ? 'on' : ''} aria-pressed={pack.credits === credits} disabled={busy} onClick={() => setCredits(pack.credits)}>
+                <span>{pack.credits} credits</span><strong>{cost(pack.price)}</strong><small>{saving(pack, offer.packs[0]) ? `Save ${saving(pack, offer.packs[0])}%` : pack.price > 0 && `${cost(pack.price / pack.credits)} each`}</small>
               </button>
             ))}
           </div>
-          <button type="button" className="consignment-btn buy-checks-go" disabled={busy} onClick={buy}>{busy ? 'Adding…' : `Buy ${checks} for ${cost(chosen.price)} USD`}</button>
-          <p>{offer.testStore ? 'This is a test store, so Shopify won’t charge it.' : 'This goes on your next Shopify bill.'} Checks you buy don’t run out at the end of the month.</p>
+          <button type="button" className="consignment-btn buy-credits-go" disabled={busy} onClick={buy}>{busy ? 'Adding…' : `Buy ${credits} for ${cost(chosen.price)} USD`}</button>
+          <p>{offer.testStore ? 'This is a test store, so Shopify won’t charge it.' : 'This goes on your next Shopify bill.'} Credits you buy don’t run out at the end of the month.</p>
         </>
       )}
     </div>

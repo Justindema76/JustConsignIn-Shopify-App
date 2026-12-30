@@ -1,7 +1,8 @@
 /* eslint-disable react/prop-types */
 import { useEffect, useRef, useState } from 'react';
 import { Camera, Check, ExternalLink, ImagePlus, Sparkles, TriangleAlert } from 'lucide-react';
-import BuyChecks from './BuyChecks';
+import { WRITE_CREDIT, creditCount, credits, creditsFor } from '../../lib/photoAnswer';
+import BuyCredits from './BuyCredits';
 import './photo-start.css';
 
 // $27, not $27.00, with the sign the store's own currency uses.
@@ -34,24 +35,33 @@ export function PhotoButton({ onFiles, camera = false, multiple = false, classNa
   );
 }
 
-export function PhotoButtons({ check, usage, onUsed }) {
+const creditsLeft = (usage) => usage.left + (usage.extra || 0);
+
+function notEnough(usage, needs) {
+  const left = creditsLeft(usage);
+  if (left > 0) return `This takes ${credits(needs)} and you have ${creditCount(left)} left. Your free ones start over on the 1st.`;
+  return `You’ve used all ${usage.limit} free credits this month. They start over on the 1st.`;
+}
+
+// needs: the least a photo can cost on this page.
+export function PhotoButtons({ check, usage, onUsed, needs = WRITE_CREDIT }) {
   const extra = usage.extra || 0;
-  const none = usage.left + extra <= 0;
+  const none = creditsLeft(usage) < needs;
   return (
     <>
       {check.error && <p className="photo-start-error" role="alert">{check.error}</p>}
       {none ? (
-        <p className="photo-start-left">You’ve used all {usage.limit} free photo checks this month. They start over on the 1st.</p>
+        <p className="photo-start-left">{notEnough(usage, needs)}</p>
       ) : (
         <>
           <div className="photo-start-buttons">
             <PhotoButton camera onFiles={check.fresh}><Camera size={18} />Take a photo</PhotoButton>
             <PhotoButton multiple onFiles={check.fresh} className="secondary"><ImagePlus size={18} />Choose photos</PhotoButton>
           </div>
-          <p className="photo-start-left">{usage.unlimited ? 'No monthly limit on your store.' : `${usage.left} of ${usage.limit} free photo checks left this month${extra ? `, plus ${extra} you bought` : ''}.`} Up to 4 photos picked together count as one.</p>
+          <p className="photo-start-left">{usage.unlimited ? 'No monthly limit on your store.' : `${creditCount(usage.left)} of ${usage.limit} free credits left this month${extra ? `, plus ${creditCount(extra)} you bought` : ''}.`} Up to 4 photos picked together count as one.</p>
         </>
       )}
-      {usage.canBuy && <BuyChecks open={none} onBought={onUsed} />}
+      {usage.canBuy && <BuyCredits open={none} onBought={onUsed} />}
     </>
   );
 }
@@ -60,7 +70,9 @@ export function PhotoButtons({ check, usage, onUsed }) {
 // actions: [what they're saying about it, the button for that].
 export function PhotoPicked({ check, usage, onUsed, title, text, actions, children }) {
   const { photos, error } = check;
-  const none = usage.left + (usage.extra || 0) <= 0;
+  const left = creditsLeft(usage);
+  const needs = Math.min(...actions.map(([state]) => creditsFor(state)));
+  const none = left < needs;
   return (
     <>
       <h2>{title}</h2>
@@ -70,15 +82,15 @@ export function PhotoPicked({ check, usage, onUsed, title, text, actions, childr
       </div>
       {error && <p className="photo-start-error" role="alert">{error}</p>}
       <div className="photo-start-buttons">
-        {!none && actions.map(([state, label]) => <button key={state} type="button" className="consignment-btn" onClick={() => check.read(state)}><Sparkles size={18} />{label}</button>)}
+        {!none && actions.map(([state, label]) => <button key={state} type="button" className="consignment-btn" disabled={left < creditsFor(state)} onClick={() => check.read(state)}><Sparkles size={18} /><span>{label}{!usage.unlimited && <small className="photo-start-uses">{credits(creditsFor(state))}</small>}</span></button>)}
         {children}
         {!check.full && <PhotoButton multiple onFiles={check.add} className="secondary"><ImagePlus size={18} />Add another photo</PhotoButton>}
       </div>
       <p className="photo-start-left">
-        {none ? `You’ve used all ${usage.limit} free photo checks this month. They start over on the 1st.` : !usage.unlimited && 'This uses 1 photo check.'}
+        {none ? notEnough(usage, needs) : !usage.unlimited && `You have ${credits(left)} left.`}
         <button type="button" className="photo-start-again" onClick={check.cancel}>{check.answer || photos.every((photo) => photo.inListing) ? 'Never mind' : 'Remove and start over'}</button>
       </p>
-      {none && usage.canBuy && <BuyChecks open onBought={onUsed} />}
+      {left < Math.max(...actions.map(([state]) => creditsFor(state))) && usage.canBuy && <BuyCredits open onBought={onUsed} />}
     </>
   );
 }

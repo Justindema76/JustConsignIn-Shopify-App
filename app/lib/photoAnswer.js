@@ -2,8 +2,28 @@
 // way: the numbers must make sense, and a price only counts as "found online"
 // when its page was really in the search results.
 
-// Free photo checks a month. After that a store can buy more.
-export const PHOTO_LIMITS = { TIER2: 5, MARKETPLACE: 5 };
+// Free photo credits a month. After that a store can buy more.
+export const PHOTO_LIMITS = { TIER2: 5, MARKETPLACE: 10 };
+
+// What a photo costs in credits. Writing the listing without looking up a price
+// takes less work, so it's half.
+export const FULL_CREDIT = 1;
+export const WRITE_CREDIT = 0.5;
+export const creditsFor = (state) => (state === 'priced' ? WRITE_CREDIT : FULL_CREDIT);
+
+// Stores only pay for what they got: nothing when no item was found, and half
+// when no price was.
+export function creditsUsed(state, answer) {
+  if (!answer.isItem) return 0;
+  return answer.price ? creditsFor(state) : WRITE_CREDIT;
+}
+
+// 1 credit, ½ credit, 4½ credits. Credits only ever come in halves.
+export function creditCount(amount) {
+  const whole = Math.floor(amount);
+  return amount % 1 ? `${whole || ''}½` : String(whole);
+}
+export const credits = (amount) => `${creditCount(amount)} ${amount === 0 || amount > 1 ? 'credits' : 'credit'}`;
 
 // Justin's own stores aren't held to a limit.
 export const OWNER_STORES = ['justinnovate-test.myshopify.com'];
@@ -121,5 +141,7 @@ export function soldLikeThis(items, item) {
   return prices.length ? { count: prices.length, low: Math.min(...prices), high: Math.max(...prices) } : null;
 }
 
-// How many extra checks can be bought at once.
-export const PACK_SIZES = [25, 50, 100];
+// Credits that can be bought at once, and what each pack costs. The cost is in
+// units of the Shopify meter, which is $1 a unit, so a bigger pack is cheaper.
+export const PACKS = { 10: 10, 25: 22, 50: 40, 100: 75 };
+export const PACK_SIZES = Object.keys(PACKS).map(Number);

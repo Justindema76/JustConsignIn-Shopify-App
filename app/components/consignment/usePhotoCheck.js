@@ -24,7 +24,7 @@ export function usePhotoCheck({ onAnswer, onUsed }) {
       const result = await checkPhotos(all, { state });
       if (mine !== run.current) return;
       onUsed?.({ left: result.left, extra: result.extra, cost: result.cost });
-      if (!result.answer.isItem) throw new Error('No item found in that photo. Get closer, with just the one thing in the picture.');
+      if (!result.answer.isItem) throw new Error('No item found in that photo. Get closer, with just the one thing in the picture. This one didn’t use a credit.');
       setAnswer(result.answer);
       answered.current = all;
       setStage('done');

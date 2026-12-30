@@ -1,12 +1,12 @@
 import { Buffer } from 'node:buffer';
 import { authenticate } from '../shopify.server';
-import { NO_LIMIT, OWNER_STORES } from '../lib/photoAnswer';
+import { NO_LIMIT, OWNER_STORES, creditsFor, creditsUsed } from '../lib/photoAnswer';
 import { startBill } from '../photo-costs.server';
 import { ratesFor } from '../exchange-rates.server';
 import { googleMatch } from '../google-photo-match.server';
 import { READERS, STATES, photoReaderOn, readPhotos } from '../photo-reader.server';
 import { packsOn, settlePacks, storeLimit } from '../photo-packs.server';
-import { photoChecksUsed, photoCreditsLeft, takePhotoCheck } from '../photo-usage.server';
+import { photoFreeUsed, photoCreditsLeft, takePhotoCheck } from '../photo-usage.server';
 
 const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_PHOTOS = 4;
@@ -25,7 +25,7 @@ export async function loader({ request }) {
 }
 
 async function checksLeft(shop, limit) {
-  const [used, extra] = await Promise.all([photoChecksUsed(shop), photoCreditsLeft(shop)]);
+  const [used, extra] = await Promise.all([photoFreeUsed(shop), photoCreditsLeft(shop)]);
   return { left: Math.max(0, limit - used), extra };
 }
 
@@ -65,16 +65,18 @@ export async function action({ request }) {
     data: Buffer.from(await file.arrayBuffer()).toString('base64'),
   })));
 
-  const check = await takePhotoCheck(session.shop, limit, { shared: limit !== NO_LIMIT });
+  const check = await takePhotoCheck(session.shop, limit, { shared: limit !== NO_LIMIT, cost: creditsFor(state) });
   if (!check.ok) {
     return fail(check.reason === 'store'
-      ? `You’ve used all ${limit} free photo checks this month. They start over on the 1st.`
+      ? `You don’t have enough credits left for this. Your ${limit} free ones start over on the 1st.`
       : 'Photo reading is resting until the 1st. You can still add items by hand.', 429);
   }
   const bill = startBill({ shop: session.shop, photos: photos.length, model: READERS[reader] });
   try {
     const google = await googleMatch(photos[0]);
     const answer = await readPhotos(photos, { ...store, rates, google, state, reader }, { onReply: bill.add });
+    const over = creditsFor(state) - creditsUsed(state, answer);
+    if (over) await check.refund({ wasRead: true, amount: over }).catch((error) => console.error('Credit not given back', error?.message));
     const cost = OWNER_STORES.includes(session.shop) ? bill.total() : undefined;
     return Response.json({ answer, cost, limit, ...(await checksLeft(session.shop, limit)) });
   } catch (error) {

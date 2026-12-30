@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import process from 'node:process';
 import Anthropic from '@anthropic-ai/sdk';
-import { buyVerdict, cleanAnswer, inStoreCurrency, photoLimit, NO_LIMIT, soldLikeThis, tidyPrice } from '../app/lib/photoAnswer.js';
+import { buyVerdict, cleanAnswer, inStoreCurrency, photoLimit, NO_LIMIT, soldLikeThis, tidyPrice, PACKS, credits, creditsFor, creditsUsed } from '../app/lib/photoAnswer.js';
 import { CATEGORIES, CONDITIONS } from '../app/lib/itemFields.js';
 import { ANSWER_SCHEMA, photoReaderOn, readPhotos } from '../app/photo-reader.server.js';
-import { meterPrice, storeLimit } from '../app/photo-packs.server.js';
+import { buyPack, meterPrice, storeLimit } from '../app/photo-packs.server.js';
 import { ratesFor } from '../app/exchange-rates.server.js';
 import { GOOGLE_LIMIT, googleMatch } from '../app/google-photo-match.server.js';
 import { costSummary, replyCost, startBill } from '../app/photo-costs.server.js';
@@ -170,7 +170,7 @@ function fakeDb(credits = 0) {
 
 test('a store stops at its limit, and a failed check is given back', async () => {
   const client = fakeDb();
-  const take = () => takePhotoCheck('a', 2, { client, month: '2026-12' });
+  const take = () => takePhotoCheck('a', 1, { cost: 0.5, client, month: '2026-12' });
   const first = await take();
   assert.equal((await take()).ok, true);
   assert.deepEqual(await take(), { ok: false, reason: 'store' });
@@ -223,7 +223,7 @@ test("the owner's store has no limit and doesn't use up the shared one", async (
 
 test('bought checks are used after the free ones, and come back if a reading fails', async () => {
   const client = fakeDb(2);
-  const take = () => takePhotoCheck('a', 1, { client, month: 'm' });
+  const take = () => takePhotoCheck('a', 0.5, { client, month: 'm', cost: 0.5 });
   assert.equal((await take()).ok, true);
   assert.equal(client.credit.left, 2);
   const bought = await take();
@@ -239,7 +239,7 @@ test('bought checks are used after the free ones, and come back if a reading fai
 test('a store that paid is not stopped by the shared limit', async () => {
   process.env.PHOTO_CHECKS_PER_MONTH = '0';
   try {
-    const client = fakeDb(1);
+    const client = fakeDb(2);
     assert.equal((await takePhotoCheck('a', 10, { client, month: 'm' })).ok, true);
     assert.deepEqual(await takePhotoCheck('a', 10, { client, month: 'm' }), { ok: false, reason: 'everyone' });
     assert.equal(client.rows.get('a|m'), 0);
@@ -262,7 +262,7 @@ test('extra checks only sell at one plain price from the plan', () => {
 
 test("the owner's store acts like a customer's only while it's on the test plan", async () => {
   const on = (name) => ({ graphql: async () => Response.json({ data: { currentAppInstallation: { activeSubscriptions: [{ id: '1', name, status: 'ACTIVE' }] } } }) });
-  assert.equal(await storeLimit(on('Shopify Test'), 'justinnovate-test.myshopify.com'), 5);
+  assert.equal(await storeLimit(on('Shopify Test'), 'justinnovate-test.myshopify.com'), 10);
   assert.equal(await storeLimit(on('Beta Tester'), 'justinnovate-test.myshopify.com'), NO_LIMIT);
   assert.equal(await storeLimit(on('Growth'), 'growth-store.myshopify.com'), 5);
   assert.equal(await storeLimit(on('Free'), 'free-store.myshopify.com'), 0);
@@ -436,4 +436,82 @@ test('searches run one at a time, and a failed one is logged without ending the 
     });
   } finally { console.error = log; }
   assert.deepEqual(logged, ['Photo search failed: claude-opus-5-6 max_uses_exceeded']);
+});
+
+test('just writing a listing is half a credit, and one photo can use free and bought credits', async () => {
+  const client = fakeDb(3);
+  const take = (state) => takePhotoCheck('a', 1.5, { client, month: 'm', cost: creditsFor(state) });
+  assert.equal((await take('used')).ok, true);
+  assert.equal(client.rows.get('a|m'), 2);
+  const both = await take('new');
+  assert.equal(client.rows.get('a|m'), 3);
+  assert.equal(client.credit.left, 2);
+  await both.refund({ wasRead: true, amount: 0.5 });
+  assert.deepEqual([client.credit.left, client.rows.get('a|m')], [3, 3]);
+  await both.refund({ wasRead: true, amount: 0.5 });
+  assert.deepEqual([client.credit.left, client.rows.get('a|m')], [3, 2]);
+  await take('priced');
+  await take('used');
+  assert.deepEqual([client.credit.left, client.rows.get('a|m')], [1, 3]);
+  assert.deepEqual(await take('used'), { ok: false, reason: 'store' });
+  assert.deepEqual([client.credit.left, client.rows.get('a|m')], [1, 3]);
+  assert.equal((await take('priced')).ok, true);
+  assert.equal(client.credit.left, 0);
+});
+
+test('a photo too dear for what is left changes nothing', async () => {
+  const client = fakeDb();
+  assert.deepEqual(await takePhotoCheck('a', 0.5, { client, month: 'm' }), { ok: false, reason: 'store' });
+  assert.deepEqual([client.rows.get('a|m'), client.rows.get('*|m')], [0, 0]);
+});
+
+test('stores only pay for what they got', () => {
+  const answer = { isItem: true, price: { low: 1 } };
+  assert.equal(creditsUsed('used', answer), 1);
+  assert.equal(creditsUsed('priced', { isItem: true, price: null }), 0.5);
+  assert.equal(creditsUsed('new', { isItem: true, price: null }), 0.5);
+  assert.equal(creditsUsed('used', { isItem: false }), 0);
+  assert.deepEqual([0, 0.5, 1, 1.5, 5].map(credits), ['0 credits', '½ credit', '1 credit', '1½ credits', '5 credits']);
+  assert.deepEqual([photoLimit('TIER2', 's'), photoLimit('MARKETPLACE', 's')], [5, 10]);
+});
+
+test('every bigger pack costs less for each credit', () => {
+  const each = Object.entries(PACKS).map(([count, price]) => price / count);
+  assert.equal(each[0], 1);
+  assert.ok(each.every((price, i) => i === 0 || price < each[i - 1]));
+});
+
+test('a pack bills its price and adds its credits, once', async () => {
+  const packs = new Map();
+  const credit = { left: 0 };
+  const client = {
+    photoPack: {
+      findUnique: async ({ where }) => packs.get(where.id) || null,
+      aggregate: async () => ({ _sum: { checks: 0 } }),
+      createMany: async ({ data }) => data.forEach((row) => packs.set(row.id, { ...row, status: 'sending', createdAt: new Date(0) })),
+      async updateMany({ where, data }) {
+        const pack = packs.get(where.id);
+        if (pack.status !== where.status) return { count: 0 };
+        packs.set(where.id, { ...pack, ...data });
+        return { count: 1 };
+      },
+    },
+    photoCredit: { upsert: async ({ update }) => { credit.left += update.left.increment; } },
+    $transaction: (work) => work(client),
+  };
+  const real = global.fetch;
+  const billed = [];
+  global.fetch = async (url, { body }) => {
+    if (String(url).includes('access_token')) return Response.json({ access_token: 't' });
+    billed.push(JSON.parse(body).attributes.value);
+    return new Response('', { status: 202 });
+  };
+  try {
+    const order = { id: 'one', shop: 'a', shopId: 'gid://shopify/Shop/1', credits: 25 };
+    assert.equal(await buyPack(order, { client }), 'done');
+    assert.equal(await buyPack(order, { client }), 'done');
+  } finally { global.fetch = real; }
+  assert.deepEqual(billed, [22]);
+  assert.equal(credit.left, 50);
+  await assert.rejects(buyPack({ id: 'two', shop: 'a', shopId: 'x', credits: 7 }, { client }));
 });

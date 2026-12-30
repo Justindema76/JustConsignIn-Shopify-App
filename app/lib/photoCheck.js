@@ -25,7 +25,7 @@ async function ask(url, options) {
 export const photoCosts = () => ask('/api/photo-costs');
 export const photoPacks = () => ask('/api/photo-packs');
 // The same id is sent again on a retry, so pressing twice can't charge twice.
-export const buyPhotoPack = (id, checks) => ask('/api/photo-packs', { method: 'POST', body: new URLSearchParams({ id, checks }) });
+export const buyPhotoPack = (id, credits) => ask('/api/photo-packs', { method: 'POST', body: new URLSearchParams({ id, credits }) });
 
 function openImage(url) {
   return new Promise((resolve, reject) => {

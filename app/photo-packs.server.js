@@ -1,13 +1,14 @@
-// Extra photo checks, bought through Shopify.
+// Extra photo credits, bought through Shopify.
 //
 // Plans live on Shopify's own pricing page, which has no one-time purchases,
-// so the Growth and Marketplace plans carry a usage meter named METER. Buying
-// 25 checks reports 25 on that meter, and Shopify adds them to the store's
-// next bill at the price set on the meter.
+// so the Growth and Marketplace plans carry a usage meter named METER, at $1
+// a unit. A pack reports what it costs (22 for 25 credits, see PACKS), not how
+// many credits are in it, and Shopify adds that to the store's next bill.
 import process from 'node:process';
 import { activePlanCached, onTestPlan } from './billing.server.js';
 import db from './db.server.js';
-import { OWNER_STORES, PACK_SIZES, photoLimit } from './lib/photoAnswer.js';
+import { HALVES } from './photo-usage.server.js';
+import { OWNER_STORES, PACKS, PACK_SIZES, photoLimit } from './lib/photoAnswer.js';
 
 const METER = 'extra_photo_check';
 const MOST_A_MONTH = 500;
@@ -18,7 +19,7 @@ const AGENT = 'JustConsignIn';
 // plan: whether the meter is on it, what it costs, and if a trial is running.
 export const packsOn = () => Boolean(process.env.SHOPIFY_PARTNER_ID && process.env.SHOPIFY_PARTNER_TOKEN);
 
-// Free checks a month for this store.
+// Free credits a month for this store.
 export async function storeLimit(admin, shop) {
   const testing = OWNER_STORES.includes(shop) && await onTestPlan(admin);
   return photoLimit(await activePlanCached(admin, shop), shop, testing);
@@ -41,7 +42,7 @@ const PLAN_QUERY = `query PhotoPackPlan($appId: ID!, $shopId: ID!) {
   }
 }`;
 
-// The price of one check in dollars, or null when the plan has no meter with
+// The price of one unit in dollars, or null when the plan has no meter with
 // a single plain price.
 export function meterPrice(items) {
   const meters = (items || []).filter((item) => item.price?.__typename === 'TieredPrice' && item.price.active !== false);
@@ -71,7 +72,7 @@ export async function packStatus(admin) {
   if (plan.trialEndsAt) return { state: 'trial', until: plan.trialEndsAt, shopId: shop.id };
   // Development stores always show $0. On a real store that's a setup mistake.
   const testStore = shop.plan?.partnerDevelopment === true;
-  if (each === 0 && !testStore) throw new Error('The photo check meter has no price');
+  if (each === 0 && !testStore) throw new Error('The photo credit meter has no price');
   return { state: 'ready', each, testStore, shopId: shop.id };
 }
 
@@ -98,7 +99,7 @@ async function report(pack) {
       event_handle: METER,
       timestamp: pack.createdAt.toISOString(),
       idempotency_key: pack.id,
-      attributes: { value: pack.checks },
+      attributes: { value: PACKS[pack.checks] },
     });
     if (response.ok) return 'done';
     console.error('Photo pack not accepted', response.status, (await response.text().catch(() => '')).slice(0, 300));
@@ -110,13 +111,13 @@ async function report(pack) {
   }
 }
 
-// Only the call that moves the pack on from 'sending' adds the checks.
+// Only the call that moves the pack on from 'sending' adds the credits.
 async function finish(client, pack, status) {
   if (status === 'sending') return;
   await client.$transaction(async (tx) => {
     const { count } = await tx.photoPack.updateMany({ where: { id: pack.id, status: 'sending' }, data: { status } });
     if (count !== 1 || status !== 'done') return;
-    await tx.photoCredit.upsert({ where: { shop: pack.shop }, create: { shop: pack.shop, left: pack.checks }, update: { left: { increment: pack.checks } } });
+    await tx.photoCredit.upsert({ where: { shop: pack.shop }, create: { shop: pack.shop, left: pack.checks * HALVES }, update: { left: { increment: pack.checks * HALVES } } });
   });
 }
 
@@ -131,7 +132,7 @@ export async function settlePacks(shop, { client = db } = {}) {
 }
 
 // Returns 'done', 'failed', 'sending' or 'limit'.
-export async function buyPack({ id, shop, shopId, checks }, { client = db } = {}) {
+export async function buyPack({ id, shop, shopId, credits: checks }, { client = db } = {}) {
   if (!PACK_SIZES.includes(checks)) throw new Error('Unknown pack size');
   let pack = await client.photoPack.findUnique({ where: { id } });
   if (!pack) {

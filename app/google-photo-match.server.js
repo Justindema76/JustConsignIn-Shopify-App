@@ -2,7 +2,7 @@
 // itself has no way in for other apps; this is Cloud Vision's web detection.
 // GOOGLE_VISION_KEY is set on the server, and without it this is skipped.
 import db from './db.server.js';
-import { monthKey, photoChecksUsed, takeOne } from './photo-usage.server.js';
+import { monthKey, countUsed, takeOne } from './photo-usage.server.js';
 
 // Google gives 1,000 photos a month free. Stopping short of that keeps it free.
 export const GOOGLE_LIMIT = 900;
@@ -11,7 +11,7 @@ const GOOGLE = '*google';
 export const googleOn = () => Boolean(process.env.GOOGLE_VISION_KEY);
 
 export async function googleUsage(options = {}) {
-  return googleOn() ? { used: await photoChecksUsed(GOOGLE, options), limit: GOOGLE_LIMIT } : null;
+  return googleOn() ? { used: await countUsed(GOOGLE, options), limit: GOOGLE_LIMIT } : null;
 }
 
 const line = (value) => String(value || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim().slice(0, 140);

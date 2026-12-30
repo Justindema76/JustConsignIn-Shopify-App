@@ -1,7 +1,7 @@
 /* eslint-disable react/prop-types */
 import { useState } from 'react';
 import { Camera, CircleX, RotateCcw, ShoppingBag, ThumbsUp, TriangleAlert } from 'lucide-react';
-import { buyVerdict, soldLikeThis } from '../../lib/photoAnswer';
+import { FULL_CREDIT, buyVerdict, soldLikeThis } from '../../lib/photoAnswer';
 import CheckCosts from './CheckCosts';
 import Header from './Header';
 import CheaperChecks from './CheaperChecks';
@@ -40,7 +40,7 @@ export default function WorthBuyingScreen({ usage, onUsed, items, onBack, onBoug
                 <span className="photo-start-icon"><Camera size={24} /></span>
                 <div><h2>Take a picture before you pay</h2><p>See what it is, what it’s likely to sell for, and the most you should pay for it.</p></div>
               </div>
-              <PhotoButtons check={check} usage={usage} onUsed={onUsed} />
+              <PhotoButtons check={check} usage={usage} onUsed={onUsed} needs={FULL_CREDIT} />
             </>
           )}
 
