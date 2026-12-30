@@ -11,6 +11,9 @@ export const action = async ({ request }) => {
   if (session) {
     await db.session.deleteMany({ where: { shop } });
   }
+  // The store's social media login is not needed once the app is gone.
+  await db.bufferConnection.deleteMany({ where: { shop } });
+  await db.bufferOAuthState.deleteMany({ where: { shop } });
 
   return new Response();
 };

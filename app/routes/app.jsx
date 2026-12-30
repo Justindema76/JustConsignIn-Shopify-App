@@ -1,8 +1,5 @@
 import { ensureOrderWebhook } from '../order-sync.server';
-import {
-  useEffect,
-  useState,
-} from "react";
+import { useEffect } from "react";
 
 import {
   Outlet,

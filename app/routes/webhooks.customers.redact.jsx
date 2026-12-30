@@ -1,5 +1,5 @@
 import { authenticate } from "../shopify.server";
-import { forgetCustomer } from "../consignor-portal.server";
+import { forgetShopper } from "../forget-shopper.server";
 
 // Mandatory Shopify compliance webhook — fires ~10 days after a shop's
 // customer requests erasure (or automatically ~6 months after their last
@@ -8,7 +8,8 @@ import { forgetCustomer } from "../consignor-portal.server";
 //
 // An in-store consignor's login is saved on their consignor record in the
 // store, so it is disconnected here. The consignor record itself belongs to
-// the store and is kept.
+// the store and is kept. Their offers, questions and watch list are cleared
+// too (see forget-shopper.server.js).
 export const action = async ({ request }) => {
   const { admin, shop, topic, payload } = await authenticate.webhook(request);
 
@@ -16,7 +17,7 @@ export const action = async ({ request }) => {
     customerId: payload?.customer?.id,
   });
 
-  if (admin) await forgetCustomer(admin, payload?.customer?.id);
+  if (admin) await forgetShopper(admin, payload?.customer?.id);
 
   return new Response();
 };

@@ -53,7 +53,7 @@ export default function ManualSaleStatus({
         <div className="consignment-manual-sale">
           <div className="consignment-manual-sale-copy"><strong>Sold somewhere else?</strong><span>{linkedToShopify ? "For a sale outside Shopify, like Facebook or in person. It is taken off sale in Shopify so it can't sell twice." : "Record a sale here."}</span></div>
           <div className="consignment-manual-sale-controls">
-            <div className="consignment-field"><label className="consignment-label">Sale price</label><input className="consignment-input" type="number" inputMode="decimal" min="0" step="0.01" value={salePrice} onChange={(event) => setSalePrice(event.target.value)} disabled={statusSaving} /></div>
+            <div className="consignment-field"><label className="consignment-label" htmlFor="manual-sale-price">Sale price</label><input id="manual-sale-price" className="consignment-input" type="number" inputMode="decimal" min="0" step="0.01" value={salePrice} onChange={(event) => setSalePrice(event.target.value)} disabled={statusSaving} /></div>
             <button type="button" className="consignment-btn consignment-sold-btn" disabled={statusSaving || salePrice === ""} onClick={handleSold}>{statusSaving ? "Saving…" : "Sold"}</button>
           </div>
         </div>

@@ -450,85 +450,6 @@ const METAFIELDS_SET_MUTATION = `#graphql
   }
 `;
 
-const METAOBJECT_DEFINITION_QUERY = `#graphql
-  query ConsignmentItemDefinition($type: String!) {
-    metaobjectDefinitionByType(type: $type) {
-      id
-      fieldDefinitions {
-        key
-        type { name }
-      }
-    }
-  }
-`;
-
-const METAOBJECT_DEFINITION_UPDATE_MUTATION = `#graphql
-  mutation AddConsignmentItemField(
-    $id: ID!
-    $definition: MetaobjectDefinitionUpdateInput!
-  ) {
-    metaobjectDefinitionUpdate(id: $id, definition: $definition) {
-      metaobjectDefinition { id }
-      userErrors { field message code }
-    }
-  }
-`;
-
-const METAOBJECT_DEFINITION_CREATE_MUTATION = `#graphql
-  mutation CreateConsignmentItemDefinition(
-    $definition: MetaobjectDefinitionCreateInput!
-  ) {
-    metaobjectDefinitionCreate(definition: $definition) {
-      metaobjectDefinition {
-        id
-        type
-        fieldDefinitions {
-          key
-          type { name }
-        }
-      }
-      userErrors { field message code }
-    }
-  }
-`;
-
-const CONSIGNMENT_ITEM_FIELDS = [
-  { key: 'item_number', name: 'Item Number', type: 'single_line_text_field' },
-  { key: 'consignor', name: 'Consignor', type: 'metaobject_reference' },
-  { key: 'date_received', name: 'Date Received', type: 'date' },
-  { key: 'consignment_term', name: 'Consignment Term', type: 'single_line_text_field' },
-  { key: 'expiry_date', name: 'Expiry Date', type: 'date' },
-  { key: 'expiry_action', name: 'Expiry Action', type: 'single_line_text_field' },
-  { key: 'category', name: 'Category', type: 'single_line_text_field' },
-  { key: 'item_type', name: 'Item Type', type: 'single_line_text_field' },
-  { key: 'description', name: 'Item Description', type: 'multi_line_text_field' },
-  { key: 'size', name: 'Size', type: 'single_line_text_field' },
-  { key: 'condition', name: 'Condition', type: 'single_line_text_field' },
-  { key: 'price', name: 'Price', type: 'number_decimal' },
-  { key: 'commission_pct', name: 'Commission Percentage', type: 'number_decimal' },
-  { key: 'status', name: 'Status', type: 'single_line_text_field' },
-  { key: 'brand', name: 'Brand', type: 'single_line_text_field' },
-  { key: 'photo', name: 'Photo', type: 'file_reference' },
-  { key: 'shopify_product', name: 'Shopify Product', type: 'product_reference' },
-  { key: 'shopify_title', name: 'Shopify Title', type: 'single_line_text_field' },
-  { key: 'shopify_price', name: 'Shopify Price', type: 'number_decimal' },
-  { key: 'shopify_description', name: 'Shopify Description', type: 'multi_line_text_field' },
-  { key: 'shopify_vendor', name: 'Shopify Vendor', type: 'single_line_text_field' },
-  { key: 'shopify_tags', name: 'Shopify Tags', type: 'single_line_text_field' },
-  { key: 'shopify_category_id', name: 'Shopify Category ID', type: 'single_line_text_field' },
-  { key: 'shopify_category_name', name: 'Shopify Category Name', type: 'single_line_text_field' },
-  { key: 'publish_to_pos', name: 'Publish to POS', type: 'boolean' },
-  { key: 'publish_online', name: 'Publish Online', type: 'boolean' },
-  { key: 'seo_title', name: 'SEO Title', type: 'single_line_text_field' },
-  { key: 'seo_description', name: 'SEO Description', type: 'multi_line_text_field' },
-  { key: 'notes', name: 'Notes', type: 'multi_line_text_field' },
-  { key: 'sale_price', name: 'Sale Price', type: 'number_decimal' },
-  { key: 'date_sold', name: 'Date Sold', type: 'date' },
-  { key: 'order_name', name: 'Order Name', type: 'single_line_text_field' },
-  { key: 'order_id', name: 'Order ID', type: 'single_line_text_field' },
-  { key: 'paid_out', name: 'Paid Out', type: 'boolean' },
-];
-
 function values(node) {
   return Object.fromEntries(node.fields.map((field) => [field.key, field.jsonValue]));
 }
@@ -741,56 +662,6 @@ async function adminGraphql(admin, query, variables = {}) {
     throw new Error(payload.errors.map((error) => error.message).join(', '));
   }
   return payload.data;
-}
-
-async function ensureConsignmentItemDefinition(admin) {
-  const data = await adminGraphql(admin, METAOBJECT_DEFINITION_QUERY, {
-    type: 'consignment_item',
-  });
-  let definition = data.metaobjectDefinitionByType;
-  if (!definition?.id) {
-    const createData = await adminGraphql(
-      admin,
-      METAOBJECT_DEFINITION_CREATE_MUTATION,
-      {
-        definition: {
-          type: 'consignment_item',
-          name: 'Consignment Item',
-          fieldDefinitions: CONSIGNMENT_ITEM_FIELDS,
-        },
-      },
-    );
-    assertNoErrors(
-      createData.metaobjectDefinitionCreate,
-      'Could not create the Consignment Item definition',
-    );
-    definition = createData.metaobjectDefinitionCreate.metaobjectDefinition;
-  }
-
-  const existingFields = new Map(
-    (definition.fieldDefinitions || []).map((entry) => [entry.key, entry.type?.name]),
-  );
-
-  // Add fields one at a time. Shopify rejects an entire batched update when one
-  // operation fails, which can leave every later field missing.
-  for (const requiredField of CONSIGNMENT_ITEM_FIELDS) {
-    if (existingFields.has(requiredField.key)) continue;
-    const updateData = await adminGraphql(
-      admin,
-      METAOBJECT_DEFINITION_UPDATE_MUTATION,
-      {
-        id: definition.id,
-        definition: {
-          fieldDefinitions: [{ create: requiredField }],
-        },
-      },
-    );
-    assertNoErrors(
-      updateData.metaobjectDefinitionUpdate,
-      `Could not add the ${requiredField.name} field`,
-    );
-    existingFields.set(requiredField.key, requiredField.type);
-  }
 }
 
 async function recordProductPayoutAudit(admin, {
@@ -1113,23 +984,6 @@ async function addProductToManualCollection(admin, collectionId, productId) {
     data.collectionAddProducts,
     'Could not add the product to the Consignment collection',
   );
-}
-
-async function activateForPos(admin, productId) {
-  const { posPublication } = await getProductSetup(admin);
-  if (!posPublication?.id) {
-    throw new Error(
-      'The Point of Sale sales channel is not available. Add Shopify POS, then try again.',
-    );
-  }
-  const publications = [posPublication];
-  await ensureConsignmentCollection(admin, publications);
-  const updateData = await adminGraphql(admin, PRODUCT_UPDATE_MUTATION, {
-    product: { id: productId, status: 'ACTIVE' },
-  });
-  assertNoErrors(updateData.productUpdate, 'Could not activate the Shopify product');
-  await publishResource(admin, productId, publications, 'product');
-  return updateData.productUpdate.product;
 }
 
 async function syncPosProduct(admin, item, consignor, merchantName, { consignment = true, shop = null } = {}) {

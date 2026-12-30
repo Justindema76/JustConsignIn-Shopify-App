@@ -30,48 +30,8 @@ function hostedPricingUrl(shopDomain) {
   return `https://admin.shopify.com/store/${storeHandle}/charges/${APP_HANDLE}/pricing_plans`;
 }
 
-const DEBUG_SUBSCRIPTIONS_QUERY = `#graphql
-  query DebugSubscriptions {
-    currentAppInstallation {
-      activeSubscriptions {
-        id
-        name
-        status
-        test
-        trialDays
-        currentPeriodEnd
-      }
-    }
-  }
-`;
-
 export const loader = async ({ request }) => {
-  const { admin, session } = await authenticate.admin(request);
-
-  /*
-   * TEMPORARY DIAGNOSTIC: log exactly what the Admin API returns after a
-   * merchant picks a plan on the hosted page (including beta-tester), plus
-   * the plan_handle Shopify appends on the welcome-link redirect. Remove
-   * once getActivePlan() is updated to map plan handles.
-   */
-  try {
-    const debugResponse = await admin.graphql(DEBUG_SUBSCRIPTIONS_QUERY);
-    const debugData = await debugResponse.json();
-    const planHandleParam = new URL(request.url).searchParams.get('plan_handle');
-    console.log(
-      '[billing debug]',
-      JSON.stringify({
-        shop: session.shop,
-        plan_handle: planHandleParam,
-        activeSubscriptions:
-          debugData?.data?.currentAppInstallation?.activeSubscriptions || [],
-        errors: debugData?.errors || null,
-      }),
-    );
-  } catch (debugError) {
-    console.warn('[billing debug] query failed:', debugError?.message || debugError);
-  }
-
+  const { admin } = await authenticate.admin(request);
   const activePlan = await getActivePlan(admin);
 
   return {
