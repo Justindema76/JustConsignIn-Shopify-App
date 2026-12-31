@@ -28,6 +28,9 @@ const PRODUCTS_QUERY = `#graphql
         id
         productType
         vendor
+        status
+        tracksInventory
+        totalInventory
         tags
         category: metafield(namespace: "item", key: "category") { value }
         itemType: metafield(namespace: "item", key: "item_type") { value }
@@ -157,7 +160,9 @@ export async function keepProductTypes(admin, categories = [], shop, sellers = [
           if (result.productUpdate?.userErrors?.length) failed += 1;
           else { type = next; changed += 1; }
         }
-        const brand = brandName(product.vendor, [check.shop?.name, String(shop || '').split('.')[0], ...sellers]);
+        // Only brands shoppers can buy now; the store can't check big categories.
+        const forSale = (product.status || 'ACTIVE') === 'ACTIVE' && (product.tracksInventory === false || (product.totalInventory ?? 1) > 0);
+        const brand = forSale && brandName(product.vendor, [check.shop?.name, String(shop || '').split('.')[0], ...sellers]);
         for (const { name } of brand ? categories : []) {
           if (!(product.tags || []).some((tag) => sameText(tag, name))) continue;
           const handle = categoryHandle(name);

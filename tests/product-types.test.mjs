@@ -102,13 +102,13 @@ test('a refused change is tried again next time', async () => {
 
 test('brands saved in Shopify go into the menu, most items first', async () => {
   const item = (id, vendor) => ({ id, tags: ['Books'], vendor, ...product('Books', '', 'Books') });
-  const store = fakeStore({ productTypes: [item('1', 'Aldus'), item('2', 'Penguin'), item('3', 'penguin'), item('4', 'My Shop'), item('5', "Jo's finds"), item('6', 'Consignment'), { ...item('7', 'Ikea'), tags: [] }], menu: [categoryItem('Books')] });
+  const store = fakeStore({ productTypes: [item('1', 'Aldus'), item('2', 'Penguin'), item('3', 'penguin'), item('4', 'My Shop'), item('5', "Jo's finds"), item('6', 'Consignment'), { ...item('7', 'Ikea'), tags: [] }, { ...item('8', 'Sold Out'), tracksInventory: true, totalInventory: 0 }, { ...item('9', 'Hidden'), status: 'DRAFT' }], menu: [categoryItem('Books')] });
   await keepProductTypes(store, categories, 'brands', ["Jo's Finds"]);
   const groups = store.menu[0].children;
   assert.deepEqual(groups.map((group) => group.heading), ['Type', 'Brands', 'Shop by']);
   assert.deepEqual(groups[1].links.map((link) => link.title), ['Penguin', 'Aldus']);
   assert.equal(groups[1].links[0].url, '/collections/books?filter.p.vendor=Penguin');
-  assert.deepEqual(await storeBrands(store), ['Aldus', 'Ikea', "Jo's finds", 'penguin', 'Penguin'].sort((a, b) => a.localeCompare(b)));
+  assert.deepEqual(await storeBrands(store), ['Aldus', 'Hidden', 'Ikea', "Jo's finds", 'penguin', 'Penguin', 'Sold Out'].sort((a, b) => a.localeCompare(b)));
 });
 
 test('a brand taken out of the menu stays out', () => {
