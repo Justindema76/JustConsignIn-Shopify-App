@@ -76,6 +76,19 @@ export async function getShopifyProductOrganization() {
 // The product types the store's Shopify products already have. Asked once
 // and shared, then again after a minute so a new type shows up.
 let storeTypes = null;
+// The brands (vendors) saved in Shopify, asked for at most once a minute.
+let storeBrandList = null;
+export function getStoreBrands() {
+  if (!storeBrandList || Date.now() - storeBrandList.at > 60000) {
+    const answer = fetch(`${API_URL}?brands=1`)
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error('Could not load brands'))))
+      .then((payload) => payload.brands || []);
+    answer.catch(() => { storeBrandList = null; });
+    storeBrandList = { at: Date.now(), answer };
+  }
+  return storeBrandList.answer;
+}
+
 export function getStoreProductTypes() {
   if (!storeTypes || Date.now() - storeTypes.at > 60000) {
     const answer = fetch(`${API_URL}?types=1`)

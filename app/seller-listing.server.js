@@ -190,6 +190,6 @@ export async function updateLiveListing(admin, session, {
   }
 
   await setItemProductFields(admin, productId, { ...item, specifics: { ...(item.specifics || {}), itemType: typeName(type, item.category) } }, consignor, shop);
-  await showTypeInMenu(admin, item.category, type, shop);
+  await showTypeInMenu(admin, item.category, type, shop, item.brand);
   await setPackedDimensions(admin, session, productId, item.parcel, weightUnit);
 }

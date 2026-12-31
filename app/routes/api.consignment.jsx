@@ -12,7 +12,7 @@ import { isSold } from '../lib/consignmentHelpers';
 import { NOT_SELLER_ITEM_TAGS, SELLER_ITEM_TAGS, sellerListing, sellerSeo } from '../lib/itemFields';
 import { cleanShopHandle, ensureSellerStore } from '../seller-store.server';
 import { setSellerProductFields } from '../seller-metafields.server';
-import { keepProductTypes, showTypeInMenu, storeProductTypes } from '../product-types.server';
+import { keepProductTypes, showTypeInMenu, storeBrands, storeProductTypes } from '../product-types.server';
 import { setItemProductFields, setItemTypeField, fillAllItemFieldsOnce } from '../item-metafields.server';
 import { ensureCategoryCollection, categoryTag } from '../category-collections.server';
 import { clearProductStock, moveSellerStock } from '../seller-stock.server';
@@ -1201,7 +1201,7 @@ async function syncPosProduct(admin, item, consignor, merchantName, { consignmen
   // Condition, size, colour, flaws and the rest as their own fields, for
   // the product page's details table and the store's filters.
   await setItemProductFields(admin, data.productSet.product.id, { ...item, specifics: { ...(item.specifics || {}), itemType: type } }, consignor, shop);
-  await showTypeInMenu(admin, item.category, type, shop);
+  await showTypeInMenu(admin, item.category, type, shop, item.vendor || item.brand);
   return {
     ...data.productSet.product,
     locationId: item.shopifyProductId ? item.locationId || location.id : location.id,
@@ -1500,6 +1500,8 @@ async function load(request, admin, session) {
       return Response.json({ types: await storeProductTypes(admin, program?.settings?.categories || []) });
     }
 
+    if (url.searchParams.get('brands') === '1') return Response.json({ brands: await storeBrands(admin) });
+
     if (url.searchParams.get('organization') === '1') {
       const organizationData = await adminGraphql(
         admin,
@@ -1558,7 +1560,7 @@ async function load(request, admin, session) {
     // once, in the background.
     // Then the types products have in Shopify go into the store menu.
     fillAllItemFieldsOnce(admin, data.items, data.consignors, session?.shop)
-      .then(() => keepProductTypes(admin, data.sellerProgram?.categories || [], session?.shop))
+      .then(() => keepProductTypes(admin, data.sellerProgram?.categories || [], session?.shop, (data.consignors || []).map((consignor) => consignor.sellerApplication?.shopName).filter(Boolean)))
       .catch(() => null);
     return Response.json(data);
   } catch (error) {

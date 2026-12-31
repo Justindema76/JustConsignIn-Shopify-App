@@ -1,13 +1,14 @@
 // The Type of a product is Shopify's own Product type. This keeps the store
 // menu's Type links in step with the types products really have, and moves
-// types saved by older versions of the app into Product type, once.
+// types saved by older versions of the app into Product type, once. Brands,
+// Shopify's vendors, go into the menu the same way.
 import { typeName, sameText } from './lib/recordDetails.js';
 import { categoryHandle } from './category-collections.server.js';
-import { addMenuTypes, loadStoreMenu, saveStoreMenu } from './store-menu.server.js';
+import { addMenuBrands, addMenuTypes, loadStoreMenu, saveStoreMenu } from './store-menu.server.js';
 
 const MARK = { namespace: 'jci_app', key: 'product_types_copied', value: 'v1' };
 const CHECK_QUERY = `#graphql
-  query ProductTypesCopied { shop { id metafield(namespace: "jci_app", key: "product_types_copied") { value } } }
+  query ProductTypesCopied { shop { id name metafield(namespace: "jci_app", key: "product_types_copied") { value } } }
 `;
 const MARK_MUTATION = `#graphql
   mutation MarkProductTypesCopied($metafields: [MetafieldsSetInput!]!) {
@@ -17,12 +18,16 @@ const MARK_MUTATION = `#graphql
 const TYPES_QUERY = `#graphql
   query StoreProductTypes { productTypes(first: 1000) { nodes } }
 `;
+const BRANDS_QUERY = `#graphql
+  query StoreBrands { shop { name } productVendors(first: 1000) { nodes } }
+`;
 const PRODUCTS_QUERY = `#graphql
   query ProductTypesInUse($after: String) {
     products(first: 100, after: $after) {
       nodes {
         id
         productType
+        vendor
         tags
         category: metafield(namespace: "item", key: "category") { value }
         itemType: metafield(namespace: "item", key: "item_type") { value }
@@ -61,6 +66,19 @@ export async function storeProductTypes(admin, categories = []) {
     .filter((type) => type && !categories.some((category) => sameText(category.name, type)));
 }
 
+// A product without a brand carries the store's or the seller's name, or
+// "Consignment", as its vendor. Those are not brands.
+function brandName(vendor, names = []) {
+  const brand = String(vendor || '').trim();
+  return !brand || ['Unbranded', 'Consignment', ...names].some((name) => name && sameText(brand, name)) ? '' : brand;
+}
+
+// The brands (vendors) saved in Shopify.
+export async function storeBrands(admin) {
+  const data = await graphql(admin, BRANDS_QUERY);
+  return (data.productVendors?.nodes || []).map((vendor) => brandName(vendor, [data.shop?.name])).filter(Boolean).sort((a, b) => a.localeCompare(b));
+}
+
 // The type a product should get from its saved item type, or '' to leave it
 // alone. Only an empty type or a category's name is replaced: a type someone
 // typed in Shopify stays as they typed it.
@@ -87,16 +105,20 @@ async function pages(admin, query, field, each, limit) {
   return false;
 }
 
-// One product was just saved with this type: list it in the menu.
+// One product was just saved with this type and brand: list them in the menu.
 const shown = new Set();
-export async function showTypeInMenu(admin, category, type, shop) {
+export async function showTypeInMenu(admin, category, type, shop, vendor = '') {
   try {
     const name = typeName(type, category);
-    const key = `${shop || 'shop'}|${categoryHandle(category)}|${name.toLowerCase()}`;
-    if (!name || !category || shown.has(key)) return;
+    let brand = brandName(vendor);
+    const key = `${shop || 'shop'}|${categoryHandle(category)}|${name.toLowerCase()}|${brand.toLowerCase()}`;
+    if ((!name && !brand) || !category || shown.has(key)) return;
     const current = await loadStoreMenu(admin, shop);
     if (!current.exists) return;
-    const items = addMenuTypes(current.items, [{ handle: categoryHandle(category), type: name }]);
+    if (brand) brand = brandName(brand, [(await graphql(admin, CHECK_QUERY)).shop?.name]);
+    const handle = categoryHandle(category);
+    const typed = addMenuTypes(current.items, name ? [{ handle, type: name }] : []);
+    const items = addMenuBrands(typed || current.items, brand ? [{ handle, brand }] : []) || typed;
     if (items) await saveStoreMenu(admin, items, shop);
     shown.add(key);
   } catch (error) {
@@ -109,7 +131,7 @@ const lastRun = new Map();
 
 // Runs in the background when the app is opened, at most once an hour: picks
 // up types given in Shopify itself, and copies old types over the first time.
-export async function keepProductTypes(admin, categories = [], shop) {
+export async function keepProductTypes(admin, categories = [], shop, sellers = []) {
   const key = shop || 'shop';
   if (Date.now() - (lastRun.get(key) || 0) < HOUR) return { skipped: true };
   lastRun.set(key, Date.now());
@@ -123,6 +145,7 @@ export async function keepProductTypes(admin, categories = [], shop) {
       }, 50);
     }
     const found = new Map();
+    const brands = new Map();
     let changed = 0;
     let failed = 0;
     const complete = await pages(admin, PRODUCTS_QUERY, 'products', async (nodes) => {
@@ -133,6 +156,14 @@ export async function keepProductTypes(admin, categories = [], shop) {
           const result = await graphql(admin, SET_TYPE, { product: { id: product.id, productType: next } }).catch((error) => ({ productUpdate: { userErrors: [error] } }));
           if (result.productUpdate?.userErrors?.length) failed += 1;
           else { type = next; changed += 1; }
+        }
+        const brand = brandName(product.vendor, [check.shop?.name, String(shop || '').split('.')[0], ...sellers]);
+        for (const { name } of brand ? categories : []) {
+          if (!(product.tags || []).some((tag) => sameText(tag, name))) continue;
+          const handle = categoryHandle(name);
+          const entry = brands.get(`${handle}|${brand.toLowerCase()}`) || { handle, brand, count: 0 };
+          entry.count += 1;
+          brands.set(`${handle}|${brand.toLowerCase()}`, entry);
         }
         for (const { name } of categories) {
           if (!typeName(type, name) || categories.some((entry) => sameText(entry.name, type))) continue;
@@ -149,7 +180,9 @@ export async function keepProductTypes(admin, categories = [], shop) {
     }
     const current = await loadStoreMenu(admin, shop);
     if (current.exists) {
-      const items = addMenuTypes(current.items, [...found.values()]);
+      const typed = addMenuTypes(current.items, [...found.values()]);
+      const ranked = [...brands.values()].sort((a, b) => b.count - a.count || a.brand.localeCompare(b.brand));
+      const items = addMenuBrands(typed || current.items, ranked) || typed;
       if (items || current.outdated) await saveStoreMenu(admin, items || current.items, shop);
     }
     if (changed) console.log(`Product types copied to ${changed} products`);

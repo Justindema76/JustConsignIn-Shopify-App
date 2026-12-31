@@ -203,6 +203,7 @@ function StoreMenuRoutePage() {
         </p>
         <p className="consignment-approval-meta">
           The Type links are your products' own Shopify product types. A new type is added here by itself once a product in that category has it. For the links to narrow the list, your store needs the filters turned on: in Shopify's free Search & Discovery app, open Filters, choose Add filter, and add Product type.
+          Brands come from Shopify the same way: they are your products' vendors, and need the Vendor filter.
         </p>
         <datalist id={listId}>
           {data.pages.map((page) => <option key={page.url} value={page.url}>{page.title}</option>)}

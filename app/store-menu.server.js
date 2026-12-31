@@ -153,6 +153,7 @@ export function cleanMenu(items) {
     const allLabel = text(raw?.allLabel, 60);
     if (allLabel) item.allLabel = allLabel;
     if (raw?.source === 'category') item.source = 'category';
+    if (Array.isArray(raw?.seenBrands)) item.seenBrands = raw.seenBrands.map((brand) => text(brand, 80).toLowerCase()).filter(Boolean).slice(0, 500);
     if (Array.isArray(raw?.seenTypes)) item.seenTypes = raw.seenTypes.map((type) => text(type, 80).toLowerCase()).filter(Boolean).slice(0, 500);
     clean.push(item);
   }
@@ -221,6 +222,39 @@ export function addMenuTypes(items, types = []) {
     if (!added) return item;
     changed = true;
     return { ...item, children: groups, seenTypes: [...seen] };
+  });
+  return changed ? next : null;
+}
+
+// The same for brands, Shopify's vendors ([{ handle, brand }], most items
+// first): their own group in each category, above "Shop by".
+const BRAND_FILTER = 'filter.p.vendor=';
+export function addMenuBrands(items, brands = []) {
+  let changed = false;
+  const next = items.map((item) => {
+    if (!item.collection) return item;
+    const base = (item.url || `/collections/${item.collection}`).split('?')[0];
+    const groups = (item.children || []).map((group) => ({ ...group, links: [...group.links] }));
+    let group = groups.find((entry) => entry.links.some((link) => link.url.includes(BRAND_FILTER)));
+    const seen = new Set([...(item.seenBrands || []), ...(group?.links || []).map((link) => link.title.toLowerCase())]);
+    let added = false;
+    for (const entry of brands) {
+      const brand = text(entry.brand, 80);
+      if (entry.handle !== item.collection || !brand || seen.has(brand.toLowerCase())) continue;
+      if (!group) {
+        if (groups.length >= MAX_GROUPS) break;
+        group = { heading: 'Brands', links: [] };
+        const at = groups.findIndex((each) => each.heading.toLowerCase() === 'shop by');
+        groups.splice(at === -1 ? groups.length : at, 0, group);
+      }
+      if (group.links.length >= MAX_LINKS) break;
+      group.links.push({ title: brand, url: `${base}?${BRAND_FILTER}${q(brand)}` });
+      seen.add(brand.toLowerCase());
+      added = true;
+    }
+    if (!added) return item;
+    changed = true;
+    return { ...item, children: groups, seenBrands: [...seen] };
   });
   return changed ? next : null;
 }

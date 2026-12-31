@@ -4,6 +4,7 @@ import ShopifyProductPanel from './ShopifyProductPanel';
 import { CATEGORIES, CONDITIONS } from '../../lib/itemFields';
 import { SELL_CATEGORIES, guessKind } from '../../lib/recordDetails';
 import ProductTypeField from './ProductTypeField';
+import BrandInput from './BrandInput';
 import StoreDetailFields from './StoreDetailFields';
 
 export function ManualItemCore({
@@ -123,14 +124,9 @@ export function ManualItemCore({
         />
 
         <div className="consignment-form-field">
-          <label className="consignment-label">Brand</label>
+          <label className="consignment-label" htmlFor="item-brand">Brand</label>
 
-          <input
-            className="consignment-input"
-            value={form.brand}
-            onChange={set('brand')}
-            placeholder="e.g. Gap"
-          />
+          <BrandInput id="item-brand" value={form.brand} onChange={set('brand')} />
         </div>
 
         <div className="consignment-form-field">

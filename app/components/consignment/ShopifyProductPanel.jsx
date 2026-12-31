@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import GrowingTextarea from './GrowingTextarea';
 import { storeCategoryFor } from '../../lib/recordDetails';
 import ProductTypeField from './ProductTypeField';
+import BrandInput from './BrandInput';
 import StoreDetailFields from './StoreDetailFields';
 import { uploadImage } from './productMedia.client';
 import {
@@ -1313,15 +1314,11 @@ export default function ShopifyProductPanel({
             )}
 
             <div className="consignment-form-field">
-              <label className="consignment-shopify-product-field-label">
-                Vendor
+              <label className="consignment-shopify-product-field-label" htmlFor="product-brand">
+                Brand
               </label>
-              <input
-                className="consignment-input"
-                value={shopifyForm.vendor || ''}
-                onChange={(event) => setValue('vendor', event.target.value)}
-                placeholder="Defaults to store name"
-              />
+              <BrandInput id="product-brand" value={shopifyForm.vendor} onChange={(event) => setValue('vendor', event.target.value)} />
+              <div className="consignment-row-sub">This is the vendor in Shopify. Left empty, it&apos;s your store&apos;s name.</div>
             </div>
 
             <div className="consignment-form-field">

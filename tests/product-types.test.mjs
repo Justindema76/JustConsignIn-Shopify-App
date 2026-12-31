@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { productTypeFor, typeName } from '../app/lib/recordDetails.js';
-import { addMenuTypes, categoryGroups, categoryItem, cleanMenu, updateTypeLinks } from '../app/store-menu.server.js';
-import { keepProductTypes, storeProductTypes, typeToCopy } from '../app/product-types.server.js';
+import { addMenuBrands, addMenuTypes, categoryGroups, categoryItem, cleanMenu, updateTypeLinks } from '../app/store-menu.server.js';
+import { keepProductTypes, storeBrands, storeProductTypes, typeToCopy } from '../app/product-types.server.js';
 
 const categories = [{ name: 'Clothing', kind: 'clothing' }, { name: 'Books', kind: 'books' }];
 const product = (productType, itemType, category) => ({ productType, itemType: itemType && { value: itemType }, category: category && { value: category } });
@@ -56,7 +56,7 @@ function fakeStore({ productTypes, menu, smart = [], refuse = false }) {
   const store = { mark: '', saved: null, products: productTypes, menu };
   store.graphql = async (query, { variables }) => {
     const reply = (data) => ({ json: async () => ({ data }) });
-    if (query.includes('ProductTypesCopied {')) return reply({ shop: { id: 'gid://shopify/Shop/1', metafield: { value: store.mark } } });
+    if (query.includes('ProductTypesCopied {')) return reply({ shop: { id: 'gid://shopify/Shop/1', name: 'My shop', metafield: { value: store.mark } } });
     if (query.includes('MarkProductTypesCopied')) { store.mark = variables.metafields[0].value; return reply({ metafieldsSet: { userErrors: [] } }); }
     if (query.includes('CollectionsByType')) return reply({ collections: { nodes: smart.map((condition) => ({ ruleSet: { rules: [{ column: 'TYPE', condition }] } })), pageInfo: {} } });
     if (query.includes('ProductTypesInUse')) {
@@ -68,6 +68,7 @@ function fakeStore({ productTypes, menu, smart = [], refuse = false }) {
       store.products.find((entry) => entry.id === variables.product.id).productType = variables.product.productType;
       return reply({ productUpdate: { userErrors: [] } });
     }
+    if (query.includes('StoreBrands')) return reply({ shop: { name: 'My shop' }, productVendors: { nodes: store.products.map((entry) => entry.vendor || '') } });
     if (query.includes('StoreProductTypes')) return reply({ productTypes: { nodes: store.products.map((entry) => entry.productType) } });
     if (query.includes('MenuDefinition(')) return reply({ metaobjectDefinitionByType: { id: 'd', access: { storefront: 'PUBLIC_READ' } } });
     if (query.includes('StoreMenu(') && query.includes('metaobjectByHandle')) return reply({ metaobjectByHandle: { id: 'm', field: { value: JSON.stringify(store.menu) } } });
@@ -97,4 +98,23 @@ test('a refused change is tried again next time', async () => {
   const store = fakeStore({ productTypes: books(), menu: [categoryItem('Books')], refuse: true });
   assert.equal((await keepProductTypes(store, categories, 'two')).failed, 1);
   assert.equal(store.mark, '');
+});
+
+test('brands saved in Shopify go into the menu, most items first', async () => {
+  const item = (id, vendor) => ({ id, tags: ['Books'], vendor, ...product('Books', '', 'Books') });
+  const store = fakeStore({ productTypes: [item('1', 'Aldus'), item('2', 'Penguin'), item('3', 'penguin'), item('4', 'My Shop'), item('5', "Jo's finds"), item('6', 'Consignment'), { ...item('7', 'Ikea'), tags: [] }], menu: [categoryItem('Books')] });
+  await keepProductTypes(store, categories, 'brands', ["Jo's Finds"]);
+  const groups = store.menu[0].children;
+  assert.deepEqual(groups.map((group) => group.heading), ['Type', 'Brands', 'Shop by']);
+  assert.deepEqual(groups[1].links.map((link) => link.title), ['Penguin', 'Aldus']);
+  assert.equal(groups[1].links[0].url, '/collections/books?filter.p.vendor=Penguin');
+  assert.deepEqual(await storeBrands(store), ['Aldus', 'Ikea', "Jo's finds", 'penguin', 'Penguin'].sort((a, b) => a.localeCompare(b)));
+});
+
+test('a brand taken out of the menu stays out', () => {
+  const brands = [{ handle: 'books', brand: 'Penguin' }];
+  const [menu] = cleanMenu(addMenuBrands([categoryItem('Books')], brands));
+  assert.equal(addMenuBrands([menu], brands), null);
+  menu.children = menu.children.filter((group) => group.heading !== 'Brands');
+  assert.equal(addMenuBrands(cleanMenu([menu]), brands), null);
 });
