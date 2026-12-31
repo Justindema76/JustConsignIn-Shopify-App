@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { ITEM_KINDS, guessKind } from '../lib/recordDetails';
-import { MapPin, Store } from 'lucide-react';
+import { MapPin, MousePointerClick, Store } from 'lucide-react';
 import { Outlet, redirect, useFetcher, useLoaderData, useLocation, useNavigate } from 'react-router';
 import { InSettings } from '../components/consignment/InSettings';
 import { authenticate } from '../shopify.server';
@@ -12,6 +12,7 @@ import {
   saveConsignmentLocations,
 } from '../locations.server';
 import { DEFAULT_SELLER_RULES, categoryNames, getSellerProgram, saveSellerProgram } from '../seller-program.server';
+import { getStoreButtons, saveStoreButtons } from '../store-buttons.server';
 import { pricesReady, setUpSellerShipping } from '../seller-shipping.server';
 import { syncStoreMenu } from '../store-menu.server';
 import { getStockLocations, moveAllSellerStock } from '../seller-stock.server';
@@ -26,7 +27,7 @@ export const loader = async ({ request }) => {
   if (url.pathname.replace(/\/$/, '') === '/app/settings' && !url.searchParams.get('tab')) {
     throw redirect(`/app/settings/plans${url.search}`);
   }
-  const { admin } = await authenticate.admin(request);
+  const { admin, session } = await authenticate.admin(request);
   const activePlan = await getActivePlan(admin);
 
   // Locations must never break the settings page; show the error in place.
@@ -50,13 +51,36 @@ export const loader = async ({ request }) => {
     console.error('Could not load seller settings', error);
   }
 
+  let storeButtons = null;
+  try {
+    storeButtons = {
+      settings: (await getStoreButtons(admin)).settings,
+      // Opens the store's theme on a product page with the buttons added,
+      // ready to save. The theme owner still presses Save.
+      // eslint-disable-next-line no-undef
+      addUrl: `https://${session.shop}/admin/themes/current/editor?template=product&addAppBlockId=${process.env.SHOPIFY_API_KEY || ''}/product-buttons&target=mainSection`,
+    };
+  } catch (error) {
+    console.error('Could not load the product page buttons', error);
+  }
+
   const marketplace = planAllows(activePlan, 'marketplace');
-  return { activePlan, marketplace, plans: PLANS, locationData, locationError, sellerProgram };
+  return { activePlan, marketplace, plans: PLANS, locationData, locationError, sellerProgram, storeButtons };
 };
 
 export const action = async ({ request }) => {
   const { admin } = await authenticate.admin(request);
   const formData = await request.formData();
+
+  if (formData.get('intent') === 'save-store-buttons') {
+    try {
+      const settings = await saveStoreButtons(admin, JSON.parse(String(formData.get('settings') || '{}')));
+      return { ok: true, intent: 'save-store-buttons', settings };
+    } catch (error) {
+      console.error('Could not save the product page buttons', error);
+      return { ok: false, intent: 'save-store-buttons', error: 'Could not save. Please try again.' };
+    }
+  }
 
   if (formData.get('intent') === 'save-seller-program') {
     try {
@@ -607,6 +631,83 @@ function LocationsSection({ locationData, locationError }) {
   );
 }
 
+// Which products get Make an offer, Ask a question and the watch list.
+function StoreButtonsSection({ storeButtons, marketplace }) {
+  const fetcher = useFetcher();
+  const [settings, setSettings] = useState(storeButtons?.settings);
+  const [dirty, setDirty] = useState(false);
+  const saving = fetcher.state !== 'idle';
+  const result = fetcher.data;
+
+  useEffect(() => {
+    if (fetcher.state === 'idle' && fetcher.data?.ok) setDirty(false);
+  }, [fetcher.state, fetcher.data]);
+
+  const box = (key, label) => (
+    <label key={key} style={{ display: 'flex', gap: 8, alignItems: 'center', minHeight: 36, cursor: 'pointer' }}>
+      <input
+        type="checkbox"
+        checked={settings[key]}
+        disabled={saving || !marketplace}
+        onChange={(event) => { setSettings({ ...settings, [key]: event.target.checked }); setDirty(true); }}
+      />
+      <span>{label}</span>
+    </label>
+  );
+
+  return (
+    <section className="consignment-form-section" style={{ marginBottom: 18 }}>
+      <div className="consignment-form-section-head">
+        <span className="consignment-form-section-marker" aria-hidden="true" />
+        <MousePointerClick size={17} aria-hidden="true" />
+        <div>
+          <h2>Buttons on your product pages</h2>
+          <p>Choose which products get each button. They work in any store theme.</p>
+        </div>
+      </div>
+      <div className="consignment-form-section-body">
+        {!settings ? <p className="consignment-form-help">Could not load these settings. Reload to try again.</p> : (
+          <>
+            {!marketplace && <p className="consignment-form-help" style={{ fontWeight: 600 }}>These buttons come with the Marketplace plan.</p>}
+            <div className="consignment-form-grid consignment-form-grid-3">
+              <div className="consignment-card" style={{ padding: 14 }}>
+                <strong>Make an offer</strong>
+                {box('offers', 'Seller and consignor items')}
+                {box('ownOffers', 'Your own products')}
+                <p className="consignment-form-help">Online sellers also choose for each item.</p>
+              </div>
+              <div className="consignment-card" style={{ padding: 14 }}>
+                <strong>Ask a question</strong>
+                {box('questions', 'Seller and consignor items')}
+                {box('ownQuestions', 'Your own products')}
+                <p className="consignment-form-help">Says “Ask the seller” on online sellers' items and “Ask the store” on the rest.</p>
+              </div>
+              <div className="consignment-card" style={{ padding: 14 }}>
+                <strong>Add to watch list</strong>
+                {box('watch', 'All products')}
+              </div>
+            </div>
+            {result && !result.ok && <p className="consignment-form-help" style={{ color: '#b42318' }}>{result.error}</p>}
+            {result?.ok && !dirty && <p className="consignment-form-help" style={{ color: '#14532d' }}>Saved.</p>}
+            <div className="consignment-form-actions-inner" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <a className="consignment-btn secondary" href={storeButtons.addUrl} target="_blank" rel="noreferrer">Add the buttons to my product page</a>
+              <button
+                type="button"
+                className="consignment-btn"
+                disabled={saving || !dirty}
+                onClick={() => fetcher.submit({ intent: 'save-store-buttons', settings: JSON.stringify(settings) }, { method: 'post' })}
+              >
+                {saving ? 'Saving…' : 'Save'}
+              </button>
+            </div>
+            <p className="consignment-form-help">You add the buttons once. It opens your theme with them in place, and you press Save there.</p>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
 // The Settings menu. Plan, Store menu and Social media are their own pages,
 // shown in here; Locations and Sell with us are sections of this page.
 const TABS = [
@@ -634,7 +735,7 @@ function currentTab(location) {
 export default function SettingsRoute() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { activePlan, marketplace, plans, locationData, locationError, sellerProgram } = useLoaderData();
+  const { activePlan, marketplace, plans, locationData, locationError, sellerProgram, storeButtons } = useLoaderData();
   const tab = currentTab(location);
   const groups = [...new Set(TABS.map((entry) => entry.group))];
   const planName = plans[activePlan]?.displayName || '';
@@ -666,6 +767,7 @@ export default function SettingsRoute() {
           </nav>
           <div className="settings-panel">
             {tab === 'locations' && <LocationsSection locationData={locationData} locationError={locationError} />}
+            {tab === 'sell' && <StoreButtonsSection storeButtons={storeButtons} marketplace={marketplace} />}
             {tab === 'sell' && <SellerProgramSection sellerProgram={sellerProgram} marketplace={marketplace} />}
             <InSettings.Provider value>
               <Outlet />

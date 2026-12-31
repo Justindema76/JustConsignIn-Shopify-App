@@ -75,6 +75,7 @@ function draftLink(shop, id) {
 // own from their seller page, and the store can answer for them.
 function whoDecides(offer) {
   if (offer.online) return `${offer.seller || 'The seller'} (online seller) can answer from their seller page, or you can answer here.`;
+  if (offer.ownProduct) return 'Your own product, so you answer it.';
   return 'In-store item, so you answer it.';
 }
 
@@ -96,7 +97,7 @@ function OfferCard({ offer, money, shop, grid }) {
           <span className={`so-chip ${status.cls}`}>{status.label}</span>
         </div>
         <p className="so-muted">
-          {offer.itemNumber}{offer.seller ? ` · ${offer.online ? 'Online seller' : 'In-store'} ${offer.seller}` : ''} · {niceDate(offer.createdAt)}
+          {offer.ownProduct ? 'Your own product' : offer.itemNumber}{offer.seller ? ` · ${offer.online ? 'Online seller' : 'In-store'} ${offer.seller}` : ''} · {niceDate(offer.createdAt)}
         </p>
         <div className="offer-price">
           <b>{money(offer.amount)}</b>
@@ -164,7 +165,7 @@ function OffersRoutePage() {
           ))}
         </div>
         <div className="so-toolbar">
-          <span className="so-muted">You answer offers on in-store items. Online sellers answer their own, and you can answer for them.</span>
+          <span className="so-muted">You answer offers on your own products and in-store items. Online sellers answer their own, and you can answer for them.</span>
           <div className="consignment-view-toggle consignment-finder-toggle" aria-label="Choose view">
             <button type="button" className={viewMode === 'list' ? 'active' : ''} aria-pressed={viewMode === 'list'} onClick={() => setViewMode('list')}><List size={16} /> List</button>
             <button type="button" className={viewMode === 'grid' ? 'active' : ''} aria-pressed={viewMode === 'grid'} onClick={() => setViewMode('grid')}><Grid3X3 size={16} /> Grid</button>

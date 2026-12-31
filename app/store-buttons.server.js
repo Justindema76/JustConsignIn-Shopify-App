@@ -1,0 +1,79 @@
+// The buttons shoppers see on a product page: Make an offer, Ask a question
+// and Add to watch list. The store chooses in Settings which products get
+// them. The app decides for each product, never the store's theme.
+//
+// A product is one of three kinds:
+//   seller     an online seller's item (the seller answers)
+//   consigned  an item a consignor brought in (the store answers)
+//   own        the store's own product, with no consignor (the store answers)
+
+const NAMESPACE = 'justconsignin';
+const KEY = 'store_buttons';
+
+export const STORE_BUTTONS_DEFAULTS = {
+  offers: true, // seller and consigned items
+  ownOffers: false, // the store's own products
+  questions: true,
+  ownQuestions: false,
+  watch: true, // every product
+};
+
+export function cleanStoreButtons(input = {}) {
+  const source = input && typeof input === 'object' ? input : {};
+  return Object.fromEntries(Object.entries(STORE_BUTTONS_DEFAULTS)
+    .map(([key, usual]) => [key, typeof source[key] === 'boolean' ? source[key] : usual]));
+}
+
+export function parseStoreButtons(value) {
+  try {
+    return cleanStoreButtons(typeof value === 'string' ? JSON.parse(value) : value || {});
+  } catch {
+    return { ...STORE_BUTTONS_DEFAULTS };
+  }
+}
+
+// Which of the three kinds a product is.
+export function productKind(item, consignor) {
+  if (!item) return 'own';
+  return consignor?.details?.customerId ? 'seller' : 'consigned';
+}
+
+// What one product shows. takesOffers: the online seller's own choice.
+export function buttonsFor(settings, { kind, takesOffers = false, forSale = true, isOwnItem = false }) {
+  const rules = cleanStoreButtons(settings);
+  const own = kind === 'own';
+  const open = forSale && !isOwnItem;
+  return {
+    offer: Boolean(open && (own ? rules.ownOffers : rules.offers) && (kind !== 'seller' || takesOffers)),
+    ask: Boolean(open && (own ? rules.ownQuestions : rules.questions)),
+    watch: rules.watch,
+    askLabel: kind === 'seller' ? 'Ask the seller' : 'Ask the store',
+  };
+}
+
+async function graphql(admin, query, variables) {
+  const response = await admin.graphql(query, { variables });
+  const payload = await response.json();
+  if (payload.errors?.length) throw new Error(payload.errors.map((error) => error.message).join(', '));
+  return payload.data;
+}
+
+export async function getStoreButtons(admin) {
+  const data = await graphql(admin, `#graphql
+    query StoreButtons($namespace: String!, $key: String!) {
+      shop { id name metafield(namespace: $namespace, key: $key) { value } }
+    }`, { namespace: NAMESPACE, key: KEY });
+  return { shopId: data.shop.id, shopName: data.shop.name, settings: parseStoreButtons(data.shop.metafield?.value) };
+}
+
+export async function saveStoreButtons(admin, input) {
+  const { shopId } = await getStoreButtons(admin);
+  const settings = cleanStoreButtons(input);
+  const data = await graphql(admin, `#graphql
+    mutation SaveStoreButtons($metafields: [MetafieldsSetInput!]!) {
+      metafieldsSet(metafields: $metafields) { metafields { id } userErrors { field message } }
+    }`, { metafields: [{ ownerId: shopId, namespace: NAMESPACE, key: KEY, type: 'json', value: JSON.stringify(settings) }] });
+  const errors = data.metafieldsSet?.userErrors || [];
+  if (errors.length) throw new Error(errors.map((error) => error.message).join(', '));
+  return settings;
+}

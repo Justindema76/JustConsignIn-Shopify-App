@@ -1,0 +1,36 @@
+{%- comment -%}
+  Make an offer, Ask the seller and Add to watch list on a product page, in
+  any theme. The app decides which of them this product gets (Settings >
+  Sell with us), so the block starts empty and the script fills it in.
+{%- endcomment -%}
+{%- if product -%}
+<div
+  class="jci-pb"
+  data-jci-buttons
+  data-product="{{ product.id }}"
+  data-price="{{ product.selected_or_first_available_variant.price }}"
+  data-currency="{{ cart.currency.iso_code }}"
+  data-email="{{ customer.email | escape }}"
+  data-name="{{ customer.first_name | append: ' ' | append: customer.last_name | strip | escape }}"
+  data-login="/customer_authentication/login?return_to={{ product.url | url_encode }}"
+  data-sold-by="{{ block.settings.show_sold_by }}"
+  style="--jci-colour: {{ block.settings.colour }}; --jci-radius: {{ block.settings.corners }}px"
+  {{ block.shopify_attributes }}
+></div>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Offer, ask and watch",
+  "target": "section",
+  "enabled_on": { "templates": ["product"] },
+  "stylesheet": "product-buttons.css",
+  "javascript": "product-buttons.js",
+  "settings": [
+    { "type": "paragraph", "content": "Choose which products get each button in JustConsignIn, under Settings, Sell with us." },
+    { "type": "color", "id": "colour", "label": "Button colour", "default": "#5B2FD6" },
+    { "type": "range", "id": "corners", "label": "Round corners", "min": 0, "max": 30, "step": 2, "unit": "px", "default": 6 },
+    { "type": "checkbox", "id": "show_sold_by", "label": "Show who sells it", "default": true }
+  ]
+}
+{% endschema %}

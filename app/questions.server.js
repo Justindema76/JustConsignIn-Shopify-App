@@ -11,6 +11,7 @@
 
 import { loadSellerPortal, findSellerByCustomer } from './seller-portal.server.js';
 import { hasMarketplace } from './billing.server.js';
+import { buttonsFor, getStoreButtons, productKind } from './store-buttons.server.js';
 
 const TYPE = 'jci_question';
 const OPEN = 'open';
@@ -54,7 +55,7 @@ const CREATE_DEFINITION = `#graphql
 `;
 const LIST_QUERY = `#graphql
   query Questions { metaobjects(type: "jci_question", first: 250, sortKey: "updated_at", reverse: true) {
-    nodes { id handle fields { key value } }
+    nodes { id handle fields { key value } product: field(key: "product") { reference { ... on Product { title handle featuredMedia { preview { image { url } } } } } } }
   } }
 `;
 const UPSERT = `#graphql
@@ -136,6 +137,7 @@ function mapQuestion(node) {
   return {
     id: node.handle,
     productId: field.product || '',
+    product: node.product?.reference || null,
     itemHandle: field.item_handle || '',
     consignorId: field.consignor || '',
     customerId: field.customer_id || '',
@@ -170,10 +172,11 @@ function describe(question, portal) {
   const consignor = item ? portal.consignors.find((entry) => entry.id === item.consignorId) : null;
   return {
     ...question,
-    title: item?.title || '',
+    title: item?.title || question.product?.title || '',
     itemNumber: item?.itemNumber || '',
-    photo: item?.photo || null,
-    productUrl: item?.productHandle ? `/products/${item.productHandle}` : '',
+    photo: item?.photo || question.product?.featuredMedia?.preview?.image?.url || null,
+    productUrl: item?.productHandle || question.product?.handle ? `/products/${item?.productHandle || question.product.handle}` : '',
+    ownProduct: !item && !question.itemHandle,
     online: Boolean(consignor?.details?.customerId),
     seller: consignor ? `${consignor.firstName} ${consignor.lastName}`.trim() : '',
   };
@@ -194,15 +197,21 @@ export async function askQuestion(admin, customerIdValue, input, shop) {
   if (!productId) throw new QuestionError('That item could not be found.');
   const text = cleanMessage(input.question);
 
-  const [portal, product, questions] = await Promise.all([
+  const [portal, product, questions, chosen] = await Promise.all([
     loadSellerPortal(admin),
     graphql(admin, PRODUCT_QUERY, { id: productId }).then((data) => data.product),
     listQuestions(admin, shop),
+    getStoreButtons(admin),
   ]);
-  const item = portal.items.find((entry) => entry.productId === productId);
-  if (!item || !product || product.status !== 'ACTIVE') throw new QuestionError('This item is not for sale any more.');
+  // No item record: one of the store's own products.
+  const item = portal.items.find((entry) => entry.productId === productId) || null;
+  if (!product || product.status !== 'ACTIVE') throw new QuestionError('This item is not for sale any more.');
   const seller = findSellerByCustomer(portal, customerId);
-  if (seller && seller.id === item.consignorId) throw new QuestionError("You can't ask a question on your own item.");
+  if (seller && item && seller.id === item.consignorId) throw new QuestionError("You can't ask a question on your own item.");
+  const owner = item ? portal.consignors.find((entry) => entry.id === item.consignorId) : null;
+  if (!buttonsFor(chosen.settings, { kind: productKind(item, owner) }).ask) {
+    throw new QuestionError('This item is not taking questions.');
+  }
   const open = questions.filter((entry) => entry.customerId === customerId && entry.productId === productId && entry.status === OPEN);
   if (open.length >= MAX_OPEN_PER_ITEM) {
     throw new QuestionError(`You have ${MAX_OPEN_PER_ITEM} questions waiting on this item. Wait for an answer first.`);
@@ -211,8 +220,8 @@ export async function askQuestion(admin, customerIdValue, input, shop) {
   const handle = `question-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   await saveQuestion(admin, handle, {
     product: productId,
-    item_handle: item.handle,
-    consignor: item.consignorId,
+    item_handle: item?.handle || '',
+    consignor: item?.consignorId || '',
     customer_id: customerId,
     name: String(input.name || '').trim().split(/\s+/)[0].slice(0, 40),
     question: text,

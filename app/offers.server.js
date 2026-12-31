@@ -8,6 +8,7 @@
 
 import { loadSellerPortal, findSellerByCustomer } from './seller-portal.server.js';
 import { hasMarketplace } from './billing.server.js';
+import { buttonsFor, getStoreButtons, productKind } from './store-buttons.server.js';
 
 const TYPE = 'jci_offer';
 export const OFFER_HOLD_HOURS = 48;
@@ -51,7 +52,7 @@ const CREATE_DEFINITION = `#graphql
 `;
 const LIST_QUERY = `#graphql
   query Offers { metaobjects(type: "jci_offer", first: 250, sortKey: "updated_at", reverse: true) {
-    nodes { id handle fields { key value } }
+    nodes { id handle fields { key value } product: field(key: "product") { reference { ... on Product { title handle featuredMedia { preview { image { url } } } } } } }
   } }
 `;
 const UPSERT = `#graphql
@@ -137,6 +138,7 @@ function mapOffer(node) {
   return {
     id: node.handle,
     productId: field.product || '',
+    product: node.product?.reference || null,
     itemHandle: field.item_handle || '',
     consignorId: field.consignor || '',
     customerId: field.customer_id || '',
@@ -184,11 +186,12 @@ function describe(offer, portal) {
   const consignor = item ? portal.consignors.find((entry) => entry.id === item.consignorId) : null;
   return {
     ...offer,
-    title: item?.title || '',
+    title: item?.title || offer.product?.title || '',
     itemNumber: item?.itemNumber || '',
-    photo: item?.photo || null,
-    productUrl: item?.productHandle ? `/products/${item.productHandle}` : '',
+    photo: item?.photo || offer.product?.featuredMedia?.preview?.image?.url || null,
+    productUrl: item?.productHandle || offer.product?.handle ? `/products/${item?.productHandle || offer.product.handle}` : '',
     price: item ? item.price : offer.listPrice,
+    ownProduct: !item && !offer.itemHandle,
     online: Boolean(consignor?.details?.customerId),
     seller: consignor ? `${consignor.firstName} ${consignor.lastName}`.trim() : '',
     sold: Boolean(item && (item.status === 'Sold' || item.status === 'Paid' || item.dateSold)),
@@ -206,20 +209,23 @@ export async function makeOffer(admin, customerIdValue, input, shop) {
   const email = String(input.email || '').trim().slice(0, 200);
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new OfferError('Your account needs an email address to make an offer.');
 
-  const [portal, product, offers] = await Promise.all([
+  const [portal, product, offers, chosen] = await Promise.all([
     loadSellerPortal(admin),
     loadProduct(admin, productId),
     listOffers(admin, shop),
+    getStoreButtons(admin),
   ]);
-  const item = portal.items.find((entry) => entry.productId === productId);
-  if (!item || !forSale(product)) throw new OfferError('This item is not for sale any more.');
+  // No item record: one of the store's own products.
+  const item = portal.items.find((entry) => entry.productId === productId) || null;
+  if (!forSale(product)) throw new OfferError('This item is not for sale any more.');
   const seller = findSellerByCustomer(portal, customerId);
-  if (seller && seller.id === item.consignorId) throw new OfferError("You can't make an offer on your own item.");
-  const owner = portal.consignors.find((entry) => entry.id === item.consignorId);
-  if (owner?.details?.customerId && item.details.acceptOffers !== true) {
-    throw new OfferError('The seller is not taking offers on this item.');
+  if (seller && item && seller.id === item.consignorId) throw new OfferError("You can't make an offer on your own item.");
+  const owner = item ? portal.consignors.find((entry) => entry.id === item.consignorId) : null;
+  const kind = productKind(item, owner);
+  if (!buttonsFor(chosen.settings, { kind, takesOffers: item?.details?.acceptOffers === true }).offer) {
+    throw new OfferError(`The ${kind === 'seller' ? 'seller' : 'store'} is not taking offers on this item.`);
   }
-  const listPrice = Number(product.variants?.nodes?.[0]?.price ?? item.price);
+  const listPrice = Number(product.variants?.nodes?.[0]?.price ?? item?.price);
   const amount = checkOfferAmount(input.amount, listPrice);
   const mine = offers.filter((offer) => offer.customerId === customerId && offer.productId === productId);
   if (mine.some((offer) => offer.status === OPEN)) throw new OfferError('You already have an offer waiting on this item.');
@@ -228,8 +234,8 @@ export async function makeOffer(admin, customerIdValue, input, shop) {
   const handle = `offer-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   await saveOffer(admin, handle, {
     product: productId,
-    item_handle: item.handle,
-    consignor: item.consignorId,
+    item_handle: item?.handle || '',
+    consignor: item?.consignorId || '',
     customer_id: customerId,
     email,
     name: String(input.name || '').trim().slice(0, 100),

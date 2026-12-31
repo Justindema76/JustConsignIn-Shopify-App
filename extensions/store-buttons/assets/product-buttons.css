@@ -1,0 +1,26 @@
+.jci-pb{display:grid;gap:10px;margin:14px 0;font:inherit;color:inherit}
+.jci-pb:empty{display:none}
+.jci-pb *{box-sizing:border-box}
+.jci-pb [hidden]{display:none!important}
+.jci-pb__by{margin:0;font-size:14px;line-height:1.4}
+.jci-pb__btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:46px;padding:10px 16px;border:2px solid var(--jci-colour,#5b2fd6);border-radius:var(--jci-radius,6px);background:transparent;color:var(--jci-colour,#5b2fd6);font:inherit;font-weight:700;font-size:15px;line-height:1.3;cursor:pointer;text-decoration:none}
+.jci-pb__btn:hover{background:rgba(127,127,127,.1)}
+.jci-pb__btn:focus-visible,.jci-pb__form :focus-visible{outline:3px solid var(--jci-colour,#5b2fd6);outline-offset:2px}
+.jci-pb__btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;flex:none}
+.jci-pb__btn[aria-pressed="true"] svg{fill:currentColor}
+.jci-pb__form{display:grid;gap:12px;padding:16px;border:1px solid rgba(127,127,127,.4);border-radius:var(--jci-radius,6px)}
+.jci-pb__form p{margin:0;font-size:14px;line-height:1.45}
+.jci-pb__form label{display:grid;gap:5px;font-size:14px;font-weight:600}
+.jci-pb__form input,.jci-pb__form textarea{width:100%;padding:11px 12px;border:1px solid rgba(110,110,110,.7);border-radius:min(var(--jci-radius,6px),10px);background:#fff;color:#16161d;font:inherit;font-weight:400;font-size:16px}
+.jci-pb__form textarea{resize:vertical}
+.jci-pb__send{min-height:46px;padding:10px 16px;border:0;border-radius:var(--jci-radius,6px);background:var(--jci-colour,#5b2fd6);color:#fff;font:inherit;font-weight:700;font-size:15px;cursor:pointer}
+.jci-pb__send:disabled{opacity:.6;cursor:default}
+.jci-pb__msg{padding:10px 12px;border-radius:6px;font-size:14px;line-height:1.45;margin:0}
+.jci-pb__msg--ok{background:#e4f6ea;color:#14532d}
+.jci-pb__msg--bad{background:#fdecee;color:#9b1c1c}
+.jci-pb__more{font-size:14px;color:inherit}
+.jci-pb__qa{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:10px}
+.jci-pb__qa li{padding:12px 14px;border:1px solid rgba(127,127,127,.4);border-radius:min(var(--jci-radius,6px),10px);font-size:14px;line-height:1.5}
+.jci-pb__qa p{margin:0}
+/* The JustConsignIn theme's own copies of these buttons step aside. */
+body:has(.jci-pb) .jc-buy .jc-offer,body:has(.jci-pb) .jc-buy>.jc-offer__btn,body:has(.jci-pb) .jc-buy .jc-ask,body:has(.jci-pb) .jc-buy .jc-heart--buy,body:has(.jci-pb) .jc-qa{display:none!important}

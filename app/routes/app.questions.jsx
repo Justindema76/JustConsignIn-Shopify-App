@@ -71,7 +71,7 @@ function Row({ question }) {
           <div style={{ minWidth: 0 }}>
             <h3>{question.title || 'Item'}</h3>
             <p className="consignment-approval-meta">
-              {question.itemNumber}{question.seller ? ` · ${question.online ? 'Online seller' : 'In-store'} ${question.seller}` : ''} · {niceDate(question.createdAt)}
+              {question.ownProduct ? 'Your own product' : question.itemNumber}{question.seller ? ` · ${question.online ? 'Online seller' : 'In-store'} ${question.seller}` : ''} · {niceDate(question.createdAt)}
             </p>
           </div>
         </div>
