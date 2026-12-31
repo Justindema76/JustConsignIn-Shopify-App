@@ -71,7 +71,7 @@ export async function storeProductTypes(admin, categories = []) {
 
 // A product without a brand carries the store's or the seller's name, or
 // "Consignment", as its vendor. Those are not brands.
-function brandName(vendor, names = []) {
+export function shopifyBrand(vendor, names = []) {
   const brand = String(vendor || '').trim();
   return !brand || ['Unbranded', 'Consignment', ...names].some((name) => name && sameText(brand, name)) ? '' : brand;
 }
@@ -79,7 +79,7 @@ function brandName(vendor, names = []) {
 // The brands (vendors) saved in Shopify.
 export async function storeBrands(admin) {
   const data = await graphql(admin, BRANDS_QUERY);
-  return (data.productVendors?.nodes || []).map((vendor) => brandName(vendor, [data.shop?.name])).filter(Boolean).sort((a, b) => a.localeCompare(b));
+  return (data.productVendors?.nodes || []).map((vendor) => shopifyBrand(vendor, [data.shop?.name])).filter(Boolean).sort((a, b) => a.localeCompare(b));
 }
 
 // The type a product should get from its saved item type, or '' to leave it
@@ -113,12 +113,12 @@ const shown = new Set();
 export async function showTypeInMenu(admin, category, type, shop, vendor = '') {
   try {
     const name = typeName(type, category);
-    let brand = brandName(vendor);
+    let brand = shopifyBrand(vendor);
     const key = `${shop || 'shop'}|${categoryHandle(category)}|${name.toLowerCase()}|${brand.toLowerCase()}`;
     if ((!name && !brand) || !category || shown.has(key)) return;
     const current = await loadStoreMenu(admin, shop);
     if (!current.exists) return;
-    if (brand) brand = brandName(brand, [(await graphql(admin, CHECK_QUERY)).shop?.name]);
+    if (brand) brand = shopifyBrand(brand, [(await graphql(admin, CHECK_QUERY)).shop?.name]);
     const handle = categoryHandle(category);
     const typed = addMenuTypes(current.items, name ? [{ handle, type: name }] : []);
     const items = addMenuBrands(typed || current.items, brand ? [{ handle, brand }] : []) || typed;
@@ -129,14 +129,15 @@ export async function showTypeInMenu(admin, category, type, shop, vendor = '') {
   }
 }
 
-const HOUR = 60 * 60 * 1000;
+const PAUSE = 5 * 60 * 1000;
 const lastRun = new Map();
 
-// Runs in the background when the app is opened, at most once an hour: picks
-// up types given in Shopify itself, and copies old types over the first time.
+// Runs in the background when the app is opened, at most every five minutes:
+// picks up types and brands given in Shopify itself, and copies old types
+// over the first time.
 export async function keepProductTypes(admin, categories = [], shop, sellers = []) {
   const key = shop || 'shop';
-  if (Date.now() - (lastRun.get(key) || 0) < HOUR) return { skipped: true };
+  if (Date.now() - (lastRun.get(key) || 0) < PAUSE) return { skipped: true };
   lastRun.set(key, Date.now());
   try {
     const check = await graphql(admin, CHECK_QUERY);
@@ -162,7 +163,7 @@ export async function keepProductTypes(admin, categories = [], shop, sellers = [
         }
         // Only brands shoppers can buy now; the store can't check big categories.
         const forSale = (product.status || 'ACTIVE') === 'ACTIVE' && (product.tracksInventory === false || (product.totalInventory ?? 1) > 0);
-        const brand = forSale && brandName(product.vendor, [check.shop?.name, String(shop || '').split('.')[0], ...sellers]);
+        const brand = forSale && shopifyBrand(product.vendor, [check.shop?.name, String(shop || '').split('.')[0], ...sellers]);
         for (const { name } of brand ? categories : []) {
           if (!(product.tags || []).some((tag) => sameText(tag, name))) continue;
           const handle = categoryHandle(name);

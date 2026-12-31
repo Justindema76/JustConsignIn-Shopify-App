@@ -135,17 +135,19 @@ export default function EditItemScreen({
     publishMeta: false,
     takeOffers: item.takeOffers !== false,
   });
-  // The type is one thing, shown with the item's details and on its Shopify
+  // The type and the brand are one thing each, shown with the item's details and on its Shopify
   // listing: changing it in one place changes the other.
   const setItemForm = (change) => {
     const next = typeof change === 'function' ? change(form) : change;
     setForm(change);
     if (next.itemType !== form.itemType) setShopifyForm((current) => ({ ...current, productType: next.itemType }));
+    if (next.brand !== form.brand) setShopifyForm((current) => ({ ...current, vendor: next.brand }));
   };
   const setListingForm = (change) => {
     const next = typeof change === 'function' ? change(shopifyForm) : change;
     setShopifyForm(change);
     if (next.productType !== shopifyForm.productType) setForm((current) => ({ ...current, itemType: next.productType }));
+    if (next.vendor !== shopifyForm.vendor) setForm((current) => ({ ...current, brand: next.vendor }));
   };
   const [tab, setTab] = useState('details');
   const [editing, setEditing] = useState(false);
@@ -400,7 +402,7 @@ export default function EditItemScreen({
                       saveDisabled={!canSave || isSold}
                       saveLabel="Save manual changes"
                       showItemNumber
-                      helperText="Updates the consignment item. Its Type is also changed in Shopify; the other Shopify product details are on the Shopify listing tab."
+                      helperText="Updates the consignment item. Its Type and Brand are also changed in Shopify; the other Shopify product details are on the Shopify listing tab."
                     />
                   </fieldset>
                 </>

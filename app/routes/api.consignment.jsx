@@ -12,7 +12,7 @@ import { isSold } from '../lib/consignmentHelpers';
 import { NOT_SELLER_ITEM_TAGS, SELLER_ITEM_TAGS, sellerListing, sellerSeo } from '../lib/itemFields';
 import { cleanShopHandle, ensureSellerStore } from '../seller-store.server';
 import { setSellerProductFields } from '../seller-metafields.server';
-import { keepProductTypes, showTypeInMenu, storeBrands, storeProductTypes } from '../product-types.server';
+import { keepProductTypes, shopifyBrand, showTypeInMenu, storeBrands, storeProductTypes } from '../product-types.server';
 import { setItemProductFields, setItemTypeField, fillAllItemFieldsOnce } from '../item-metafields.server';
 import { ensureCategoryCollection, categoryTag } from '../category-collections.server';
 import { clearProductStock, moveSellerStock } from '../seller-stock.server';
@@ -133,6 +133,7 @@ const DATA_QUERY = `#graphql
   query ConsignmentData {
     shop {
       name
+      myshopifyDomain
       currencyCode
       weightUnit
       shopAddress { countryCodeV2 province }
@@ -1224,7 +1225,12 @@ async function loadData(admin) {
   const consignors = consignorNodes
     .map(mapConsignor)
     .map((entry) => ({ ...entry, locationId: entry.locationId || defaultLocationId }));
-  const items = await withSellerPhotos(admin, itemNodes.map(mapItem));
+  // An item in Shopify has the brand Shopify has, even if it was changed there.
+  const notBrands = [shop.name, String(shop.myshopifyDomain || '').split('.')[0], ...consignors.map((entry) => entry.sellerApplication?.shopName)];
+  const items = await withSellerPhotos(admin, itemNodes.map(mapItem).map((item) => ({
+    ...item,
+    brand: (item.shopifyProductId && shopifyBrand(item.vendor, notBrands)) || item.brand,
+  })));
 
   return {
     shop: {
@@ -2417,6 +2423,7 @@ async function act(request, admin, session) {
           price: Number(input.price || 0).toFixed(2),
           notes: input.notes,
           brand: input.brand,
+          ...(existing.shopifyProductId && input.brand ? { vendor: input.brand } : {}),
           type: '',
         }),
       );
@@ -2430,6 +2437,19 @@ async function act(request, admin, session) {
         assertNoErrors(typed.productUpdate, 'The item was saved, but its type could not be changed in Shopify');
         await setItemTypeField(admin, existing.shopifyProductId, newType, session?.shop);
         await showTypeInMenu(admin, existing.category, newType, session?.shop);
+      }
+
+      // Its brand is Shopify's vendor: the same. Without one, Shopify gets
+      // the name it would have had when the product was made.
+      if (input.brand !== undefined && existing.shopifyProductId) {
+        const owner = current.consignors.find((entry) => entry.id === existing.consignorId);
+        const vendor = realBrand(input.brand, session?.shop, current.shop.name)
+          || (owner?.sellerStatus === 'approved' && owner?.sellerApplication?.shopName) || current.shop.name || 'Consignment';
+        if (vendor !== existing.vendor && String(input.brand || '').trim() !== String(existing.brand || '').trim()) {
+          const branded = await adminGraphql(admin, PRODUCT_UPDATE_MUTATION, { product: { id: existing.shopifyProductId, vendor } });
+          assertNoErrors(branded.productUpdate, 'The item was saved, but its brand could not be changed in Shopify');
+          await showTypeInMenu(admin, input.category || existing.category, '', session?.shop, input.brand);
+        }
       }
 
       if (renumbering && existing.shopifyProductId) {
@@ -2638,6 +2658,7 @@ async function act(request, admin, session) {
           status: 'Available',
           tags: productSource.tags,
           vendor: productSource.vendor,
+          brand: shopifyBrand(realBrand(productSource.vendor, session?.shop, current.shop.name), [consignor.sellerApplication?.shopName]) || existing.brand,
           productDescription: productSource.productDescription,
           shopifyTitle: productSource.shopifyTitle,
           shopifyPrice: productSource.shopifyPrice,
