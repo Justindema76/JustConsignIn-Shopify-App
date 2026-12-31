@@ -3,6 +3,7 @@ import { Check } from 'lucide-react';
 import ShopifyProductPanel from './ShopifyProductPanel';
 import { CATEGORIES, CONDITIONS } from '../../lib/itemFields';
 import { SELL_CATEGORIES, guessKind } from '../../lib/recordDetails';
+import ProductTypeField from './ProductTypeField';
 import StoreDetailFields from './StoreDetailFields';
 
 export function ManualItemCore({
@@ -22,6 +23,8 @@ export function ManualItemCore({
       [key]: event.target.value,
     }));
   };
+
+  const detailKind = form.detailKind && form.category === form.detailCategory ? form.detailKind : guessKind(form.category);
 
   const setCategory = (category) => {
     setForm((current) => ({
@@ -103,8 +106,17 @@ export function ManualItemCore({
           </select>
         </div>
 
+        <ProductTypeField
+          value={form.itemType || ''}
+          onChange={(itemType) => setForm((current) => ({ ...current, itemType }))}
+          kind={detailKind}
+          category={form.category}
+          hints={suggestDetails ? [form.type, form.description] : null}
+          id="item-type"
+        />
+
         <StoreDetailFields
-          kind={form.detailKind && form.category === form.detailCategory ? form.detailKind : guessKind(form.category)}
+          kind={detailKind}
           hints={suggestDetails ? [form.type, form.description] : null}
           values={form}
           onChange={(patch) => setForm((current) => ({ ...current, ...patch }))}

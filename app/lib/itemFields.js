@@ -33,7 +33,7 @@ export function buildShopifyAutoFill(item = {}) {
   const size = String(item.size || '').trim();
   const condition = String(item.condition || '').trim();
   const category = String(item.category || '').trim();
-  const type = String(item.type || '').trim();
+  const type = String(item.itemType || item.type || '').trim();
 
   return {
     shopifyTitle: description,
@@ -119,7 +119,7 @@ export function sellerListing(item = {}, weight = '', weightUnit = 'KILOGRAMS') 
     shopifyPrice: item.shopifyPrice ?? item.price ?? '',
     productDescription: sellerDescription(item),
     vendor: item.brand || '',
-    productType: item.category || '',
+    productType: item.specifics?.itemType || item.category || '',
     tags: SELLER_ITEM_TAGS.join(', '),
     collections: [],
     shopifyCategoryId: item.shopifyCategoryId || '',

@@ -1107,6 +1107,7 @@ export async function editItem(admin, session, customerId, form, shop) {
         source: 'seller',
       },
       previousCategory: item.category,
+      previousType: item.details.specifics?.itemType || '',
       price: listing.price,
       available: listing.quantity,
       keepPhotoIds: keep,

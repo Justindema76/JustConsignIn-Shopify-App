@@ -127,6 +127,7 @@ export function cleanMenu(items) {
     const allLabel = text(raw?.allLabel, 60);
     if (allLabel) item.allLabel = allLabel;
     if (raw?.source === 'category') item.source = 'category';
+    if (Array.isArray(raw?.seenTypes)) item.seenTypes = raw.seenTypes.map((type) => text(type, 80).toLowerCase()).filter(Boolean).slice(0, 500);
     clean.push(item);
   }
   return clean;
@@ -136,6 +137,66 @@ export function cleanMenu(items) {
 
 function q(value) {
   return encodeURIComponent(value).replace(/\(/g, '%28').replace(/\)/g, '%29');
+}
+
+// Shopify's own Product type filter.
+const TYPE_FILTER = 'filter.p.product_type=';
+const OLD_TYPE_FILTER = 'filter.p.m.item.item_type=';
+
+function typeLink(base, type) {
+  return { title: type, url: `${base}?${TYPE_FILTER}${q(type)}` };
+}
+
+// Menus saved before Type was Shopify's Product type.
+export function updateTypeLinks(items) {
+  let outdated = false;
+  const fix = (url) => {
+    if (!String(url || '').includes(OLD_TYPE_FILTER)) return url;
+    outdated = true;
+    return url.replaceAll(OLD_TYPE_FILTER, TYPE_FILTER);
+  };
+  const next = (Array.isArray(items) ? items : []).map((item) => ({
+    ...item,
+    url: fix(item.url),
+    children: (item.children || []).map((group) => ({ ...group, links: (group.links || []).map((link) => ({ ...link, url: fix(link.url) })) })),
+  }));
+  return { items: next, outdated };
+}
+
+// Adds types products have ([{ handle, type }], handle: the category's
+// collection) to that category's Type links. A type is only ever added once,
+// so one the owner takes out stays out. Null when nothing is new.
+export function addMenuTypes(items, types = []) {
+  let changed = false;
+  const next = items.map((item) => {
+    if (!item.collection) return item;
+    const wanted = types.filter((entry) => entry.handle === item.collection).map((entry) => text(entry.type, 80));
+    const groups = (item.children || []).map((group) => ({ ...group, links: [...group.links] }));
+    let group = groups.find((entry) => entry.links.some((link) => link.url.includes(TYPE_FILTER)));
+    const seen = new Set([
+      ...(item.seenTypes || []),
+      ...(group?.links || []).map((link) => link.title.toLowerCase()),
+    ]);
+    let added = false;
+    for (const type of wanted.sort((a, b) => a.localeCompare(b))) {
+      if (!type || seen.has(type.toLowerCase())) continue;
+      if (!group) {
+        if (groups.length >= MAX_GROUPS) break;
+        group = { heading: 'Type', links: [] };
+        groups.unshift(group);
+      }
+      if (group.links.length >= MAX_LINKS) break;
+      const last = group.links.at(-1);
+      const at = last && /^other\b/i.test(last.title) ? group.links.length - 1 : group.links.length;
+      group.links.splice(at, 0, typeLink(item.url || `/collections/${item.collection}`, type));
+      seen.add(type.toLowerCase());
+      added = true;
+    }
+    if (!added) return item;
+    changed = true;
+    return { ...item, children: groups, seenTypes: [...seen] };
+  });
+  return changed ? next : null;
 }
 
 function filterGroup(heading, base, field, values) {
@@ -163,7 +224,7 @@ const SPORTS = ['Hockey', 'Baseball', 'Football', 'Basketball', 'Soccer'];
 // (type, age, who it's for, sport, signed), so every link finds items.
 export function categoryGroups(kind, base) {
   const groups = [];
-  if (kind !== 'other' && ITEM_TYPES[kind]) groups.push(filterGroup('Type', base, 'item_type', ITEM_TYPES[kind]));
+  if (kind !== 'other' && ITEM_TYPES[kind]) groups.push({ heading: 'Type', links: ITEM_TYPES[kind].map((type) => typeLink(base, type)) });
   if (WITH_AGE.includes(kind)) groups.push(filterGroup('Age', base, 'age_group', AGE_GROUPS.filter((age) => age !== 'All ages')));
   if (WITH_FOR.includes(kind)) groups.push(filterGroup('For', base, 'department', ['Men', 'Women', 'Unisex']));
   if (WITH_SPORT.includes(kind)) groups.push(filterGroup('Sport', base, 'sport', SPORTS));
@@ -247,7 +308,8 @@ export async function loadStoreMenu(admin, shop) {
   if (!record) return { exists: false, items: [] };
   let items = [];
   try { items = JSON.parse(record.field?.value || '[]'); } catch { items = []; }
-  return { exists: true, items: Array.isArray(items) ? items : [], updatedAt: record.updatedAt };
+  const current = updateTypeLinks(items);
+  return { exists: true, items: current.items, outdated: current.outdated, updatedAt: record.updatedAt };
 }
 
 export async function saveStoreMenu(admin, items, shop) {

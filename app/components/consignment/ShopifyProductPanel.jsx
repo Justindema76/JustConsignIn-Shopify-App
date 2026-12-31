@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import GrowingTextarea from './GrowingTextarea';
 import { storeCategoryFor } from '../../lib/recordDetails';
+import ProductTypeField from './ProductTypeField';
 import StoreDetailFields from './StoreDetailFields';
 import { uploadImage } from './productMedia.client';
 import {
@@ -703,6 +704,11 @@ export default function ShopifyProductPanel({
   // 'own' or 'consigned': shows the offers choice. Online sellers choose
   // for their own items, so the store isn't asked.
   offersFor = '',
+  // The item's category, for the Type suggestions. hideType: the Type is
+  // asked with the item's own details on the same page.
+  typeKind = '',
+  typeCategory = '',
+  hideType = false,
 }) {
   const [categorySearch, setCategorySearch] = useState(
     shopifyForm.shopifyCategoryName || '',
@@ -725,6 +731,7 @@ export default function ShopifyProductPanel({
   const suggestedCategory = direct
     ? storeCategoryFor(storeCategories, [
       shopifyForm.photoCategory,
+      shopifyForm.photoType,
       shopifyForm.productType,
       shopifyForm.shopifyCategoryName,
     ])
@@ -1282,6 +1289,19 @@ export default function ShopifyProductPanel({
               </div>
             )}
 
+            {!hideType && (
+              <ProductTypeField
+                value={shopifyForm.productType || ''}
+                onChange={(value) => setValue('productType', value)}
+                kind={direct ? storeCategories.find(({ name }) => name === shopifyForm.category)?.kind || '' : typeKind}
+                category={direct ? shopifyForm.category || '' : typeCategory}
+                hints={direct ? [shopifyForm.photoType, shopifyForm.shopifyTitle] : null}
+                inMenu={direct}
+                labelClass="consignment-shopify-product-field-label"
+                id="shopify-product-type"
+              />
+            )}
+
             {direct && storeCategories.length > 0 && (
               <StoreDetailFields
                 kind={storeCategories.find(({ name }) => name === shopifyForm.category)?.kind || ''}
@@ -1291,19 +1311,6 @@ export default function ShopifyProductPanel({
                 labelClass="consignment-shopify-product-field-label"
               />
             )}
-
-            <div className="consignment-form-field">
-              <label className="consignment-shopify-product-field-label">
-                Product type
-              </label>
-              <input
-                className="consignment-input"
-                value={shopifyForm.productType || ''}
-                onChange={(event) =>
-                  setValue('productType', event.target.value)
-                }
-              />
-            </div>
 
             <div className="consignment-form-field">
               <label className="consignment-shopify-product-field-label">

@@ -1,16 +1,15 @@
 /* eslint-disable react/prop-types */
 import { useEffect, useRef } from 'react';
-import { departmentFor, itemTypeFor, storeDetailOptions } from '../../lib/recordDetails';
+import { departmentFor, storeDetailOptions } from '../../lib/recordDetails';
 
 const FIELDS = [
-  { key: 'itemType', label: 'Type' },
   { key: 'department', label: 'For' },
   { key: 'ageGroup', label: 'Age' },
 ];
 
-// Type, For and Age: where a product shows inside its category in the store
-// menu. hints: words about the product (its type, its name) used to fill
-// them in until someone picks. Without hints nothing is filled in.
+// For and Age: where a product shows inside its category in the store menu,
+// next to its type (ProductTypeField). hints: words about the product used
+// to fill them in until someone picks. Without hints nothing is filled in.
 export default function StoreDetailFields({
   kind,
   hints = null,
@@ -22,7 +21,6 @@ export default function StoreDetailFields({
   const picked = useRef({});
   const department = hints ? departmentFor(hints) : '';
   const suggested = {
-    itemType: hints ? itemTypeFor(kind, hints) : '',
     department,
     ageGroup: ['Men', 'Women'].includes(department) ? 'Adults (18+)' : '',
   };
@@ -42,7 +40,7 @@ export default function StoreDetailFields({
     if (Object.keys(patch).length) onChange(patch);
     // Only a new kind or a new suggestion changes what's filled in.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, suggested.itemType, suggested.department, suggested.ageGroup]);
+  }, [kind, suggested.department, suggested.ageGroup]);
 
   return FIELDS.filter(({ key }) => options[key].length > 0).map(({ key, label }) => (
     <div className="consignment-form-field" key={key}>

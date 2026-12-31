@@ -8,12 +8,14 @@ import { sellerDescription, sellerSeo } from './lib/itemFields.js';
 import { categoryTag } from './category-collections.server.js';
 import { setItemProductFields } from './item-metafields.server.js';
 import { setPackedDimensions } from './packed-dimensions.server.js';
-import { gramsToUnit, weightUnitOf } from './lib/recordDetails.js';
+import { showTypeInMenu } from './product-types.server.js';
+import { gramsToUnit, typeName, weightUnitOf } from './lib/recordDetails.js';
 
 const LISTING_QUERY = `#graphql
   query SellerLiveListing($id: ID!) {
     product(id: $id) {
       id
+      productType
       tags
       media(first: 30) { nodes { id ... on MediaImage { image { url } } } }
       variants(first: 1) {
@@ -89,6 +91,7 @@ export async function readLiveListing(admin, productId) {
   const levels = variant?.inventoryItem?.inventoryLevels?.nodes || [];
   return {
     id: product.id,
+    productType: product.productType || '',
     tags: product.tags || [],
     photos: product.media.nodes.filter((entry) => entry.image?.url).map((entry) => ({ id: entry.id, url: entry.image.url })),
     variantId: variant?.id || '',
@@ -113,7 +116,7 @@ export function wasPrice(oldPrice, newPrice, currentWas) {
 // item: the saved item after the edit (title, brand, category, size,
 // condition, productDescription, specifics, parcel, shipsFrom, acceptOffers).
 export async function updateLiveListing(admin, session, {
-  productId, live, item, previousCategory, price, available, keepPhotoIds, newPhotoIds, consignor, shop, weightUnit,
+  productId, live, item, previousCategory, previousType = '', price, available, keepPhotoIds, newPhotoIds, consignor, shop, weightUnit,
 }) {
   const title = item.shopifyTitle;
   const oldTag = categoryTag(previousCategory);
@@ -122,13 +125,18 @@ export async function updateLiveListing(admin, session, {
   if (newTag && !tags.some((tag) => tag.toLowerCase() === newTag.toLowerCase())) tags.push(newTag);
   const seo = sellerSeo({ title, brand: item.brand, size: item.size, condition: item.condition, description: item.productDescription });
   const description = sellerDescription(item);
+  // The store may have given it a better type when approving it. That stays
+  // until the seller picks another type or category.
+  const sellerType = String(item.specifics?.itemType || '');
+  const storeType = typeName(live.productType, previousCategory);
+  const type = storeType && item.category === previousCategory && sellerType === previousType ? storeType : sellerType;
   const updated = await run(admin, PRODUCT_UPDATE, {
     product: {
       id: productId,
       title,
       descriptionHtml: `<p>${escapeHtml(description).replaceAll('\n', '<br>')}</p>`,
       vendor: item.brand,
-      productType: item.category,
+      productType: type || item.category,
       tags,
       seo: { title: seo.seoTitle, description: seo.seoDescription },
     },
@@ -181,6 +189,7 @@ export async function updateLiveListing(admin, session, {
     check(photos.fileUpdate, 'Could not update the photos');
   }
 
-  await setItemProductFields(admin, productId, item, consignor, shop);
+  await setItemProductFields(admin, productId, { ...item, specifics: { ...(item.specifics || {}), itemType: typeName(type, item.category) } }, consignor, shop);
+  await showTypeInMenu(admin, item.category, type, shop);
   await setPackedDimensions(admin, session, productId, item.parcel, weightUnit);
 }

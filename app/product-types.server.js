@@ -1,0 +1,161 @@
+// The Type of a product is Shopify's own Product type. This keeps the store
+// menu's Type links in step with the types products really have, and moves
+// types saved by older versions of the app into Product type, once.
+import { typeName, sameText } from './lib/recordDetails.js';
+import { categoryHandle } from './category-collections.server.js';
+import { addMenuTypes, loadStoreMenu, saveStoreMenu } from './store-menu.server.js';
+
+const MARK = { namespace: 'jci_app', key: 'product_types_copied', value: 'v1' };
+const CHECK_QUERY = `#graphql
+  query ProductTypesCopied { shop { id metafield(namespace: "jci_app", key: "product_types_copied") { value } } }
+`;
+const MARK_MUTATION = `#graphql
+  mutation MarkProductTypesCopied($metafields: [MetafieldsSetInput!]!) {
+    metafieldsSet(metafields: $metafields) { userErrors { field message } }
+  }
+`;
+const TYPES_QUERY = `#graphql
+  query StoreProductTypes { productTypes(first: 1000) { nodes } }
+`;
+const PRODUCTS_QUERY = `#graphql
+  query ProductTypesInUse($after: String) {
+    products(first: 100, after: $after) {
+      nodes {
+        id
+        productType
+        tags
+        category: metafield(namespace: "item", key: "category") { value }
+        itemType: metafield(namespace: "item", key: "item_type") { value }
+      }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+`;
+const SMART_QUERY = `#graphql
+  query CollectionsByType($after: String) {
+    collections(first: 100, after: $after, query: "collection_type:smart") {
+      nodes { ruleSet { rules { column condition } } }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+`;
+const SET_TYPE = `#graphql
+  mutation SetProductType($product: ProductUpdateInput!) {
+    productUpdate(product: $product) { product { id } userErrors { field message } }
+  }
+`;
+
+async function graphql(admin, query, variables = {}) {
+  const response = await admin.graphql(query, { variables });
+  const payload = await response.json();
+  if (payload.errors?.length) throw new Error(payload.errors.map((error) => error.message).join(', '));
+  return payload.data;
+}
+
+// The types the store's products have. The app writes the category's name on
+// products without a type, so those are left out.
+export async function storeProductTypes(admin, categories = []) {
+  const data = await graphql(admin, TYPES_QUERY);
+  return (data.productTypes?.nodes || [])
+    .map((type) => String(type || '').trim())
+    .filter((type) => type && !categories.some((category) => sameText(category.name, type)));
+}
+
+// The type a product should get from its saved item type, or '' to leave it
+// alone. Only an empty type or a category's name is replaced: a type someone
+// typed in Shopify stays as they typed it.
+export function typeToCopy(product, categories = [], usedByCollections = []) {
+  const wanted = String(product.itemType?.value || '').trim();
+  const now = String(product.productType || '').trim();
+  const category = String(product.category?.value || '').trim();
+  if (!wanted || sameText(wanted, now) || sameText(wanted, category)) return '';
+  // An automated collection is filled by this type: changing it would take
+  // the product out of that collection.
+  if (now && usedByCollections.some((condition) => now.toLowerCase().includes(condition) || condition.includes(now.toLowerCase()))) return '';
+  const plain = !typeName(now, category) || categories.some((entry) => sameText(entry.name, now));
+  return plain ? wanted : '';
+}
+
+async function pages(admin, query, field, each, limit) {
+  let after = null;
+  for (let page = 0; page < limit; page += 1) {
+    const connection = (await graphql(admin, query, { after }))[field];
+    await each(connection?.nodes || []);
+    if (!connection?.pageInfo?.hasNextPage) return true;
+    after = connection.pageInfo.endCursor;
+  }
+  return false;
+}
+
+// One product was just saved with this type: list it in the menu.
+const shown = new Set();
+export async function showTypeInMenu(admin, category, type, shop) {
+  try {
+    const name = typeName(type, category);
+    const key = `${shop || 'shop'}|${categoryHandle(category)}|${name.toLowerCase()}`;
+    if (!name || !category || shown.has(key)) return;
+    const current = await loadStoreMenu(admin, shop);
+    if (!current.exists) return;
+    const items = addMenuTypes(current.items, [{ handle: categoryHandle(category), type: name }]);
+    if (items) await saveStoreMenu(admin, items, shop);
+    shown.add(key);
+  } catch (error) {
+    console.warn('Could not add the type to the store menu', error?.message);
+  }
+}
+
+const HOUR = 60 * 60 * 1000;
+const lastRun = new Map();
+
+// Runs in the background when the app is opened, at most once an hour: picks
+// up types given in Shopify itself, and copies old types over the first time.
+export async function keepProductTypes(admin, categories = [], shop) {
+  const key = shop || 'shop';
+  if (Date.now() - (lastRun.get(key) || 0) < HOUR) return { skipped: true };
+  lastRun.set(key, Date.now());
+  try {
+    const check = await graphql(admin, CHECK_QUERY);
+    const copied = check.shop?.metafield?.value === MARK.value;
+    const used = [];
+    if (!copied) {
+      await pages(admin, SMART_QUERY, 'collections', (nodes) => {
+        for (const node of nodes) for (const rule of node.ruleSet?.rules || []) if (rule.column === 'TYPE' && rule.condition) used.push(rule.condition.toLowerCase());
+      }, 50);
+    }
+    const found = new Map();
+    let changed = 0;
+    let failed = 0;
+    const complete = await pages(admin, PRODUCTS_QUERY, 'products', async (nodes) => {
+      for (const product of nodes) {
+        let type = product.productType;
+        const next = copied ? '' : typeToCopy(product, categories, used);
+        if (next) {
+          const result = await graphql(admin, SET_TYPE, { product: { id: product.id, productType: next } }).catch((error) => ({ productUpdate: { userErrors: [error] } }));
+          if (result.productUpdate?.userErrors?.length) failed += 1;
+          else { type = next; changed += 1; }
+        }
+        for (const { name } of categories) {
+          if (!typeName(type, name) || categories.some((entry) => sameText(entry.name, type))) continue;
+          if (!(product.tags || []).some((tag) => sameText(tag, name))) continue;
+          const handle = categoryHandle(name);
+          found.set(`${handle}|${type.toLowerCase()}`, { handle, type });
+        }
+      }
+    }, 200);
+    if (!copied && complete && !failed) {
+      await graphql(admin, MARK_MUTATION, {
+        metafields: [{ ownerId: check.shop.id, namespace: MARK.namespace, key: MARK.key, type: 'single_line_text_field', value: MARK.value }],
+      });
+    }
+    const current = await loadStoreMenu(admin, shop);
+    if (current.exists) {
+      const items = addMenuTypes(current.items, [...found.values()]);
+      if (items || current.outdated) await saveStoreMenu(admin, items || current.items, shop);
+    }
+    if (changed) console.log(`Product types copied to ${changed} products`);
+    return { changed, failed, types: found.size };
+  } catch (error) {
+    console.warn('Could not bring product types up to date', error?.message);
+    return { error: error?.message };
+  }
+}

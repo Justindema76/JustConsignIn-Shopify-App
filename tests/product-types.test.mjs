@@ -1,0 +1,100 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { productTypeFor, typeName } from '../app/lib/recordDetails.js';
+import { addMenuTypes, categoryGroups, categoryItem, cleanMenu, updateTypeLinks } from '../app/store-menu.server.js';
+import { keepProductTypes, storeProductTypes, typeToCopy } from '../app/product-types.server.js';
+
+const categories = [{ name: 'Clothing', kind: 'clothing' }, { name: 'Books', kind: 'books' }];
+const product = (productType, itemType, category) => ({ productType, itemType: itemType && { value: itemType }, category: category && { value: category } });
+
+test('a category name is not a type', () => {
+  assert.equal(typeName('Books', 'books'), '');
+  assert.equal(typeName('Programming', 'Books'), 'Programming');
+  assert.equal(typeName(null, 'Books'), '');
+});
+
+test('the type filled in prefers one the store already uses', () => {
+  assert.equal(productTypeFor('clothing', ['jackets', 'Warm jacket'], ['Jackets']), 'Jackets');
+  assert.equal(productTypeFor('clothing', ['', 'Warm jacket'], ['Jackets']), 'Jackets and coats');
+  assert.equal(productTypeFor('books', ['Woodworking', 'How to carve']), 'Woodworking');
+  assert.equal(productTypeFor('books', [undefined, 'How to carve']), '');
+});
+
+test('old types are copied only over nothing or a category', () => {
+  assert.equal(typeToCopy(product('Books', 'Programming', 'Books'), categories), 'Programming');
+  assert.equal(typeToCopy(product('', 'Shorts', 'Clothing'), categories), 'Shorts');
+  assert.equal(typeToCopy(product('Jackets', 'Jackets and coats', 'Clothing'), categories), '', 'typed in Shopify, so it stays');
+  assert.equal(typeToCopy(product('Vintage parkas by hand', 'Shorts', 'Clothing'), categories), '');
+  assert.equal(typeToCopy(product('Books', '', 'Books'), categories), '');
+  assert.equal(typeToCopy(product('Shorts', 'Shorts', 'Clothing'), categories), '');
+  assert.equal(typeToCopy(product('Books', 'Programming', 'Books'), categories, ['books']), '', 'an automated collection uses it');
+});
+
+test('type links use Shopify product types, in new and saved menus', () => {
+  assert.equal(categoryGroups('books', '/collections/books')[0].links[0].url, '/collections/books?filter.p.product_type=First%20editions');
+  const old = [{ title: 'Books', url: '/collections/books', children: [{ heading: 'Type', links: [{ title: 'Fiction', url: '/collections/books?filter.p.m.item.item_type=Fiction' }] }] }];
+  const next = updateTypeLinks(old);
+  assert.equal(next.outdated, true);
+  assert.equal(next.items[0].children[0].links[0].url, '/collections/books?filter.p.product_type=Fiction');
+  assert.equal(updateTypeLinks(next.items).outdated, false);
+});
+
+test('a new type is added once, before Other, and stays out when removed', () => {
+  const menu = [categoryItem('Books')];
+  const types = [{ handle: 'books', type: 'Programming' }, { handle: 'shoes', type: 'Clogs' }];
+  const added = cleanMenu(addMenuTypes(menu, types));
+  const titles = added[0].children[0].links.map((link) => link.title);
+  assert.deepEqual(titles.slice(-2), ['Programming', 'Other books']);
+  assert.equal(addMenuTypes(added, types), null);
+  added[0].children[0].links = added[0].children[0].links.filter((link) => link.title !== 'Programming');
+  assert.equal(addMenuTypes(cleanMenu(added), types), null);
+  const custom = addMenuTypes([categoryItem('Clocks')], [{ handle: 'clocks', type: 'Wall clocks' }]);
+  assert.equal(custom[0].children[0].heading, 'Type');
+});
+
+function fakeStore({ productTypes, menu, smart = [], refuse = false }) {
+  const store = { mark: '', saved: null, products: productTypes, menu };
+  store.graphql = async (query, { variables }) => {
+    const reply = (data) => ({ json: async () => ({ data }) });
+    if (query.includes('ProductTypesCopied {')) return reply({ shop: { id: 'gid://shopify/Shop/1', metafield: { value: store.mark } } });
+    if (query.includes('MarkProductTypesCopied')) { store.mark = variables.metafields[0].value; return reply({ metafieldsSet: { userErrors: [] } }); }
+    if (query.includes('CollectionsByType')) return reply({ collections: { nodes: smart.map((condition) => ({ ruleSet: { rules: [{ column: 'TYPE', condition }] } })), pageInfo: {} } });
+    if (query.includes('ProductTypesInUse')) {
+      const at = Number(variables.after || 0);
+      return reply({ products: { nodes: store.products.slice(at, at + 1), pageInfo: { hasNextPage: at + 1 < store.products.length, endCursor: String(at + 1) } } });
+    }
+    if (query.includes('SetProductType')) {
+      if (refuse) return reply({ productUpdate: { userErrors: [{ message: 'no' }] } });
+      store.products.find((entry) => entry.id === variables.product.id).productType = variables.product.productType;
+      return reply({ productUpdate: { userErrors: [] } });
+    }
+    if (query.includes('StoreProductTypes')) return reply({ productTypes: { nodes: store.products.map((entry) => entry.productType) } });
+    if (query.includes('MenuDefinition(')) return reply({ metaobjectDefinitionByType: { id: 'd', access: { storefront: 'PUBLIC_READ' } } });
+    if (query.includes('StoreMenu(') && query.includes('metaobjectByHandle')) return reply({ metaobjectByHandle: { id: 'm', field: { value: JSON.stringify(store.menu) } } });
+    if (query.includes('SaveStoreMenu')) { store.menu = JSON.parse(variables.metaobject.fields[0].value); return reply({ metaobjectUpsert: { userErrors: [] } }); }
+    throw new Error(`Unexpected ${query}`);
+  };
+  return store;
+}
+const books = () => [
+  { id: '1', tags: ['Books'], ...product('Books', 'Programming', 'Books') },
+  { id: '2', tags: ['books'], ...product('Poetry', '', '') },
+  { id: '3', tags: [], ...product('Mugs', '', '') },
+];
+
+test('opening the app copies old types over and fills the menu', async () => {
+  const store = fakeStore({ productTypes: books(), menu: [categoryItem('Books')] });
+  assert.deepEqual(await keepProductTypes(store, categories, 'one'), { changed: 1, failed: 0, types: 2 });
+  assert.deepEqual(store.products.map((entry) => entry.productType), ['Programming', 'Poetry', 'Mugs']);
+  const titles = store.menu[0].children[0].links.map((link) => link.title);
+  assert.ok(titles.includes('Programming') && titles.includes('Poetry') && !titles.includes('Mugs'));
+  assert.equal(store.mark, 'v1');
+  assert.deepEqual(await keepProductTypes(store, categories, 'one'), { skipped: true });
+  assert.deepEqual(await storeProductTypes(store, categories), ['Programming', 'Poetry', 'Mugs']);
+});
+
+test('a refused change is tried again next time', async () => {
+  const store = fakeStore({ productTypes: books(), menu: [categoryItem('Books')], refuse: true });
+  assert.equal((await keepProductTypes(store, categories, 'two')).failed, 1);
+  assert.equal(store.mark, '');
+});

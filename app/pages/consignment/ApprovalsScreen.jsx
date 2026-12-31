@@ -210,6 +210,8 @@ function SubmissionCard({ item, seller, tier2Enabled, weightUnit, onApprove, onD
         disabled={busy}
         embedded
         hideActions
+        typeKind={item.specifics?.kind || guessKind(item.category)}
+        typeCategory={item.category || ''}
       />
 
       <div className="consignment-field">

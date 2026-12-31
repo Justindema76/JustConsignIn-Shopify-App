@@ -253,6 +253,24 @@ export function itemTypeFor(kind, hints = []) {
   return '';
 }
 
+export const sameText = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+
+// A product's type in words. Products without one carry their category's
+// name in Shopify, which isn't a type.
+export function typeName(type, category = '') {
+  const text = String(type || '');
+  return !text.trim() || sameText(text, category) ? '' : text;
+}
+
+// The type to fill in for a product. hints: what the photo check called it,
+// then its name. A type the store already uses wins, then one that fits the
+// category, then the photo check's own word.
+export function productTypeFor(kind, hints = [], storeTypes = []) {
+  const [called] = hints;
+  const own = called && storeTypes.find((type) => sameText(type, called));
+  return own || itemTypeFor(kind, hints) || String(called || '').trim();
+}
+
 // Who a product is for, only when its name says so.
 export function departmentFor(hints = []) {
   const text = hints.join(' ').toLowerCase();

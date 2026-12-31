@@ -200,6 +200,17 @@ export async function setItemOffersField(admin, productId, on, shop) {
   }
 }
 
+// The store changed one listed item's type.
+export async function setItemTypeField(admin, productId, type, shop) {
+  if (!String(productId || '').startsWith('gid://shopify/Product/')) return;
+  try {
+    await ensureItemDefinitions(admin, shop);
+    await writeValues(admin, productId, NAMESPACE, ITEM_PRODUCT_FIELDS, { item_type: text(type) });
+  } catch (error) {
+    console.warn('Could not save the type on the product', error?.message);
+  }
+}
+
 const LINK_KINDS = ['instagram', 'facebook', 'tiktok', 'youtube', 'x', 'website'];
 
 const policyLink = (value) => (/^https?:\/\/\S+$/i.test(String(value || '')) ? String(value) : '');

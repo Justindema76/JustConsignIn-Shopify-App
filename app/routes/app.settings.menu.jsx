@@ -191,6 +191,9 @@ function StoreMenuRoutePage() {
         <p className="consignment-approval-meta">
           These are the categories in the ☰ All categories menu and the drop-down panels under each top-bar category on desktop. Change the order with the arrows and add sub-links under any category. Adding a category in Settings adds it here too. A category needs sub-links to show; one without them is marked "Won't show". The links across the top of your store, and the coloured strip above the logo (How it works, FAQ, Sell with us), are Shopify menus: Content, then Menus, "Top bar" and "Top links".
         </p>
+        <p className="consignment-approval-meta">
+          The Type links are your products' own Shopify product types. A new type is added here by itself once a product in that category has it. For the links to narrow the list, your store needs the filters turned on: in Shopify's free Search & Discovery app, open Filters, choose Add filter, and add Product type.
+        </p>
         <datalist id={listId}>
           {data.pages.map((page) => <option key={page.url} value={page.url}>{page.title}</option>)}
         </datalist>

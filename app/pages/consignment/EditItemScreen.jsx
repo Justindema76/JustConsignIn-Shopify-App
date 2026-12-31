@@ -16,6 +16,7 @@ import {
   statusClass,
   statusLabel,
 } from '../../lib/consignmentHelpers';
+import { guessKind, typeName } from '../../lib/recordDetails';
 import '../../styles/item-page.css';
 
 /* ============================================================================
@@ -80,7 +81,7 @@ export default function EditItemScreen({
     brand: item.brand || '',
     notes: item.notes || '',
     consignmentTerm: item.consignmentTerm || '',
-    itemType: item.specifics?.itemType || '',
+    itemType: typeName(item.shopifyProductType, item.category) || item.specifics?.itemType || '',
     department: item.specifics?.department || '',
     ageGroup: item.specifics?.ageGroup || '',
     // The kind the store gave this item's category.
@@ -102,7 +103,7 @@ export default function EditItemScreen({
               },
             ]
           : [],
-    productType: item.shopifyProductType || item.type || item.category || '',
+    productType: typeName(item.shopifyProductType, item.category) || item.specifics?.itemType || item.type || '',
     collections:
       Array.isArray(item.shopifyCollections) && item.shopifyCollections.length
         ? item.shopifyCollections.filter(
@@ -134,6 +135,18 @@ export default function EditItemScreen({
     publishMeta: false,
     takeOffers: item.takeOffers !== false,
   });
+  // The type is one thing, shown with the item's details and on its Shopify
+  // listing: changing it in one place changes the other.
+  const setItemForm = (change) => {
+    const next = typeof change === 'function' ? change(form) : change;
+    setForm(change);
+    if (next.itemType !== form.itemType) setShopifyForm((current) => ({ ...current, productType: next.itemType }));
+  };
+  const setListingForm = (change) => {
+    const next = typeof change === 'function' ? change(shopifyForm) : change;
+    setShopifyForm(change);
+    if (next.productType !== shopifyForm.productType) setForm((current) => ({ ...current, itemType: next.productType }));
+  };
   const [tab, setTab] = useState('details');
   const [editing, setEditing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -382,12 +395,12 @@ export default function EditItemScreen({
                   >
                     <ManualItemCore
                       form={form}
-                      setForm={setForm}
+                      setForm={setItemForm}
                       onSave={() => onSave(item.id, form)}
                       saveDisabled={!canSave || isSold}
                       saveLabel="Save manual changes"
                       showItemNumber
-                      helperText="Updates only the consignment item. Shopify product details are on the Shopify listing tab."
+                      helperText="Updates the consignment item. Its Type is also changed in Shopify; the other Shopify product details are on the Shopify listing tab."
                     />
                   </fieldset>
                 </>
@@ -522,7 +535,9 @@ export default function EditItemScreen({
               embedded
               offersFor={item.source === 'seller' || consignor?.customerId ? '' : 'consigned'}
               shopifyForm={shopifyForm}
-              setShopifyForm={setShopifyForm}
+              setShopifyForm={setListingForm}
+              typeKind={form.detailKind && form.category === form.detailCategory ? form.detailKind : guessKind(form.category)}
+              typeCategory={form.category}
               linkedProductId={item.shopifyProductId}
               linkedStatus={item.shopifyProductStatus}
               disabled={isSold}

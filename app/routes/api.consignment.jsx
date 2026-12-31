@@ -12,7 +12,8 @@ import { isSold } from '../lib/consignmentHelpers';
 import { NOT_SELLER_ITEM_TAGS, SELLER_ITEM_TAGS, sellerListing, sellerSeo } from '../lib/itemFields';
 import { cleanShopHandle, ensureSellerStore } from '../seller-store.server';
 import { setSellerProductFields } from '../seller-metafields.server';
-import { setItemProductFields, fillAllItemFieldsOnce } from '../item-metafields.server';
+import { keepProductTypes, showTypeInMenu, storeProductTypes } from '../product-types.server';
+import { setItemProductFields, setItemTypeField, fillAllItemFieldsOnce } from '../item-metafields.server';
 import { ensureCategoryCollection, categoryTag } from '../category-collections.server';
 import { clearProductStock, moveSellerStock } from '../seller-stock.server';
 import { setPackedDimensions } from '../packed-dimensions.server';
@@ -32,6 +33,7 @@ import {
   cleanSellerApplication,
   specificFieldsFor,
   shopifyCategorySearches,
+  typeName,
 } from '../lib/recordDetails';
 import { getSellerProgram, parseSellerProgram } from '../seller-program.server';
 import { getStoreButtons, PRODUCT_OFFERS_FIELD, productSaysNoOffers } from '../store-buttons.server';
@@ -764,6 +766,11 @@ function importedSpecifics(row, category, sellerProgram) {
       const number = Number(value);
       if (!Number.isFinite(number) || number <= 0) continue;
       specifics[fieldDef.key] = Math.round(number * 10) / 10;
+    } else if (fieldDef.key === 'itemType') {
+      // Any type the store uses, not only the suggested ones.
+      const type = typeName(value.slice(0, 100), category);
+      if (!type) continue;
+      specifics.itemType = type;
     } else if (fieldDef.options) {
       if (!fieldDef.options.includes(value)) continue;
       specifics[fieldDef.key] = value;
@@ -1091,6 +1098,10 @@ async function syncPosProduct(admin, item, consignor, merchantName, { consignmen
   if (item.weightUnit && !['KILOGRAMS', 'GRAMS', 'POUNDS', 'OUNCES'].includes(item.weightUnit)) {
     throw new Error('Choose a valid weight unit.');
   }
+  // Shopify's Product type is the item's type; its category's name when it
+  // has none, as before.
+  const productType = String(item.productType || item.specifics?.itemType || item.type || item.category || '').trim();
+  const type = typeName(productType, item.category);
   const input = {
     ...(item.shopifyHandle ? { handle: String(item.shopifyHandle).trim() } : {}),
     ...(item.shopifyProductId ? { id: item.shopifyProductId } : {}),
@@ -1102,7 +1113,7 @@ async function syncPosProduct(admin, item, consignor, merchantName, { consignmen
         item.condition ? `<p><strong>Condition:</strong> ${escapeHtml(item.condition)}</p>` : '',
         item.size ? `<p><strong>Size:</strong> ${escapeHtml(item.size)}</p>` : '',
       ].join(''),
-    productType: item.productType || item.type || item.category,
+    productType,
     // No brand: an online seller's item shows their shop name, never the
     // store's own name.
     vendor: realBrand(item.vendor, shop, merchantName) || realBrand(item.brand, shop, merchantName) || (consignor?.sellerStatus === 'approved' && consignor?.sellerApplication?.shopName) || merchantName || (consignment ? 'Consignment' : ''),
@@ -1189,7 +1200,8 @@ async function syncPosProduct(admin, item, consignor, merchantName, { consignmen
   await publishResource(admin, data.productSet.product.id, publications, 'product');
   // Condition, size, colour, flaws and the rest as their own fields, for
   // the product page's details table and the store's filters.
-  await setItemProductFields(admin, data.productSet.product.id, item, consignor, shop);
+  await setItemProductFields(admin, data.productSet.product.id, { ...item, specifics: { ...(item.specifics || {}), itemType: type } }, consignor, shop);
+  await showTypeInMenu(admin, item.category, type, shop);
   return {
     ...data.productSet.product,
     locationId: item.shopifyProductId ? item.locationId || location.id : location.id,
@@ -1483,6 +1495,11 @@ async function load(request, admin, session) {
       });
     }
 
+    if (url.searchParams.get('types') === '1') {
+      const program = await getSellerProgram(admin);
+      return Response.json({ types: await storeProductTypes(admin, program?.settings?.categories || []) });
+    }
+
     if (url.searchParams.get('organization') === '1') {
       const organizationData = await adminGraphql(
         admin,
@@ -1539,7 +1556,10 @@ async function load(request, admin, session) {
     const data = await loadData(admin);
     // Products listed before item details were saved as fields get them
     // once, in the background.
-    fillAllItemFieldsOnce(admin, data.items, data.consignors, session?.shop).catch(() => null);
+    // Then the types products have in Shopify go into the store menu.
+    fillAllItemFieldsOnce(admin, data.items, data.consignors, session?.shop)
+      .then(() => keepProductTypes(admin, data.sellerProgram?.categories || [], session?.shop))
+      .catch(() => null);
     return Response.json(data);
   } catch (error) {
     return Response.json({ error: error.message }, { status: 500 });
@@ -2399,6 +2419,17 @@ async function act(request, admin, session) {
         }),
       );
 
+      // Its type is Shopify's Product type, so a new one goes there too.
+      const newType = input.itemType === undefined ? undefined : typeName(String(input.itemType).trim().slice(0, 100), input.category);
+      if (newType !== undefined && existing.shopifyProductId && newType !== typeName(existing.shopifyProductType, existing.category)) {
+        const typed = await adminGraphql(admin, PRODUCT_UPDATE_MUTATION, {
+          product: { id: existing.shopifyProductId, productType: newType || input.category || '' },
+        });
+        assertNoErrors(typed.productUpdate, 'The item was saved, but its type could not be changed in Shopify');
+        await setItemTypeField(admin, existing.shopifyProductId, newType, session?.shop);
+        await showTypeInMenu(admin, existing.category, newType, session?.shop);
+      }
+
       if (renumbering && existing.shopifyProductId) {
         const productData = await adminGraphql(admin, PRODUCT_FIRST_VARIANT_QUERY, {
           id: existing.shopifyProductId,
@@ -2507,7 +2538,7 @@ async function act(request, admin, session) {
       };
       // Type, Age and For put it under those in the store menu.
       if (productSource.category) {
-        productSource.specifics = pickedSpecifics(productInput, productSource.category, current.sellerProgram) || null;
+        productSource.specifics = pickedSpecifics({ ...productInput, itemType: productInput.productType ?? productInput.itemType }, productSource.category, current.sellerProgram) || null;
       }
       const product = await syncPosProduct(
         admin,
@@ -2541,7 +2572,7 @@ async function act(request, admin, session) {
         media: Array.isArray(productInput.media)
           ? productInput.media
           : (existing.shopifyMedia || []),
-        productType: productInput.productType || existing.shopifyProductType || existing.type || existing.category,
+        productType: productInput.productType === '' ? existing.category : productInput.productType || existing.shopifyProductType || existing.type || existing.category,
         collections: Array.isArray(productInput.collections)
           ? productInput.collections
           : (existing.shopifyCollections || []),
@@ -2617,6 +2648,14 @@ async function act(request, admin, session) {
           seoTitle: productSource.seoTitle,
           seoDescription: productSource.seoDescription,
           publishOnline: productSource.publishOnline,
+          // Online sellers keep their own answer on their form.
+          ...(existing.source === 'seller' ? {} : {
+            specifics: {
+              kind: guessKind(existing.category),
+              ...(existing.specifics || {}),
+              itemType: typeName(productSource.productType, existing.category),
+            },
+          }),
         }),
       );
       return Response.json(mapItem(saved));

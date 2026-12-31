@@ -73,6 +73,20 @@ export async function getShopifyProductOrganization() {
   };
 }
 
+// The product types the store's Shopify products already have. Asked once
+// and shared, then again after a minute so a new type shows up.
+let storeTypes = null;
+export function getStoreProductTypes() {
+  if (!storeTypes || Date.now() - storeTypes.at > 60000) {
+    const answer = fetch(`${API_URL}?types=1`)
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error('Could not load product types'))))
+      .then((payload) => payload.types || []);
+    answer.catch(() => { storeTypes = null; });
+    storeTypes = { at: Date.now(), answer };
+  }
+  return storeTypes.answer;
+}
+
 export function createConsignor(consignor) {
   return request('POST', { operation: 'createConsignor', consignor });
 }
