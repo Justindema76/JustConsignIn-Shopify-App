@@ -4,7 +4,6 @@ import Header from '../../components/consignment/Header';
 import PhotoStart from '../../components/consignment/PhotoStart';
 import ShopifyProductPanel from '../../components/consignment/ShopifyProductPanel';
 import SocialPostPanel from '../../components/social/SocialPostPanel';
-import MetaProductPostPanel from '../../components/social/MetaProductPostPanel';
 import '../../components/consignment/photo-start.css';
 import { money } from '../../components/consignment/PhotoParts';
 import { addPhotosToListing } from '../../lib/photoCheck';
@@ -161,21 +160,6 @@ export default function ShopifyProductScreen({
           <SocialPostPanel
             item={{
               id: linkedProduct?.id || 'new-shopify-product',
-              shopifyProductId: linkedProduct?.id || '',
-              description: shopifyForm.shopifyTitle,
-              shopifyTitle: shopifyForm.shopifyTitle,
-              shopifyPrice: shopifyForm.shopifyPrice,
-              vendor: shopifyForm.vendor,
-              productDescription: shopifyForm.productDescription,
-              tags: shopifyForm.tags,
-              photo: shopifyForm.media?.[0]?.url || shopifyForm.photo,
-              shopifyPhoto: shopifyForm.media?.[0]?.url || shopifyForm.photo,
-              shopifyMedia: shopifyForm.media || [],
-            }}
-          />
-
-          <MetaProductPostPanel
-            item={{
               shopifyProductId: linkedProduct?.id || '',
               description: shopifyForm.shopifyTitle,
               shopifyTitle: shopifyForm.shopifyTitle,

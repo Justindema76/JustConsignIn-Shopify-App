@@ -679,7 +679,7 @@ export default function ConsignmentIntakeApp({ activePlan = null }) {
                 <span className="item-type-title">Post Existing Shopify Product to Social Media</span>
                 <span className="item-type-text">
                   Share a product that&apos;s already in your store. Find it, write a caption, and post it
-                  to Facebook and Instagram with the product tagged.
+                  to Facebook, Instagram or TikTok through Buffer.
                 </span>
                 <span className="consignment-btn item-type-go">Choose a product to post</span>
               </button>

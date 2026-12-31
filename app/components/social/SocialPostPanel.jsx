@@ -567,7 +567,9 @@ export default function SocialPostPanel({ item, disabled = false, embedded = fal
       if (action === 'schedule') setMessage(`${count} post${count === 1 ? '' : 's'} scheduled.`);
 
       if (!canPersistSocialDraft(item.id) && action === 'draft') {
-        setMessage(`${count} Buffer draft${count === 1 ? '' : 's'} saved. Save the item first to keep these social edits in JustConsignIn.`);
+        setMessage(String(item.id || '').startsWith('gid://shopify/Product/')
+          ? `${count} draft${count === 1 ? '' : 's'} saved in Buffer.`
+          : `${count} Buffer draft${count === 1 ? '' : 's'} saved. Save the item first to keep these social edits in JustConsignIn.`);
       }
     } catch (saveError) {
       const detail = saveError instanceof Error ? saveError.message : 'Could not create social posts.';
