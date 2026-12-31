@@ -26,7 +26,7 @@ export function creditCount(amount) {
 export const credits = (amount) => `${creditCount(amount)} ${amount === 0 || amount > 1 ? 'credits' : 'credit'}`;
 
 // Justin's own stores aren't held to a limit.
-export const OWNER_STORES = ['justinnovate-test.myshopify.com'];
+export const OWNER_STORES = ['justinnovate-test.myshopify.com', 'justindematteis.myshopify.com'];
 export const NO_LIMIT = 1000000;
 
 // testing: the owner's store is on the test plan, so it acts like a customer's.

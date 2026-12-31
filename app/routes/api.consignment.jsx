@@ -276,6 +276,7 @@ const SHOPIFY_FILES_QUERY = `#graphql
 
 const SHOPIFY_PRODUCTS_SEARCH_QUERY = `#graphql
   query SearchExistingShopifyProducts($query: String) {
+    shop { name myshopifyDomain }
     products(first: 40, query: $query, sortKey: UPDATED_AT, reverse: true) {
       nodes {
         id
@@ -1420,13 +1421,17 @@ export async function loader({ request }) {
       const productsData = await adminGraphql(admin, SHOPIFY_PRODUCTS_SEARCH_QUERY, {
         query: productsQuery || null,
       });
+      // Shopify fills in the store's own name as the vendor when there isn't
+      // one. That isn't a brand, so it stays out of social captions.
+      const ownNames = [productsData.shop?.name, productsData.shop?.myshopifyDomain?.split('.')[0]]
+        .filter(Boolean).map((name) => name.toLowerCase());
       return Response.json({
         products: (productsData.products?.nodes || []).map((product) => ({
           id: product.id,
           title: product.title || '',
           handle: product.handle || '',
           description: product.description || '',
-          vendor: product.vendor || '',
+          vendor: ownNames.includes(String(product.vendor || '').trim().toLowerCase()) ? '' : product.vendor || '',
           productType: product.productType || '',
           tags: product.tags || [],
           status: product.status || '',
