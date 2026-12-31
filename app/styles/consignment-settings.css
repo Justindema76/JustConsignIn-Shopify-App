@@ -1,6 +1,6 @@
 /* Settings: a menu of sections on the left, one section shown at a time. */
 .settings-layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 18px; align-items: start; }
-.settings-nav { background: var(--card, #fff); border: 1px solid var(--line, #e6e3f0); border-radius: 16px; padding: 8px; position: sticky; top: 16px; }
+.settings-nav { background: var(--card, #fff); border: 1px solid var(--line, #e6e3f0); border-radius: 16px; padding: 8px; position: sticky; top: 99px; }
 .settings-nav-group { font-size: 11px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted, #6b6785); padding: 10px 12px 4px; }
 .settings-nav button { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; border: 0; border-radius: 10px; background: none; font: inherit; font-weight: 600; font-size: 14px; color: inherit; cursor: pointer; text-align: left; }
 .settings-nav button:hover { background: rgba(109, 40, 217, 0.05); }
@@ -22,6 +22,15 @@
   .settings-plans { grid-template-columns: 1fr; }
 }
 .settings-layout .consignment-settings-shell.settings-panel { max-width: none; margin: 0; }
+
+/* These boxes never scroll themselves (the page does), and as scroll boxes
+   they stopped the menu and the Save bar from staying in view. */
+.settings-body,
+.settings-panel .consignment-body { overflow: visible; }
+
+/* Under the page heading, which stays in view on computers only. */
+.settings-save-bar { position: sticky; top: 83px; z-index: 2; background: var(--bg); }
+@media (max-width: 640px) { .settings-save-bar { top: 0; } }
 
 /* Pages shown inside Settings sit in the right-hand panel. */
 .settings-panel > .consignment > .consignment-body,

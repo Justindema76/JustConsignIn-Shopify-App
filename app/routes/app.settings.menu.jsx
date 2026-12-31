@@ -211,7 +211,7 @@ function StoreMenuRoutePage() {
         {fetcher.data?.message && (
           <p role="status" className="consignment-approval-meta" style={{ color: fetcher.data.ok ? '#14532d' : '#991b1b' }}>{fetcher.data.message}</p>
         )}
-        <div style={{ ...row, position: 'sticky', top: 0, background: '#f6f6f7', padding: '8px 0', zIndex: 2 }}>
+        <div className="settings-save-bar" style={{ ...row, padding: '8px 0' }}>
           <button className="consignment-btn primary" type="button" disabled={busy || !changed} onClick={() => submit('save')}>{busy ? 'Saving…' : 'Save menu'}</button>
           <button className="consignment-btn secondary" type="button" disabled={busy} onClick={() => update([...items, { title: '', url: '', inBar: true, inDrawer: true, highlight: false, style: 'link', children: [] }])}>Add a category</button>
           <button className="consignment-btn secondary" type="button" disabled={busy} onClick={() => submit('add-categories')}>Add missing categories</button>

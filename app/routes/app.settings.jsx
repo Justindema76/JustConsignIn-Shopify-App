@@ -765,7 +765,7 @@ export default function SettingsRoute() {
   return (
     <div className="consignment">
       <Header eyebrow="Preferences" title="Settings" onBack={() => navigate('/app')} />
-      <div className="consignment-body">
+      <div className="consignment-body settings-body">
         <div className="settings-layout">
           <nav className="settings-nav" aria-label="Settings menu">
             {groups.map((group) => (

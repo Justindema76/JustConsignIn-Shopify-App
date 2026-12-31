@@ -118,14 +118,14 @@ export function MenuPicturePanel({ link, onChange, onClose }) {
       {error && <p role="alert" className="consignment-approval-meta" style={{ margin: 0, color: '#991b1b' }}>{error}</p>}
       {pictures && !pictures.length && !busy && <p className="consignment-approval-meta" style={{ margin: 0 }}>Your store has no pictures yet. Upload one.</p>}
       {pictures?.length > 0 && (
-        <div style={{ maxHeight: 300, overflowY: 'auto', display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fill, minmax(76px, 1fr))' }}>
+        <div style={{ maxHeight: 300, overflowY: 'auto', display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fill, 76px)', gridAutoRows: 76 }}>
           {pictures.map((picture, index) => (
             <button
               key={picture.id}
               type="button"
               aria-label={picture.alt ? `Use ${picture.alt}` : `Use picture ${index + 1}`}
               onClick={() => { set(picture.url); onClose(); }}
-              style={{ padding: 0, border: link.image === picture.url ? '3px solid #1a1a1a' : '1px solid #dcdcdc', borderRadius: 8, overflow: 'hidden', cursor: 'pointer', aspectRatio: '1', background: '#f1f1f1' }}
+              style={{ padding: 0, border: link.image === picture.url ? '3px solid #1a1a1a' : '1px solid #dcdcdc', borderRadius: 8, overflow: 'hidden', cursor: 'pointer', width: 76, height: 76, background: '#f1f1f1' }}
             >
               <img src={sized(picture.url, 160)} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
             </button>
