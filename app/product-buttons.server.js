@@ -2,12 +2,12 @@
 
 import { hasMarketplace } from './billing.server.js';
 import { findSellerByCustomer, loadPortalForViewing } from './seller-portal.server.js';
-import { buttonsFor, getStoreButtons, productKind } from './store-buttons.server.js';
+import { buttonsFor, getStoreButtons, PRODUCT_OFFERS_FIELD, productKind, productSaysNoOffers } from './store-buttons.server.js';
 import { publicQuestions } from './questions.server.js';
 import { customerNumber, getWatchedIds, productGid } from './watchlist.server.js';
 
 const PRODUCT = `#graphql
-  query ButtonProduct($id: ID!) { product(id: $id) { id status totalInventory } }
+  query ButtonProduct($id: ID!) { product(id: $id) { id status totalInventory ${PRODUCT_OFFERS_FIELD} } }
 `;
 
 const OFF = { signedIn: false, offer: false, ask: false, watch: false, watching: false, askLabel: '', soldBy: '', questions: [] };
@@ -32,6 +32,7 @@ export async function productButtons(admin, { productId, customerId, shop }) {
     ...buttonsFor(chosen.settings, {
       kind,
       takesOffers: item?.details?.acceptOffers === true,
+      offersOff: productSaysNoOffers(product),
       forSale: product?.status === 'ACTIVE' && Number(product.totalInventory || 0) > 0,
       isOwnItem: Boolean(seller && item && seller.id === item.consignorId),
     }),

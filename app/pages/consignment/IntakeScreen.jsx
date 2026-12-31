@@ -52,6 +52,7 @@ export default function IntakeScreen({
     publishToPos: true,
     publishOnline: false,
     publishMeta: false,
+    takeOffers: true,
   };
 
   const [form, setForm] = useState(emptyForm);
@@ -224,6 +225,7 @@ export default function IntakeScreen({
             syncing={syncing}
             onSync={canSave ? saveShopifyProduct : null}
             onReadPhotos={photoUsage && !written ? setAsked : null}
+            offersFor={consignor.customerId ? '' : 'consigned'}
           />
 
           <SocialPostPanel

@@ -5,7 +5,7 @@ import { clearPayment, lockedItemIds, openPayments, paypalStatus, refreshPayouts
 import { askShopify, consignorRecordIds, everyRecord } from '../all-records.server';
 import { authenticate } from '../shopify.server';
 import { ensureMetaobjectsInstalled } from '../metaobjects.server';
-import { getActivePlan, itemLimit, planAllows, requireTier2 } from '../billing.server';
+import { getActivePlan, hasMarketplace, itemLimit, planAllows, requireTier2 } from '../billing.server';
 import { consignmentLocations, resolveEnabledIds } from '../locations.server';
 import { toCountryCode } from '../lib/addressFormats';
 import { isSold } from '../lib/consignmentHelpers';
@@ -34,6 +34,7 @@ import {
   shopifyCategorySearches,
 } from '../lib/recordDetails';
 import { parseSellerProgram } from '../seller-program.server';
+import { getStoreButtons, PRODUCT_OFFERS_FIELD, productSaysNoOffers } from '../store-buttons.server';
 import { itemEarnings, labelCostOf } from '../lib/earnings.js';
 
 const STOCK_LOCATIONS_QUERY = `#graphql
@@ -78,6 +79,7 @@ const ITEM_FIELDS = `
         title
         status
         handle
+        ${PRODUCT_OFFERS_FIELD}
         descriptionHtml
         vendor
         productType
@@ -567,6 +569,7 @@ function mapItem(node) {
     shopifyProductId: productReference?.id || field.shopify_product || null,
     shopifyProductTitle: productReference?.title || null,
     shopifyProductStatus: productReference?.status || null,
+    takeOffers: !productSaysNoOffers(productReference),
     shopifyProductHandle: productReference?.handle || savedDetails.shopifyHandle || null,
     sku: productReference?.variants?.nodes?.[0]?.sku ?? savedDetails.sku ?? field.item_number ?? '',
     weight: productReference?.variants?.nodes?.[0]?.inventoryItem?.measurement?.weight?.value ?? savedDetails.weight ?? '',
@@ -1416,8 +1419,17 @@ async function load(request, admin, session) {
     const url = new URL(request.url);
 
     if (url.searchParams.get('publishing') === '1') {
-      const publishing = await getProductSetup(admin);
+      const [publishing, buttons, marketplace] = await Promise.all([
+        getProductSetup(admin),
+        getStoreButtons(admin).catch(() => null),
+        hasMarketplace(admin, session?.shop).catch(() => false),
+      ]);
       return Response.json({
+        // Which products can take offers (Settings, Sell with us). null: the
+        // plan has no offers, so the form doesn't mention them.
+        offers: marketplace && buttons
+          ? { own: buttons.settings.ownOffers, consigned: buttons.settings.offers }
+          : null,
         metaInstalled: Boolean(publishing.metaPublication?.id),
         metaPublicationName: publishing.metaPublication?.name || '',
       });
@@ -2468,6 +2480,8 @@ async function act(request, admin, session) {
         publishOnline: productInput.publishOnline === true,
         publishMeta: productInput.publishMeta === true,
         publishToPos: productInput.publishToPos !== false,
+        // Offers on the store's own products are only taken when asked for.
+        takeOffers: productInput.takeOffers === true,
       };
       const product = await syncPosProduct(
         admin,
@@ -2524,6 +2538,7 @@ async function act(request, admin, session) {
         publishMeta: productInput.publishMeta === true,
         publishToPos: productInput.publishToPos !== false,
         shopifyStatus: productInput.shopifyStatus === 'DRAFT' ? 'DRAFT' : 'ACTIVE',
+        takeOffers: typeof productInput.takeOffers === 'boolean' ? productInput.takeOffers : existing.takeOffers,
       };
       const sellPrice = Number(productSource.shopifyPrice ?? productSource.price);
       if (!Number.isFinite(sellPrice) || sellPrice <= 0) {

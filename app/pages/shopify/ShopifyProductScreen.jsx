@@ -31,6 +31,7 @@ const EMPTY_PRODUCT = {
   publishToPos: true,
   publishOnline: false,
   publishMeta: false,
+  takeOffers: false,
 };
 
 const fromAnswer = (answer) => ({
@@ -154,6 +155,7 @@ export default function ShopifyProductScreen({
             syncing={syncing}
             onSync={linkedProduct ? null : createProduct}
             direct
+            offersFor="own"
             onReadPhotos={photoUsage && !bought && !filled ? setAsked : null}
           />
 

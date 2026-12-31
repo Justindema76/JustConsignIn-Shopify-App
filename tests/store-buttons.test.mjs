@@ -39,9 +39,9 @@ test('unreadable settings fall back to the usual ones', () => {
 });
 
 // A pretend store with one product of its own and no consignors.
-function store(shop, buttons) {
+function store(shop, buttons, takesOffers) {
   const saved = [];
-  const product = { id: 'gid://shopify/Product/1', title: 'A book', handle: 'a-book', status: 'ACTIVE', totalInventory: 1, featuredMedia: null, variants: { nodes: [{ id: 'v', price: '20.00' }] } };
+  const product = { id: 'gid://shopify/Product/1', title: 'A book', handle: 'a-book', status: 'ACTIVE', totalInventory: 1, takesOffers: takesOffers ? { value: takesOffers } : null, featuredMedia: null, variants: { nodes: [{ id: 'v', price: '20.00' }] } };
   return {
     saved,
     graphql: async (query, { variables } = {}) => {
@@ -73,4 +73,17 @@ test('an offer on the store\'s own product is refused when off and saved when on
 test('the product page is told what to show', async () => {
   const state = await productButtons(store('on', { ownOffers: true }), { productId: '1', customerId: '', shop: 'on.myshopify.com' });
   assert.deepEqual([state.offer, state.ask, state.watch, state.soldBy, state.signedIn], [true, false, true, 'My Store', false]);
+});
+
+test('a product set to take no offers shows no button and refuses one, whatever the store settings say', async () => {
+  const on = { ownOffers: true, ownQuestions: true };
+  const state = await productButtons(store('on', on, 'No'), { productId: '1', customerId: '', shop: 'on.myshopify.com' });
+  assert.deepEqual([state.offer, state.ask, state.watch], [false, true, true]);
+  await assert.rejects(makeOffer(store('on', on, 'no '), '5', { productId: '1', amount: '15', email: 'sam@example.com' }, 'on.myshopify.com'), /not taking offers/);
+  assert.equal((await productButtons(store('on', on, 'Yes'), { productId: '1', customerId: '', shop: 'on.myshopify.com' })).offer, true);
+  // Yes on a product doesn't beat the store turning offers off.
+  assert.equal((await productButtons(store('on', {}, 'Yes'), { productId: '1', customerId: '', shop: 'on.myshopify.com' })).offer, false);
+  // An online seller's own choice is not the store's to overrule here.
+  assert.equal(buttonsFor({}, { kind: 'seller', takesOffers: true, offersOff: true }).offer, true);
+  assert.equal(buttonsFor({}, { kind: 'consigned', offersOff: true }).offer, false);
 });

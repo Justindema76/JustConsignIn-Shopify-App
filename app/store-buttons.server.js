@@ -44,13 +44,19 @@ export function productKind(item, consignor) {
   return consignor?.details?.customerId ? 'seller' : 'consigned';
 }
 
+// The choice kept on each Shopify product, "Takes offers": Yes or No. A
+// product without one follows the store's settings.
+export const PRODUCT_OFFERS_FIELD = 'takesOffers: metafield(namespace: "item", key: "accepts_offers") { value }';
+export const productSaysNoOffers = (product) => /^\s*no\s*$/i.test(product?.takesOffers?.value || '');
+
 // What one product shows. takesOffers: the online seller's own choice.
-export function buttonsFor(settings, { kind, takesOffers = false, forSale = true, isOwnItem = false }) {
+// offersOff: the store said no offers on this product.
+export function buttonsFor(settings, { kind, takesOffers = false, offersOff = false, forSale = true, isOwnItem = false }) {
   const rules = cleanStoreButtons(settings);
   const own = kind === 'own';
   const open = forSale && !isOwnItem;
   return {
-    offer: Boolean(open && (own ? rules.ownOffers : rules.offers) && (kind !== 'seller' || takesOffers)),
+    offer: Boolean(open && (own ? rules.ownOffers : rules.offers) && (kind === 'seller' ? takesOffers : !offersOff)),
     ask: Boolean(open && (own ? rules.ownQuestions : rules.questions)),
     watch: rules.watch,
     askLabel: kind === 'seller' ? 'Ask the seller' : 'Ask the store',

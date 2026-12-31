@@ -51,4 +51,5 @@ test('takes offers: sellers choose, store items always do', async () => {
   assert.equal(itemProductValues({ source: 'seller', acceptOffers: true }).accepts_offers, 'Yes');
   assert.equal(itemProductValues({ source: 'seller' }).accepts_offers, 'No');
   assert.equal(itemProductValues({}).accepts_offers, 'Yes');
+  assert.equal(itemProductValues({ takeOffers: false }).accepts_offers, 'No');
 });

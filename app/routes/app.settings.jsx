@@ -679,7 +679,7 @@ function StoreButtonsSection({ storeButtons, marketplace }) {
                 <strong>Make an offer</strong>
                 {box('offers', 'Seller and consignor items')}
                 {box('ownOffers', 'Your own products')}
-                <p className="consignment-form-help">Online sellers also choose for each item.</p>
+                <p className="consignment-form-help">You also choose on each product. Online sellers choose for their own items.</p>
               </div>
               <div className="consignment-card" style={{ padding: 14 }}>
                 <strong>Ask a question</strong>

@@ -126,6 +126,7 @@ export default function EditItemScreen({
     publishToPos: item.source !== 'seller',
     publishOnline: item.source === 'seller' || item.publishOnline === true,
     publishMeta: false,
+    takeOffers: item.takeOffers !== false,
   });
   const [tab, setTab] = useState('details');
   const [editing, setEditing] = useState(false);
@@ -513,6 +514,7 @@ export default function EditItemScreen({
           {tier2Enabled ? (
             <ShopifyProductSection
               embedded
+              offersFor={item.source === 'seller' || consignor?.customerId ? '' : 'consigned'}
               shopifyForm={shopifyForm}
               setShopifyForm={setShopifyForm}
               linkedProductId={item.shopifyProductId}

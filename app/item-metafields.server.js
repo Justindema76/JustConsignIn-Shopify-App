@@ -146,8 +146,8 @@ export function itemProductValues(item = {}, consignor = null) {
     measurements,
     original_retail: Number.isFinite(retail) && retail > 0 ? retail.toFixed(2) : '',
     fulfillment: online ? 'Ships from seller' : 'In store',
-    // Online sellers choose per item; the store's own items always take offers.
-    accepts_offers: !online || item.acceptOffers === true ? 'Yes' : 'No',
+    // Online sellers choose per item, and so does the store for the rest.
+    accepts_offers: (online ? item.acceptOffers === true : item.takeOffers !== false) ? 'Yes' : 'No',
     sport: text(specifics.sport),
     player: text(specifics.player),
     team: text(specifics.team),

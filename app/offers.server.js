@@ -10,7 +10,7 @@ import { askShopify, everyRecord } from './all-records.server.js';
 import { loadSellerPortal, findSellerByCustomer } from './seller-portal.server.js';
 import { hasMarketplace } from './billing.server.js';
 import { emailAbout } from './shopper-emails.server.js';
-import { buttonsFor, getStoreButtons, productKind } from './store-buttons.server.js';
+import { buttonsFor, getStoreButtons, PRODUCT_OFFERS_FIELD, productKind, productSaysNoOffers } from './store-buttons.server.js';
 
 const TYPE = 'jci_offer';
 export const OFFER_HOLD_HOURS = 48;
@@ -69,7 +69,7 @@ const UPSERT = `#graphql
 const PRODUCT_QUERY = `#graphql
   query OfferProduct($id: ID!) {
     product(id: $id) {
-      id title handle status totalInventory
+      id title handle status totalInventory ${PRODUCT_OFFERS_FIELD}
       featuredMedia { preview { image { url } } }
       variants(first: 1) { nodes { id price } }
     }
@@ -219,7 +219,7 @@ export async function makeOffer(admin, customerIdValue, input, shop) {
   if (seller && item && seller.id === item.consignorId) throw new OfferError("You can't make an offer on your own item.");
   const owner = item ? portal.consignors.find((entry) => entry.id === item.consignorId) : null;
   const kind = productKind(item, owner);
-  if (!buttonsFor(chosen.settings, { kind, takesOffers: item?.details?.acceptOffers === true }).offer) {
+  if (!buttonsFor(chosen.settings, { kind, takesOffers: item?.details?.acceptOffers === true, offersOff: productSaysNoOffers(product) }).offer) {
     throw new OfferError(`The ${kind === 'seller' ? 'seller' : 'store'} is not taking offers on this item.`);
   }
   const listPrice = Number(product.variants?.nodes?.[0]?.price ?? item?.price);

@@ -698,6 +698,9 @@ export default function ShopifyProductPanel({
   onReadPhotos = null,
   embedded = false,
   hideActions = false,
+  // 'own' or 'consigned': shows the offers choice. Online sellers choose
+  // for their own items, so the store isn't asked.
+  offersFor = '',
 }) {
   const [categorySearch, setCategorySearch] = useState(
     shopifyForm.shopifyCategoryName || '',
@@ -1195,6 +1198,35 @@ export default function ShopifyProductPanel({
               </p>
             )}
           </div>
+
+          {offersFor && publishingChannels.offers && (
+            <div className="consignment-shopify-product-side-card">
+              <div className="consignment-shopify-product-side-heading">
+                Offers
+              </div>
+              <label className="consignment-shopify-product-publish-option">
+                <input
+                  type="checkbox"
+                  checked={
+                    publishingChannels.offers[offersFor] &&
+                    shopifyForm.takeOffers === true
+                  }
+                  disabled={!publishingChannels.offers[offersFor]}
+                  onChange={(event) =>
+                    setValue('takeOffers', event.target.checked)
+                  }
+                />
+                <span>
+                  <strong>Take offers</strong>
+                  <small>
+                    {publishingChannels.offers[offersFor]
+                      ? 'Shoppers see a Make an offer button on this product.'
+                      : `Offers are off for ${offersFor === 'own' ? 'your own products' : 'consignor items'}. Turn them on in Settings, under Sell with us.`}
+                  </small>
+                </span>
+              </label>
+            </div>
+          )}
 
           <div className="consignment-shopify-product-side-card">
             <div className="consignment-shopify-product-side-heading">
