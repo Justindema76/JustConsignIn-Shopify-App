@@ -29,6 +29,7 @@ function bigStore({ consignors = 0, items = 0, messages = 0 } = {}) {
     graphql: async (query, { variables = {} } = {}) => {
       if (/ctiveSubscriptions/.test(query)) return reply({ data: { currentAppInstallation: { activeSubscriptions: [{ id: 's', name: 'Marketplace', status: 'ACTIVE' }] } } });
       if (/metaobjectDefinitionByType/.test(query)) return reply({ data: { metaobjectDefinitionByType: { id: 'd' } } });
+      if (/metaobjectDefinitionUpdate/.test(query)) return reply({ data: { metaobjectDefinitionUpdate: { userErrors: [] } } });
       calls.push({ query, variables });
       if (/query SellerPortal/.test(query)) {
         return reply({ data: { shop: { name: 'Big Store', currencyCode: 'CAD' }, consignors: page('consignor'), items: page('consignment_item') } });

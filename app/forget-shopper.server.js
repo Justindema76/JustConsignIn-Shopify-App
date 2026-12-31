@@ -30,7 +30,7 @@ const DELETE = `#graphql
 const RECORDS = [
   { type: 'jci_watchlist', remove: true },
   { type: 'jci_offer', blank: { customer_id: '', email: '', name: 'Removed', note: '', checkout_url: '' } },
-  { type: 'jci_question', blank: { customer_id: '', name: 'Removed', question: 'Removed', public: 'no', hidden: 'yes' } },
+  { type: 'jci_question', blank: { customer_id: '', email: '', name: 'Removed', question: 'Removed', public: 'no', hidden: 'yes' } },
 ];
 
 async function run(admin, query, variables) {
@@ -67,7 +67,9 @@ export async function forgetShopper(admin, customerIdValue) {
     for (const record of await theirRecords(admin, type, customerId)) {
       if (remove) await run(admin, DELETE, { id: record.id });
       else {
+        // A store's older question records may not have an email field yet.
         const values = { ...blank };
+        if (type === 'jci_question' && !record.fields.some((field) => field.key === 'email')) delete values.email;
         // Nobody is left to buy it, so an open offer is closed.
         if (type === 'jci_offer' && record.fields.some((field) => field.key === 'status' && field.value === 'pending')) values.status = 'declined';
         await run(admin, UPDATE, { id: record.id, metaobject: { fields: Object.entries(values).map(([key, value]) => ({ key, value })) } });

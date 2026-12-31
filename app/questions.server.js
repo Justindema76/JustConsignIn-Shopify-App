@@ -12,6 +12,9 @@
 import { askShopify, everyRecord } from './all-records.server.js';
 import { loadSellerPortal, findSellerByCustomer } from './seller-portal.server.js';
 import { hasMarketplace } from './billing.server.js';
+import { isEmail } from './email-address.js';
+import { emailReady } from './email.server.js';
+import { emailAbout } from './shopper-emails.server.js';
 import { buttonsFor, getStoreButtons, productKind } from './store-buttons.server.js';
 
 const TYPE = 'jci_question';
@@ -31,6 +34,7 @@ const FIELDS = [
   { key: 'item_handle', name: 'Item record', type: 'single_line_text_field' },
   { key: 'consignor', name: 'Consignor', type: 'single_line_text_field' },
   { key: 'customer_id', name: 'Customer', type: 'single_line_text_field' },
+  { key: 'email', name: 'Buyer email', type: 'single_line_text_field' },
   { key: 'name', name: 'Buyer name', type: 'single_line_text_field' },
   { key: 'question', name: 'Question', type: 'multi_line_text_field' },
   { key: 'answer', name: 'Answer', type: 'multi_line_text_field' },
@@ -44,12 +48,19 @@ const FIELDS = [
 ];
 
 const DEFINITION_QUERY = `#graphql
-  query QuestionDefinition($type: String!) { metaobjectDefinitionByType(type: $type) { id } }
+  query QuestionDefinition($type: String!) { metaobjectDefinitionByType(type: $type) { id fieldDefinitions { key } } }
 `;
 const CREATE_DEFINITION = `#graphql
   mutation CreateQuestionDefinition($definition: MetaobjectDefinitionCreateInput!) {
     metaobjectDefinitionCreate(definition: $definition) {
       metaobjectDefinition { id }
+      userErrors { field message code }
+    }
+  }
+`;
+const ADD_FIELDS = `#graphql
+  mutation AddQuestionFields($id: ID!, $definition: MetaobjectDefinitionUpdateInput!) {
+    metaobjectDefinitionUpdate(id: $id, definition: $definition) {
       userErrors { field message code }
     }
   }
@@ -69,7 +80,7 @@ const UPSERT = `#graphql
   }
 `;
 const PRODUCT_QUERY = `#graphql
-  query QuestionProduct($id: ID!) { product(id: $id) { id title handle status } }
+  query QuestionProduct($id: ID!) { product(id: $id) { id title handle status featuredMedia { preview { image { url } } } } }
 `;
 
 const graphql = askShopify;
@@ -85,6 +96,18 @@ async function ensureDefinition(admin, shop) {
     });
     const errors = (data.metaobjectDefinitionCreate?.userErrors || []).filter((error) => error.code !== 'TAKEN');
     if (errors.length) throw new Error(errors.map((error) => error.message).join(', '));
+  } else {
+    // Stores that had questions before the answer emails lack that field.
+    const has = new Set((found.metaobjectDefinitionByType.fieldDefinitions || []).map((entry) => entry.key));
+    const missing = FIELDS.filter((entry) => !has.has(entry.key));
+    if (missing.length) {
+      const data = await graphql(admin, ADD_FIELDS, {
+        id: found.metaobjectDefinitionByType.id,
+        definition: { fieldDefinitions: missing.map((entry) => ({ create: entry })) },
+      });
+      const errors = (data.metaobjectDefinitionUpdate?.userErrors || []).filter((error) => error.code !== 'TAKEN' && error.code !== 'OBJECT_FIELD_TAKEN');
+      if (errors.length) throw new Error(errors.map((error) => error.message).join(', '));
+    }
   }
   ready.add(key);
 }
@@ -138,6 +161,7 @@ function mapQuestion(node) {
     itemHandle: field.item_handle || '',
     consignorId: field.consignor || '',
     customerId: field.customer_id || '',
+    email: field.email || '',
     name: field.name || '',
     question: field.question || '',
     answer: field.answer || '',
@@ -205,7 +229,8 @@ export async function askQuestion(admin, customerIdValue, input, shop) {
   const seller = findSellerByCustomer(portal, customerId);
   if (seller && item && seller.id === item.consignorId) throw new QuestionError("You can't ask a question on your own item.");
   const owner = item ? portal.consignors.find((entry) => entry.id === item.consignorId) : null;
-  if (!buttonsFor(chosen.settings, { kind: productKind(item, owner) }).ask) {
+  const kind = productKind(item, owner);
+  if (!buttonsFor(chosen.settings, { kind }).ask) {
     throw new QuestionError('This item is not taking questions.');
   }
   const open = questions.filter((entry) => entry.customerId === customerId && entry.productId === productId && entry.status === OPEN);
@@ -213,12 +238,14 @@ export async function askQuestion(admin, customerIdValue, input, shop) {
     throw new QuestionError(`You have ${MAX_OPEN_PER_ITEM} questions waiting on this item. Wait for an answer first.`);
   }
 
+  const email = isEmail(input.email) ? String(input.email).trim().slice(0, 200) : '';
   const handle = `question-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   await saveQuestion(admin, handle, {
     product: productId,
     item_handle: item?.handle || '',
     consignor: item?.consignorId || '',
     customer_id: customerId,
+    email,
     name: String(input.name || '').trim().split(/\s+/)[0].slice(0, 40),
     question: text,
     status: OPEN,
@@ -226,7 +253,13 @@ export async function askQuestion(admin, customerIdValue, input, shop) {
     hidden: 'no',
     created_at: new Date().toISOString(),
   });
-  return { id: handle };
+  emailAbout(admin, 'newQuestion', {
+    title: item?.title || product.title,
+    photo: product.featuredMedia?.preview?.image?.url || '',
+    question: text,
+    name: input.name,
+  }, kind === 'seller' ? owner : null);
+  return { id: handle, willEmail: Boolean(email) && emailReady() };
 }
 
 // The shopper's own questions, newest first, for their watch list page.
@@ -315,7 +348,7 @@ export async function sellerQuestions(admin, customerIdValue, shop) {
 // Every question, for the store's Questions screen.
 export async function allQuestions(admin, shop) {
   const [portal, questions] = await Promise.all([loadSellerPortal(admin), listQuestions(admin, shop)]);
-  return questions.map((entry) => ({ ...describe(entry, portal), privateOnly: staysPrivate(entry.question) }));
+  return questions.map((entry) => ({ ...describe(entry, portal), email: undefined, privateOnly: staysPrivate(entry.question) }));
 }
 
 // Answer one question. by: 'seller' (with their customer id) or 'store'.
@@ -324,8 +357,8 @@ export async function answerQuestion(admin, { questionId, answer, showPublic, by
   const questions = await listQuestions(admin, shop);
   const question = questions.find((entry) => entry.id === String(questionId || ''));
   if (!question) throw new QuestionError('That question could not be found.', 404);
+  const portal = await loadSellerPortal(admin);
   if (by === 'seller') {
-    const portal = await loadSellerPortal(admin);
     const seller = findSellerByCustomer(portal, customerNumber(customerId));
     if (!seller || seller.id !== question.consignorId) throw new QuestionError('That question could not be found.', 404);
   }
@@ -339,6 +372,18 @@ export async function answerQuestion(admin, { questionId, answer, showPublic, by
     answered_by: by === 'seller' ? 'seller' : 'store',
     buyer_seen: 'no',
   });
+  // Fixing a typo in an answer doesn't email the shopper again.
+  if (question.status !== ANSWERED) {
+    const about = describe(question, portal);
+    emailAbout(admin, 'questionAnswered', {
+      title: about.title || 'your item',
+      photo: about.photo || '',
+      question: question.question,
+      answer: text,
+      email: question.email,
+      handle: about.productUrl.replace('/products/', ''),
+    });
+  }
   return { status: ANSWERED, isPublic };
 }
 

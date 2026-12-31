@@ -7,6 +7,8 @@
 //   consigned  an item a consignor brought in (the store answers)
 //   own        the store's own product, with no consignor (the store answers)
 
+import { isEmail } from './email-address.js';
+
 const NAMESPACE = 'justconsignin';
 const KEY = 'store_buttons';
 
@@ -16,12 +18,16 @@ export const STORE_BUTTONS_DEFAULTS = {
   questions: true,
   ownQuestions: false,
   watch: true, // every product
+  emailMe: true, // email the store about new offers and questions
+  emailTo: '', // blank: the store's own email in Shopify
 };
 
 export function cleanStoreButtons(input = {}) {
   const source = input && typeof input === 'object' ? input : {};
-  return Object.fromEntries(Object.entries(STORE_BUTTONS_DEFAULTS)
-    .map(([key, usual]) => [key, typeof source[key] === 'boolean' ? source[key] : usual]));
+  const settings = Object.fromEntries(Object.entries(STORE_BUTTONS_DEFAULTS)
+    .map(([key, usual]) => [key, typeof source[key] === typeof usual ? source[key] : usual]));
+  const address = settings.emailTo.trim().slice(0, 200);
+  return { ...settings, emailTo: isEmail(address) ? address : '' };
 }
 
 export function parseStoreButtons(value) {
@@ -61,12 +67,17 @@ async function graphql(admin, query, variables) {
 export async function getStoreButtons(admin) {
   const data = await graphql(admin, `#graphql
     query StoreButtons($namespace: String!, $key: String!) {
-      shop { id name metafield(namespace: $namespace, key: $key) { value } }
+      shop { id name email metafield(namespace: $namespace, key: $key) { value } }
     }`, { namespace: NAMESPACE, key: KEY });
-  return { shopId: data.shop.id, shopName: data.shop.name, settings: parseStoreButtons(data.shop.metafield?.value) };
+  return { shopId: data.shop.id, shopName: data.shop.name, shopEmail: data.shop.email || '', settings: parseStoreButtons(data.shop.metafield?.value) };
 }
 
+export class StoreButtonsError extends Error {}
+
 export async function saveStoreButtons(admin, input) {
+  if (input?.emailMe && String(input.emailTo || '').trim() && !isEmail(input.emailTo)) {
+    throw new StoreButtonsError('Check the email address. It should be one address, with an @ sign.');
+  }
   const { shopId } = await getStoreButtons(admin);
   const settings = cleanStoreButtons(input);
   const data = await graphql(admin, `#graphql

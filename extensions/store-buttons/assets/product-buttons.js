@@ -116,7 +116,7 @@
         field(form, 'Your question', question);
         form.appendChild(el('p', '', 'Messages go through the store. Please leave out emails, phone numbers and links.'));
         return { path: 'question', send: 'Send question', body: function () {
-          return { productId: id, question: question.value, name: box.dataset.name };
+          return { productId: id, question: question.value, email: box.dataset.email, name: box.dataset.name };
         } };
       }, state.signedIn);
     }

@@ -9,6 +9,7 @@
 import { askShopify, everyRecord } from './all-records.server.js';
 import { loadSellerPortal, findSellerByCustomer } from './seller-portal.server.js';
 import { hasMarketplace } from './billing.server.js';
+import { emailAbout } from './shopper-emails.server.js';
 import { buttonsFor, getStoreButtons, productKind } from './store-buttons.server.js';
 
 const TYPE = 'jci_offer';
@@ -241,6 +242,14 @@ export async function makeOffer(admin, customerIdValue, input, shop) {
     status: OPEN,
     created_at: new Date().toISOString(),
   });
+  emailAbout(admin, 'newOffer', {
+    title: item?.title || product.title,
+    photo: product.featuredMedia?.preview?.image?.url || '',
+    amount,
+    listPrice,
+    name: input.name,
+    note: String(input.note || '').trim().slice(0, 500),
+  }, kind === 'seller' ? owner : null);
   return { amount };
 }
 
@@ -314,6 +323,15 @@ export async function decideOffer(admin, { offerId, accept, by, customerId }, sh
   const now = new Date().toISOString();
   if (!accept) {
     await saveOffer(admin, offer.id, { status: 'declined', decided_at: now, decided_by: by });
+    const about = describe(offer, portal);
+    emailAbout(admin, 'offerDeclined', {
+      title: about.title || 'your item',
+      photo: about.photo || '',
+      amount: offer.amount,
+      listPrice: about.price,
+      email: offer.email,
+      handle: about.productUrl.replace('/products/', ''),
+    });
     return { status: 'declined' };
   }
 

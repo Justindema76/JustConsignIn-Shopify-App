@@ -12,7 +12,8 @@ import {
   saveConsignmentLocations,
 } from '../locations.server';
 import { DEFAULT_SELLER_RULES, categoryNames, getSellerProgram, saveSellerProgram } from '../seller-program.server';
-import { getStoreButtons, saveStoreButtons } from '../store-buttons.server';
+import { getStoreButtons, saveStoreButtons, StoreButtonsError } from '../store-buttons.server';
+import { emailReady } from '../email.server';
 import { pricesReady, setUpSellerShipping } from '../seller-shipping.server';
 import { syncStoreMenu } from '../store-menu.server';
 import { getStockLocations, moveAllSellerStock } from '../seller-stock.server';
@@ -53,8 +54,11 @@ export const loader = async ({ request }) => {
 
   let storeButtons = null;
   try {
+    const { settings, shopEmail } = await getStoreButtons(admin);
     storeButtons = {
-      settings: (await getStoreButtons(admin)).settings,
+      // The box starts with the store's own email from Shopify.
+      settings: { ...settings, emailTo: settings.emailTo || shopEmail },
+      emails: emailReady(),
       // Opens the store's theme on a product page with the buttons added,
       // ready to save. The theme owner still presses Save.
       // eslint-disable-next-line no-undef
@@ -77,6 +81,7 @@ export const action = async ({ request }) => {
       const settings = await saveStoreButtons(admin, JSON.parse(String(formData.get('settings') || '{}')));
       return { ok: true, intent: 'save-store-buttons', settings };
     } catch (error) {
+      if (error instanceof StoreButtonsError) return { ok: false, intent: 'save-store-buttons', error: error.message };
       console.error('Could not save the product page buttons', error);
       return { ok: false, intent: 'save-store-buttons', error: 'Could not save. Please try again.' };
     }
@@ -687,6 +692,23 @@ function StoreButtonsSection({ storeButtons, marketplace }) {
                 {box('watch', 'All products')}
               </div>
             </div>
+            {storeButtons.emails && <div className="consignment-card" style={{ padding: 14, marginTop: 12 }}>
+              <strong>Emails to you</strong>
+              {box('emailMe', 'Email me when there is a new offer or question')}
+              {settings.emailMe && (
+                <label className="consignment-form-field" style={{ maxWidth: 420, marginTop: 6 }}>
+                  <span className="consignment-label">Send them to</span>
+                  <input
+                    className="consignment-input"
+                    type="email"
+                    value={settings.emailTo}
+                    disabled={saving || !marketplace}
+                    onChange={(event) => { setSettings({ ...settings, emailTo: event.target.value }); setDirty(true); }}
+                  />
+                </label>
+              )}
+              <p className="consignment-form-help">Online sellers are emailed about their own items. Shoppers are emailed when a question is answered or an offer is accepted or declined.</p>
+            </div>}
             {result && !result.ok && <p className="consignment-form-help" style={{ color: '#b42318' }}>{result.error}</p>}
             {result?.ok && !dirty && <p className="consignment-form-help" style={{ color: '#14532d' }}>Saved.</p>}
             <div className="consignment-form-actions-inner" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>

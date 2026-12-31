@@ -47,10 +47,12 @@ export async function action({ request }) {
   const customerId = new URL(request.url).searchParams.get('logged_in_customer_id') || '';
   try {
     const body = await request.json().catch(() => ({}));
-    await askQuestion(admin, customerId, body, session?.shop);
+    const { willEmail } = await askQuestion(admin, customerId, body, session?.shop);
     return Response.json({
       ok: true,
-      message: 'Question sent. You will see the answer on your watch list page.',
+      message: willEmail
+        ? "Question sent. We'll email you the answer. It will also be on your watch list page."
+        : 'Question sent. You will see the answer on your watch list page.',
     }, { headers: NO_STORE });
   } catch (error) {
     return errorResponse(error);
