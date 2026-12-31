@@ -1,6 +1,7 @@
 /* eslint-disable react/prop-types, jsx-a11y/label-has-associated-control */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import GrowingTextarea from './GrowingTextarea';
+import { storeCategoryFor } from '../../lib/recordDetails';
 import { uploadImage } from './productMedia.client';
 import {
   Check,
@@ -716,6 +717,26 @@ export default function ShopifyProductPanel({
     metaPublicationName: '',
   });
 
+  // The part of the store menu it goes under, worked out from its type until
+  // the store picks one.
+  const storeCategories = publishingChannels.categories || [];
+  const categoryPicked = useRef(false);
+  const suggestedCategory = direct
+    ? storeCategoryFor(storeCategories, [
+      shopifyForm.photoCategory,
+      shopifyForm.productType,
+      shopifyForm.shopifyCategoryName,
+    ])
+    : '';
+  useEffect(() => {
+    if (!direct || categoryPicked.current) return;
+    setShopifyForm((current) =>
+      (current.category || '') === suggestedCategory
+        ? current
+        : { ...current, category: suggestedCategory },
+    );
+  }, [direct, suggestedCategory, setShopifyForm]);
+
   useEffect(() => {
     setCategorySearch(shopifyForm.shopifyCategoryName || '');
   }, [shopifyForm.shopifyCategoryName]);
@@ -1232,6 +1253,33 @@ export default function ShopifyProductPanel({
             <div className="consignment-shopify-product-side-heading">
               Product organization
             </div>
+
+            {direct && storeCategories.length > 0 && (
+              <div className="consignment-form-field">
+                <label className="consignment-shopify-product-field-label" htmlFor="store-category">
+                  Store category
+                </label>
+                <select
+                  id="store-category"
+                  className="consignment-select"
+                  value={shopifyForm.category || ''}
+                  onChange={(event) => {
+                    categoryPicked.current = true;
+                    setValue('category', event.target.value);
+                  }}
+                >
+                  <option value="">None</option>
+                  {storeCategories.map(({ name }) => (
+                    <option key={name} value={name}>{name}</option>
+                  ))}
+                </select>
+                <div className="consignment-row-sub">
+                  {shopifyForm.category
+                    ? `Goes under ${shopifyForm.category} in your store menu once it’s on your Online Store.`
+                    : 'Won’t show under a category in your store menu.'}
+                </div>
+              </div>
+            )}
 
             <div className="consignment-form-field">
               <label className="consignment-shopify-product-field-label">

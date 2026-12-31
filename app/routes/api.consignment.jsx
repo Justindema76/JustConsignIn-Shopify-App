@@ -33,7 +33,7 @@ import {
   specificFieldsFor,
   shopifyCategorySearches,
 } from '../lib/recordDetails';
-import { parseSellerProgram } from '../seller-program.server';
+import { getSellerProgram, parseSellerProgram } from '../seller-program.server';
 import { getStoreButtons, PRODUCT_OFFERS_FIELD, productSaysNoOffers } from '../store-buttons.server';
 import { itemEarnings, labelCostOf } from '../lib/earnings.js';
 
@@ -1419,10 +1419,11 @@ async function load(request, admin, session) {
     const url = new URL(request.url);
 
     if (url.searchParams.get('publishing') === '1') {
-      const [publishing, buttons, marketplace] = await Promise.all([
+      const [publishing, buttons, marketplace, program] = await Promise.all([
         getProductSetup(admin),
         getStoreButtons(admin).catch(() => null),
         hasMarketplace(admin, session?.shop).catch(() => false),
+        getSellerProgram(admin).catch(() => null),
       ]);
       return Response.json({
         // Which products can take offers (Settings, Sell with us). null: the
@@ -1430,6 +1431,8 @@ async function load(request, admin, session) {
         offers: marketplace && buttons
           ? { own: buttons.settings.ownOffers, consigned: buttons.settings.offers }
           : null,
+        // The store's categories, which its menu is made of.
+        categories: program?.settings?.categories || [],
         metaInstalled: Boolean(publishing.metaPublication?.id),
         metaPublicationName: publishing.metaPublication?.name || '',
       });
@@ -2482,6 +2485,8 @@ async function act(request, admin, session) {
         publishToPos: productInput.publishToPos !== false,
         // Offers on the store's own products are only taken when asked for.
         takeOffers: productInput.takeOffers === true,
+        // Tags the product, which puts it in that part of the store menu.
+        category: (current.sellerProgram?.categories || []).some((entry) => entry.name === productInput.category) ? productInput.category : '',
       };
       const product = await syncPosProduct(
         admin,

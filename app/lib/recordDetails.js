@@ -147,6 +147,7 @@ const KIND_IDS = ITEM_KINDS.map((entry) => entry.id);
 
 export function guessKind(name) {
   const text = String(name || '').toLowerCase();
+  if (/\bbooks?\b/.test(text)) return 'books';
   if (/shoe|sneaker|boot|cleat|skate/.test(text)) return 'shoes';
   if (/card/.test(text)) return 'cards';
   if (/\bart\b|artwork|painting|print|poster|sculpture|drawing|pottery|ceramic/.test(text)) return 'art';
@@ -159,6 +160,21 @@ export function guessKind(name) {
   if (/memorabilia|autograph|signed|game.?used/.test(text)) return 'memorabilia';
   if (/cloth|apparel|jersey|shirt|hoodie|jacket|pants|dress|wear/.test(text)) return 'clothing';
   return 'other';
+}
+
+// Which of the store's categories ([{ name, kind }]) something belongs in,
+// from the first hint (a category, a product type) that fits one. '' if none.
+export function storeCategoryFor(categories = [], hints = []) {
+  for (const hint of hints) {
+    const text = String(hint || '').trim();
+    if (!text) continue;
+    const same = categories.find((entry) => entry.name.toLowerCase() === text.toLowerCase());
+    if (same) return same.name;
+    const kind = guessKind(text);
+    const alike = kind !== 'other' && categories.find((entry) => entry.kind === kind);
+    if (alike) return alike.name;
+  }
+  return '';
 }
 
 export function kindOf(kind) {

@@ -32,6 +32,7 @@ const EMPTY_PRODUCT = {
   publishOnline: false,
   publishMeta: false,
   takeOffers: false,
+  category: '',
 };
 
 const fromAnswer = (answer) => ({
@@ -39,6 +40,7 @@ const fromAnswer = (answer) => ({
   shopifyPrice: answer.price?.middle ?? '',
   vendor: answer.item.brand,
   productType: answer.item.type,
+  photoCategory: answer.item.category,
   productDescription: answer.text,
   tags: answer.tags,
 });
