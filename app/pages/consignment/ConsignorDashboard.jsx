@@ -133,6 +133,18 @@ export default function ConsignorDashboard({ consignor, storeSetup = {}, items, 
         )}
       />
       <div className="consignment-body">
+        {confirmingDeleteConsignor && (
+          <div className="consignment-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+            <span style={{ fontSize: 13 }}>
+              Delete {consignor.firstName} {consignor.lastName} for good?
+              {ownItemCount > 0 && ` Their ${ownItemCount} item${ownItemCount === 1 ? '' : 's'} and Shopify product${ownItemCount === 1 ? '' : 's'} are deleted too.`}
+            </span>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button className="consignment-btn secondary" style={{ padding: '8px 14px' }} onClick={() => setConfirmingDeleteConsignor(false)}>Cancel</button>
+              <button className="consignment-btn danger" style={{ padding: '8px 14px' }} onClick={() => onDeleteConsignor(consignor.id, ownItemCount > 0)}>Delete</button>
+            </div>
+          </div>
+        )}
         {showInvite && canInvite && (
           <ConsignorInvite consignor={consignor} storeName={storeName} onChanged={onAccessChanged} />
         )}
@@ -252,19 +264,6 @@ export default function ConsignorDashboard({ consignor, storeSetup = {}, items, 
             {filteredItems.map((item) => (
               <ItemGridCardContainer saleSourceMode key={item.id} item={item} consignor={consignor} showConsignor={false} onOpenItem={onOpenItem} onStartPayout={onStartPayout} />
             ))}
-          </div>
-        )}
-
-        {confirmingDeleteConsignor && (
-          <div className="consignment-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: 13 }}>
-              Delete {consignor.firstName} {consignor.lastName} for good?
-              {ownItemCount > 0 && ` Their ${ownItemCount} item${ownItemCount === 1 ? '' : 's'} and Shopify product${ownItemCount === 1 ? '' : 's'} are deleted too.`}
-            </span>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button className="consignment-btn secondary" style={{ padding: '8px 14px' }} onClick={() => setConfirmingDeleteConsignor(false)}>Cancel</button>
-              <button className="consignment-btn danger" style={{ padding: '8px 14px' }} onClick={() => onDeleteConsignor(consignor.id, ownItemCount > 0)}>Delete</button>
-            </div>
           </div>
         )}
       </div>
