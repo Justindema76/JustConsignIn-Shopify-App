@@ -28,6 +28,9 @@ export default function IntakeScreen({
     brand: '',
     notes: '',
     consignmentTerm: '',
+    itemType: '',
+    department: '',
+    ageGroup: '',
   };
 
   const emptyShopifyForm = {
@@ -207,6 +210,7 @@ export default function IntakeScreen({
                 onSave={() => onSaveBatch([form])}
                 saveDisabled={!canSave}
                 saveLabel="Save manual item"
+                suggestDetails
               />
 
               {/*

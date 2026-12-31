@@ -6,7 +6,7 @@
 // and adding or removing a category in Settings updates the menu.
 
 import { categoryHandle } from './category-collections.server.js';
-import { AGE_GROUPS, ITEM_TYPES, guessKind, kindOf } from './lib/recordDetails.js';
+import { AGE_GROUPS, ITEM_TYPES, WITH_AGE, WITH_FOR, guessKind, kindOf } from './lib/recordDetails.js';
 
 const TYPE = 'jci_menu';
 const HANDLE = 'main';
@@ -155,8 +155,6 @@ function shopByGroup(base) {
   };
 }
 
-const WITH_AGE = ['clothing', 'shoes', 'collectibles', 'accessories'];
-const WITH_FOR = ['clothing', 'shoes', 'accessories'];
 const WITH_SPORT = ['memorabilia', 'cards'];
 const WITH_SIGNED = ['memorabilia', 'cards', 'collectibles'];
 const SPORTS = ['Hockey', 'Baseball', 'Football', 'Basketball', 'Soccer'];

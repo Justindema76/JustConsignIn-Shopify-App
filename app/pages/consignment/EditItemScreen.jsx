@@ -80,6 +80,12 @@ export default function EditItemScreen({
     brand: item.brand || '',
     notes: item.notes || '',
     consignmentTerm: item.consignmentTerm || '',
+    itemType: item.specifics?.itemType || '',
+    department: item.specifics?.department || '',
+    ageGroup: item.specifics?.ageGroup || '',
+    // The kind the store gave this item's category.
+    detailKind: item.specifics?.kind || '',
+    detailCategory: item.category || '',
   });
   const [shopifyForm, setShopifyForm] = useState({
     photo: item.shopifyPhoto || item.photo || null,

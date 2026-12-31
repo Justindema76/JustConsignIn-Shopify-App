@@ -199,6 +199,67 @@ export const ITEM_TYPES = {
   home: ['Cookware', 'Small appliances', 'Coffee and espresso', 'Dinnerware and glassware', 'Lighting', 'Home decor', 'Furniture', 'Bedding and linens', 'Other home'],
   other: ['Hats', 'Bags and backpacks', 'Jewellery', 'Watches', 'Sunglasses', 'Belts', 'Scarves and gloves', 'Toys and figures', 'Games', 'Single card', 'Lot or set', 'Sealed box or pack', 'Vintage', 'Home', 'Home decor', 'Kitchen', 'Music', 'Books', 'Kids gear', 'Outdoor', 'Other'],
 };
+
+// Which of these the store menu lists under a kind of category.
+export const WITH_AGE = ['clothing', 'shoes', 'collectibles', 'accessories'];
+export const WITH_FOR = ['clothing', 'shoes', 'accessories'];
+
+// The choices for Type, Age and For that put something in the right part of
+// the store menu. An empty list means it isn't asked for that kind.
+export function storeDetailOptions(kind) {
+  return {
+    itemType: kind && kind !== 'other' ? ITEM_TYPES[kind] || [] : [],
+    ageGroup: WITH_AGE.includes(kind) ? AGE_GROUPS : [],
+    department: WITH_FOR.includes(kind) ? DEPARTMENTS : [],
+  };
+}
+
+// Everyday words that don't appear in the name of the type they belong to.
+const TYPE_WORDS = {
+  tee: 'tshirt', sweater: 'sweatshirt', pullover: 'sweatshirt', parka: 'jacket', blazer: 'jacket', windbreaker: 'jacket',
+  trouser: 'pant', chino: 'pant', legging: 'activewear', pyjama: 'sleepwear', pajama: 'sleepwear', swimsuit: 'swimwear', bikini: 'swimwear', blouse: 'top',
+  runner: 'sneaker', running: 'sneaker', trainer: 'sneaker', flipflop: 'slide', loafer: 'dress', heel: 'dress',
+  puck: 'puck', stick: 'stick', bat: 'bat', ball: 'ball', toque: 'hat', scarf: 'scarve', cap: 'hat', beanie: 'hat', purse: 'bag', handbag: 'bag', wallet: 'bag',
+  ring: 'jewellery', necklace: 'jewellery', bracelet: 'jewellery', earring: 'jewellery', jewelry: 'jewellery',
+  cookbook: 'cookbook', novel: 'fiction', manga: 'comic', figurine: 'figure', doll: 'toy', vase: 'pottery', photo: 'photo', lamp: 'lighting', sofa: 'furniture', chair: 'furniture', table: 'furniture',
+};
+const NOT_TYPE_WORDS = ['and', 'the', 'for', 'other', 'with', 'set', 'lot', 'box', 'pack', 'home', 'water', 'team', 'gear', 'small', 'book', 'shoe'];
+const wordsOf = (value) => String(value || '')
+  .toLowerCase()
+  .replace(/t-shirt/g, 'tshirt').replace(/non-fiction/g, 'nonfiction').replace(/flip-flop/g, 'flipflop')
+  .split(/[^a-z]+/)
+  .map((word) => (/(ss|us)$/.test(word) ? word : word.replace(/(sh|ch|ss|x)es$|s$/, '$1')))
+  .filter((word) => word.length > 2 && !NOT_TYPE_WORDS.includes(word));
+
+// The type a product most likely is, from its type or its name. The last
+// word that fits wins: a "sweater dress" is a dress. '' if none fits.
+export function itemTypeFor(kind, hints = []) {
+  const options = storeDetailOptions(kind).itemType
+    .filter((option) => !option.startsWith('Other '))
+    .map((option) => ({ option, words: wordsOf(option) }));
+  for (const hint of hints) {
+    const same = options.find(({ option }) => option.toLowerCase() === String(hint || '').trim().toLowerCase());
+    if (same) return same.option;
+    for (const word of wordsOf(hint).reverse()) {
+      const match = options.find(({ words }) => words.includes(word)) || options.find(({ words }) => words.includes(TYPE_WORDS[word]));
+      if (match) return match.option;
+    }
+  }
+  return '';
+}
+
+// Who a product is for, only when its name says so.
+export function departmentFor(hints = []) {
+  const text = hints.join(' ').toLowerCase();
+  if (/\bunisex\b/.test(text)) return 'Unisex';
+  const women = /\b(women|womens|ladies)\b/.test(text.replace(/['’]s\b/g, ''));
+  const men = /\b(men|mens)\b/.test(text.replace(/['’]s\b/g, ''));
+  if (women && men) return 'Unisex';
+  if (women) return 'Women';
+  if (men) return 'Men';
+  return /\b(kids?|boys?|girls?|youth|toddlers?|baby)\b/.test(text) ? 'Kids' : '';
+}
+
 const AUTHENTICATORS = ['PSA/DNA', 'JSA', 'Beckett (BAS)', 'Fanatics', 'Upper Deck Authenticated', 'Steiner Sports', 'Other', 'Not authenticated'];
 const GRADERS = ['PSA', 'BGS (Beckett)', 'SGC', 'CGC', 'Other'];
 const SIGNED = { key: 'signed', is: ['Yes'] };

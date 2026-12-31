@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import GrowingTextarea from './GrowingTextarea';
 import { storeCategoryFor } from '../../lib/recordDetails';
+import StoreDetailFields from './StoreDetailFields';
 import { uploadImage } from './productMedia.client';
 import {
   Check,
@@ -1281,9 +1282,19 @@ export default function ShopifyProductPanel({
               </div>
             )}
 
+            {direct && storeCategories.length > 0 && (
+              <StoreDetailFields
+                kind={storeCategories.find(({ name }) => name === shopifyForm.category)?.kind || ''}
+                hints={[shopifyForm.productType, shopifyForm.shopifyTitle]}
+                values={shopifyForm}
+                onChange={(patch) => setShopifyForm((current) => ({ ...current, ...patch }))}
+                labelClass="consignment-shopify-product-field-label"
+              />
+            )}
+
             <div className="consignment-form-field">
               <label className="consignment-shopify-product-field-label">
-                Type
+                Product type
               </label>
               <input
                 className="consignment-input"
@@ -1291,7 +1302,6 @@ export default function ShopifyProductPanel({
                 onChange={(event) =>
                   setValue('productType', event.target.value)
                 }
-                placeholder="Product type"
               />
             </div>
 

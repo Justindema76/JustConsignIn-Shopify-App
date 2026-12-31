@@ -33,6 +33,9 @@ const EMPTY_PRODUCT = {
   publishMeta: false,
   takeOffers: false,
   category: '',
+  itemType: '',
+  department: '',
+  ageGroup: '',
 };
 
 const fromAnswer = (answer) => ({

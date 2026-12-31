@@ -160,6 +160,9 @@ export function createConsignmentItems(consignorId, items) {
     brand: item.brand,
     notes: item.notes,
     consignmentTerm: item.consignmentTerm,
+    itemType: item.itemType,
+    department: item.department,
+    ageGroup: item.ageGroup,
   }));
   return request('POST', { operation: 'createItems', consignorId, items: manualItems });
 }
@@ -179,6 +182,9 @@ export function updateConsignmentItem(itemId, item) {
       brand: item.brand,
       notes: item.notes,
       consignmentTerm: item.consignmentTerm,
+      itemType: item.itemType,
+      department: item.department,
+      ageGroup: item.ageGroup,
     },
   });
 }

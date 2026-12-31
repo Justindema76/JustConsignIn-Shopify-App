@@ -775,6 +775,19 @@ function importedSpecifics(row, category, sellerProgram) {
   return any ? specifics : null;
 }
 
+// Type, Age and For picked on a form, added to the item's other details.
+// Undefined when the form didn't send them, so nothing is changed.
+function pickedSpecifics(input, category, sellerProgram, existing = null) {
+  const keys = ['itemType', 'ageGroup', 'department'];
+  if (!keys.some((key) => input?.[key] !== undefined)) return undefined;
+  const sent = Object.fromEntries(keys.map((key) => [key, input[key]]));
+  const picked = importedSpecifics(sent, category, sellerProgram);
+  const others = Object.fromEntries(Object.entries(existing || {}).filter(([key]) => key !== 'kind' && !keys.includes(key)));
+  if (!picked && !Object.keys(others).length) return null;
+  const named = (sellerProgram?.categories || []).find((entry) => entry.name.toLowerCase() === String(category || '').toLowerCase());
+  return { ...others, ...(picked || { kind: named?.kind || guessKind(category) }) };
+}
+
 const TAGS_ADD = `#graphql
   mutation ImportTagsAdd($id: ID!, $tags: [String!]!) { tagsAdd(id: $id, tags: $tags) { userErrors { message } } }
 `;
@@ -2298,6 +2311,7 @@ async function act(request, admin, session) {
         const dateReceived = input.dateReceived || today();
         const consignmentTerm = input.consignmentTerm || '';
         const expiryDate = calculateExpiryDate(dateReceived, consignmentTerm);
+        const specifics = pickedSpecifics(input, input.category, current.sellerProgram);
         let saved = await upsert(admin, 'consignment_item', itemNumber, [
           field('item_number', itemNumber),
           field('consignor', consignor.id),
@@ -2314,7 +2328,7 @@ async function act(request, admin, session) {
           field('commission_pct', consignor.commissionPct),
           field('status', 'Draft'),
           field('brand', input.brand),
-          field('notes', itemDetails({ ...input, type: '', locationId: consignor.locationId })),
+          field('notes', itemDetails({ ...input, type: '', locationId: consignor.locationId, specifics: specifics || undefined })),
         ]);
         savedItems.push(mapItem(saved));
       }
@@ -2358,11 +2372,13 @@ async function act(request, admin, session) {
         handle = renamed.metaobjectUpdate.metaobject.handle;
       }
 
+      const specifics = pickedSpecifics(input, input.category, current.sellerProgram, existing.specifics);
       const saved = await upsert(
         admin,
         'consignment_item',
         handle,
         itemFields(existing, {
+          ...(specifics === undefined ? {} : { specifics }),
           itemNumber: requestedNumber,
           ...(renumbering ? { sku: requestedNumber } : {}),
           dateReceived: input.dateReceived || existing.dateReceived || today(),
@@ -2487,7 +2503,12 @@ async function act(request, admin, session) {
         takeOffers: productInput.takeOffers === true,
         // Tags the product, which puts it in that part of the store menu.
         category: (current.sellerProgram?.categories || []).some((entry) => entry.name === productInput.category) ? productInput.category : '',
+        specifics: null,
       };
+      // Type, Age and For put it under those in the store menu.
+      if (productSource.category) {
+        productSource.specifics = pickedSpecifics(productInput, productSource.category, current.sellerProgram) || null;
+      }
       const product = await syncPosProduct(
         admin,
         productSource,

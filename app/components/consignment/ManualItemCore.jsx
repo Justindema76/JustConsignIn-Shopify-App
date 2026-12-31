@@ -2,7 +2,8 @@
 import { Check } from 'lucide-react';
 import ShopifyProductPanel from './ShopifyProductPanel';
 import { CATEGORIES, CONDITIONS } from '../../lib/itemFields';
-import { SELL_CATEGORIES } from '../../lib/recordDetails';
+import { SELL_CATEGORIES, guessKind } from '../../lib/recordDetails';
+import StoreDetailFields from './StoreDetailFields';
 
 export function ManualItemCore({
   form,
@@ -12,6 +13,8 @@ export function ManualItemCore({
   saveDisabled = false,
   helperText = 'Saves only the consignment metaobject record. No Shopify product is created.',
   showItemNumber = false,
+  // Fill in Type and For from the description (new items).
+  suggestDetails = false,
 }) {
   const set = (key) => (event) => {
     setForm((current) => ({
@@ -99,6 +102,13 @@ export function ManualItemCore({
             ))}
           </select>
         </div>
+
+        <StoreDetailFields
+          kind={form.detailKind && form.category === form.detailCategory ? form.detailKind : guessKind(form.category)}
+          hints={suggestDetails ? [form.type, form.description] : null}
+          values={form}
+          onChange={(patch) => setForm((current) => ({ ...current, ...patch }))}
+        />
 
         <div className="consignment-form-field">
           <label className="consignment-label">Brand</label>
