@@ -7,6 +7,10 @@ const categories = SELL_CATEGORIES.map((name) => ({ name, kind: guessKind(name) 
 test('a product is matched to the store category it belongs in', () => {
   const pick = (...hints) => storeCategoryFor(categories, hints);
   assert.equal(pick('Jackets'), 'Clothing');
+  assert.equal(pick('Shorts'), 'Clothing');
+  assert.equal(pick('Hats'), 'Accessories');
+  assert.equal(pick('Cookware'), 'Home & Kitchen');
+  assert.equal(pick('Other', 'Sandals'), 'Shoes');
   assert.equal(pick('Books'), 'Books');
   assert.equal(pick('', 'Print Books'), 'Books');
   assert.equal(pick('Other', 'Sneakers'), 'Shoes');

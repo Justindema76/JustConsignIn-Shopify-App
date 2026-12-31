@@ -174,6 +174,11 @@ export function storeCategoryFor(categories = [], hints = []) {
     const alike = kind !== 'other' && categories.find((entry) => entry.kind === kind);
     if (alike) return alike.name;
   }
+  // "Shorts" or "Hats" name a type rather than a category.
+  for (const hint of hints) {
+    const holds = categories.find((entry) => itemTypeFor(entry.kind, [hint]));
+    if (holds) return holds.name;
+  }
   return '';
 }
 
