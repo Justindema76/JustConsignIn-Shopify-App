@@ -25,7 +25,7 @@
 
 /* These boxes never scroll themselves (the page does), and as scroll boxes
    they stopped the menu and the Save bar from staying in view. */
-.settings-body,
+.consignment-body.settings-body,
 .settings-panel .consignment-body { overflow: visible; }
 
 /* Under the page heading, which stays in view on computers only. */
