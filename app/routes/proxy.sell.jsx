@@ -5,6 +5,7 @@
 // returned as Liquid so it shows inside the store's own theme, header and
 // footer. Its data and actions go through this same address.
 
+import { onStoreTime } from '../store-day.server';
 import { authenticate } from '../shopify.server';
 import {
   SellerError,
@@ -54,7 +55,7 @@ export async function loader({ request }) {
       const item = await getEditItem(admin, customerId, url.searchParams.get('edit'));
       return Response.json({ item }, { headers: NO_STORE });
     }
-    const state = await getSellerState(admin, customerId);
+    const state = await onStoreTime(admin, session?.shop, () => getSellerState(admin, customerId));
     if (state.seller?.status === 'approved') {
       state.offers = await sellerOffers(admin, customerId, session?.shop).catch((error) => {
         console.warn('Could not load offers', error?.message);
@@ -102,11 +103,11 @@ export async function action({ request }) {
 
     const body = await request.json().catch(() => ({}));
     if (body.operation === 'apply') {
-      await applyToSell(admin, customerId, body);
+      await onStoreTime(admin, session?.shop, () => applyToSell(admin, customerId, body));
       return Response.json({ ok: true, message: 'Thanks! The store will review your application.' }, { headers: NO_STORE });
     }
     if (body.operation === 'ship') {
-      await shipItem(admin, customerId, body);
+      await onStoreTime(admin, session?.shop, () => shipItem(admin, customerId, body));
       return Response.json({ ok: true, message: 'Marked as shipped. The buyer was emailed the tracking.' }, { headers: NO_STORE });
     }
     if (body.operation === 'offer-accept' || body.operation === 'offer-decline') {

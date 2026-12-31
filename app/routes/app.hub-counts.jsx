@@ -1,5 +1,6 @@
 // How many things are waiting on each "Needs you" page, for the Dashboard
 // buttons. Loaded after the Dashboard shows, so it never slows it down.
+import { onStoreTime } from '../store-day.server';
 import { authenticate } from '../shopify.server';
 import { pageLock } from '../plan-gate.server';
 import { getSellerOrders } from '../seller-portal.server';
@@ -19,7 +20,7 @@ export const loader = async ({ request }) => {
   const { admin, session } = await authenticate.admin(request);
   if (await pageLock(admin, session.shop, 'sellerOrders')) return { counts: {} };
   const [sellerOrders, offers, questions] = await Promise.all([
-    count(async () => (await getSellerOrders(admin)).rows.filter((row) => row.status === 'to_ship' || row.status === 'late').length),
+    count(async () => (await onStoreTime(admin, session.shop, () => getSellerOrders(admin))).rows.filter((row) => row.status === 'to_ship' || row.status === 'late').length),
     count(async () => (await allOffers(admin, session.shop)).offers.filter((offer) => offer.status === 'pending').length),
     count(async () => (await allQuestions(admin, session.shop)).filter((question) => question.status !== 'answered').length),
   ]);

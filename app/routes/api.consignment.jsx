@@ -1,4 +1,5 @@
 import { newInvite } from '../consignor-portal.server';
+import { onStoreTime, storeToday as today } from '../store-day.server';
 import { checkedPayments, isEmail, unpaidSales } from '../payouts.server';
 import { clearPayment, lockedItemIds, openPayments, paypalStatus, refreshPayouts, sendPayouts } from '../paypal.server';
 import { authenticate } from '../shopify.server';
@@ -625,10 +626,6 @@ function field(key, value) {
 
 function cleanFields(fields) {
   return fields.filter(Boolean);
-}
-
-function today() {
-  return new Date().toISOString().slice(0, 10);
 }
 
 function calculateExpiryDate(receivedDate, term) {
@@ -1400,7 +1397,10 @@ async function payListReply(admin, current) {
 
 export async function loader({ request }) {
   const { admin, session } = await authenticate.admin(request);
+  return onStoreTime(admin, session.shop, () => load(request, admin, session));
+}
 
+async function load(request, admin, session) {
   try {
     const setup = await ensureMetaobjectsInstalled(admin);
     if (!setup.ok) {
@@ -1513,7 +1513,10 @@ export async function loader({ request }) {
 
 export async function action({ request }) {
   const { admin, session } = await authenticate.admin(request);
+  return onStoreTime(admin, session.shop, () => act(request, admin, session));
+}
 
+async function act(request, admin, session) {
   try {
     const setup = await ensureMetaobjectsInstalled(admin);
     if (!setup.ok) {

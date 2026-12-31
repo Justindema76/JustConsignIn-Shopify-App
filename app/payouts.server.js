@@ -1,7 +1,7 @@
 // Works out who can be paid: reads each unpaid sale's order in Shopify for
 // refunds, returns and delivery, then applies the rules in lib/payoutRules.js.
 
-import { dateIn } from './consignor-portal.server.js';
+import { dateIn } from './store-day.server.js';
 import { itemEarnings } from './lib/earnings.js';
 import { isSold } from './lib/consignmentHelpers.js';
 import { isOnlineSeller } from './lib/onlineSeller.js';

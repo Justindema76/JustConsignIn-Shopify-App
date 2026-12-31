@@ -1,3 +1,5 @@
+import { storeToday } from './store-day.server.js';
+
 // Seller orders: when a seller's item sells, the seller ships it.
 //
 // The buyer's order is read from Shopify when it is needed (it is not copied
@@ -120,7 +122,7 @@ function cleanAddress(address) {
 
 // Where this one item stands, from its order.
 // status: to_ship | late | shipped | cancelled | unknown
-export function itemShipping(item, order, { shipWithinDays = 3, today = new Date().toISOString().slice(0, 10), addressAllowed = true } = {}) {
+export function itemShipping(item, order, { shipWithinDays = 3, today = storeToday(), addressAllowed = true } = {}) {
   const sku = item.itemNumber;
   const shipBy = shipByDate(item.dateSold, shipWithinDays);
   const saved = item.details?.shipment || null;
@@ -236,7 +238,7 @@ export async function fulfillItem(admin, item, order, tracking) {
     carrier: info.company || tracking.carrier,
     tracking: info.number || tracking.tracking,
     trackingUrl: info.url || '',
-    shippedAt: new Date().toISOString().slice(0, 10),
+    shippedAt: storeToday(),
     fulfillmentId: data.fulfillmentCreate?.fulfillment?.id || '',
   };
 }
@@ -448,12 +450,12 @@ export async function buyLabel(admin, item, order, seller) {
       return {
         labelId: label?.id || '',
         labelUrl: labelDocUrl(label),
-        labelBoughtAt: new Date().toISOString().slice(0, 10),
+        labelBoughtAt: storeToday(),
         labelCost: 0,
         carrier: info.company || '',
         tracking: info.number || '',
         trackingUrl: info.url || '',
-        shippedAt: new Date().toISOString().slice(0, 10),
+        shippedAt: storeToday(),
       };
     }
   }

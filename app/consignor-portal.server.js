@@ -9,6 +9,7 @@
 // The login is saved as portalCustomerId, not customerId: customerId means an
 // online seller everywhere else in the app.
 
+import { dateIn } from './store-day.server.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { parseSellerProgram } from './seller-program.server.js';
 import { itemEarnings } from './lib/earnings.js';
@@ -161,16 +162,6 @@ export function stageOf(item) {
 function daysLeft(expiryDate, today) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(expiryDate || '')) return null;
   return Math.round((Date.parse(`${expiryDate}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / DAY);
-}
-
-export function dateIn(timeZone, now = new Date()) {
-  try {
-    return new Intl.DateTimeFormat('en-CA', {
-      timeZone: timeZone || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit',
-    }).format(now);
-  } catch {
-    return now.toISOString().slice(0, 10);
-  }
 }
 
 const cents = (value) => Math.round(value * 100) / 100;

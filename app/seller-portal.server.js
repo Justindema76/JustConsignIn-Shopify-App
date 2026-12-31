@@ -7,6 +7,7 @@
 // Everything a seller does is checked here against the signed-in customer:
 // a seller only ever sees and changes their own record and items.
 
+import { storeToday } from './store-day.server.js';
 import { cleanShopHandle, ensureSellerStore, sellerStoreHandle, sellerStorePath, shopHandleProblem } from './seller-store.server.js';
 import { setSellerProductFields } from './seller-metafields.server.js';
 import { setItemOffersField } from './item-metafields.server.js';
@@ -142,9 +143,6 @@ function references(node) {
   );
 }
 
-function today() {
-  return new Date().toISOString().slice(0, 10);
-}
 
 function text(value, max = 200) {
   return String(value ?? '').trim().slice(0, max);
@@ -628,7 +626,7 @@ export async function applyToSell(admin, customerId, input) {
     field('last_name', lastName),
     field('phone', phone),
     field('email', email),
-    field('date_joined', today()),
+    field('date_joined', storeToday()),
     field('commission_pct', portal.program.sellerShare),
     field('notes', consignorDetails({
       address,

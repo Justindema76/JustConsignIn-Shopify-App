@@ -1,3 +1,4 @@
+import { onStoreTime } from '../store-day.server';
 import { useState } from 'react';
 import { useFetcher, useLoaderData, useNavigate } from 'react-router';
 import { authenticate } from '../shopify.server';
@@ -20,7 +21,7 @@ export const loader = async ({ request }) => {
   const locked = await pageLock(admin, session.shop, 'sellerOrders');
   if (locked) return { locked };
   await ensureOrderWebhook(admin, session.shop);
-  const data = await getSellerOrders(admin);
+  const data = await onStoreTime(admin, session.shop, () => getSellerOrders(admin));
   return { ...data, shop: session.shop };
 };
 
@@ -34,7 +35,7 @@ export const action = async ({ request }) => {
   const handle = String(form.get('handle') || '');
   try {
     if (intent === 'buyLabel') {
-      await buySellerLabel(admin, handle);
+      await onStoreTime(admin, session.shop, () => buySellerLabel(admin, handle));
       return { ok: true, handle, message: 'Label bought. The seller can print it from their page.' };
     }
     if (intent === 'labelCost') {
