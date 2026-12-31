@@ -1,3 +1,4 @@
+import { askShopify } from './all-records.server.js';
 import { storeToday } from './store-day.server.js';
 
 // Seller orders: when a seller's item sells, the seller ships it.
@@ -63,17 +64,12 @@ function isAccessError(error) {
   return /access denied|not approved|protected customer|shippingAddress/i.test(String(error?.message || error));
 }
 
-async function run(admin, query, variables) {
-  const response = await admin.graphql(query, { variables });
-  const payload = await response.json();
-  if (payload.errors?.length) {
-    const message = Array.isArray(payload.errors)
-      ? payload.errors.map((error) => error.message).join(', ')
-      : String(payload.errors.message || payload.errors);
-    throw new Error(message);
-  }
-  return payload.data;
-}
+const run = askShopify;
+
+// Shopify limits how much one request may ask for.
+const LOOKUP_SIZE = 15;
+const inBatches = (ids) => Array.from({ length: Math.ceil(ids.length / LOOKUP_SIZE) }, (_, index) =>
+  ids.slice(index * LOOKUP_SIZE, (index + 1) * LOOKUP_SIZE));
 
 // Orders by id. Tries with the buyer's address first; if the app is not
 // allowed to read addresses, loads the rest without it.
@@ -82,19 +78,25 @@ export async function loadOrders(admin, orderIds) {
   const orders = new Map();
   if (!ids.length) return { orders, addressAllowed: true };
   let addressAllowed = true;
-  let data;
-  try {
-    data = await run(admin, ordersQuery(true), { ids });
-  } catch (error) {
-    if (!isAccessError(error)) throw error;
-    addressAllowed = false;
-    data = await run(admin, ordersQuery(false), { ids }).catch((second) => {
-      console.error('Could not read seller orders', second);
-      return { nodes: [] };
-    });
-  }
-  for (const node of data?.nodes || []) {
-    if (node?.id) orders.set(node.id, node);
+  for (const batch of inBatches(ids)) {
+    let data = null;
+    if (addressAllowed) {
+      try {
+        data = await run(admin, ordersQuery(true), { ids: batch });
+      } catch (error) {
+        if (!isAccessError(error)) throw error;
+        addressAllowed = false;
+      }
+    }
+    if (!addressAllowed) {
+      data = await run(admin, ordersQuery(false), { ids: batch }).catch((second) => {
+        console.error('Could not read seller orders', second);
+        return { nodes: [] };
+      });
+    }
+    for (const node of data?.nodes || []) {
+      if (node?.id) orders.set(node.id, node);
+    }
   }
   return { orders, addressAllowed };
 }
@@ -467,14 +469,16 @@ export async function freshLabelLinks(admin, labelIds) {
   const ids = [...new Set(labelIds.filter((id) => /^gid:\/\/shopify\/ShippingLabel\/\d+$/.test(String(id))))];
   const links = new Map();
   if (!ids.length) return links;
-  try {
-    const data = await run(admin, LABEL_DOCS_QUERY, { ids });
-    for (const node of data?.nodes || []) {
-      const url = labelDocUrl(node);
-      if (node?.id && url) links.set(node.id, url);
+  for (const batch of inBatches(ids)) {
+    try {
+      const data = await run(admin, LABEL_DOCS_QUERY, { ids: batch });
+      for (const node of data?.nodes || []) {
+        const url = labelDocUrl(node);
+        if (node?.id && url) links.set(node.id, url);
+      }
+    } catch (error) {
+      console.error('Could not load label links', error);
     }
-  } catch (error) {
-    console.error('Could not load label links', error);
   }
   return links;
 }

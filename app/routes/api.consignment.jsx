@@ -2,6 +2,7 @@ import { newInvite } from '../consignor-portal.server';
 import { onStoreTime, storeToday as today } from '../store-day.server';
 import { checkedPayments, isEmail, unpaidSales } from '../payouts.server';
 import { clearPayment, lockedItemIds, openPayments, paypalStatus, refreshPayouts, sendPayouts } from '../paypal.server';
+import { askShopify, consignorRecordIds, everyRecord } from '../all-records.server';
 import { authenticate } from '../shopify.server';
 import { ensureMetaobjectsInstalled } from '../metaobjects.server';
 import { getActivePlan, itemLimit, planAllows, requireTier2 } from '../billing.server';
@@ -57,6 +58,73 @@ const STOCK_LOCATIONS_QUERY = `#graphql
   }
 `;
 
+const ITEM_FIELDS = `
+  id
+  handle
+  fields {
+    key
+    jsonValue
+    reference {
+      ... on MediaImage {
+        id
+        image { url }
+      }
+      ... on GenericFile {
+        id
+        url
+      }
+      ... on Product {
+        id
+        title
+        status
+        handle
+        descriptionHtml
+        vendor
+        productType
+        tags
+        featuredMedia {
+          ... on MediaImage {
+            id
+            image { url }
+          }
+        }
+        media(first: 20) {
+          nodes {
+            ... on MediaImage {
+              id
+              alt
+              image { url }
+            }
+          }
+        }
+        collections(first: 20) {
+          nodes {
+            id
+            title
+            handle
+          }
+        }
+        seo {
+          title
+          description
+        }
+        category {
+          id
+          fullName
+        }
+        variants(first: 1) {
+          nodes {
+            price
+            sku
+            inventoryItem { measurement { weight { value unit } } }
+          }
+        }
+      }
+    }
+  }
+`;
+
+// Page one of everything; the two below fetch the rest for bigger stores.
 const DATA_QUERY = `#graphql
   query ConsignmentData {
     shop {
@@ -82,73 +150,29 @@ const DATA_QUERY = `#graphql
         handle
         fields { key jsonValue }
       }
+      pageInfo { hasNextPage endCursor }
     }
     items: metaobjects(type: "consignment_item", first: 250) {
-      nodes {
-        id
-        handle
-        fields {
-          key
-          jsonValue
-          reference {
-            ... on MediaImage {
-              id
-              image { url }
-            }
-            ... on GenericFile {
-              id
-              url
-            }
-            ... on Product {
-              id
-              title
-              status
-              handle
-              descriptionHtml
-              vendor
-              productType
-              tags
-              featuredMedia {
-                ... on MediaImage {
-                  id
-                  image { url }
-                }
-              }
-              media(first: 20) {
-                nodes {
-                  ... on MediaImage {
-                    id
-                    alt
-                    image { url }
-                  }
-                }
-              }
-              collections(first: 20) {
-                nodes {
-                  id
-                  title
-                  handle
-                }
-              }
-              seo {
-                title
-                description
-              }
-              category {
-                id
-                fullName
-              }
-              variants(first: 1) {
-                nodes {
-                  price
-                  sku
-                  inventoryItem { measurement { weight { value unit } } }
-                }
-              }
-            }
-          }
-        }
-      }
+      nodes { ${ITEM_FIELDS} }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+`;
+
+const MORE_CONSIGNORS_QUERY = `#graphql
+  query MoreConsignors($after: String) {
+    metaobjects(type: "consignor", first: 250, after: $after) {
+      nodes { id handle fields { key jsonValue } }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+`;
+
+const MORE_ITEMS_QUERY = `#graphql
+  query MoreConsignmentItems($after: String) {
+    metaobjects(type: "consignment_item", first: 250, after: $after) {
+      nodes { ${ITEM_FIELDS} }
+      pageInfo { hasNextPage endCursor }
     }
   }
 `;
@@ -653,14 +677,7 @@ function assertNoErrors(payload, operation) {
   }
 }
 
-async function adminGraphql(admin, query, variables = {}) {
-  const response = await admin.graphql(query, { variables });
-  const payload = await response.json();
-  if (payload.errors?.length) {
-    throw new Error(payload.errors.map((error) => error.message).join(', '));
-  }
-  return payload.data;
-}
+const adminGraphql = askShopify;
 
 async function recordProductPayoutAudit(admin, {
   item,
@@ -1164,22 +1181,22 @@ async function syncPosProduct(admin, item, consignor, merchantName, { consignmen
 }
 
 async function loadData(admin) {
-  const response = await admin.graphql(DATA_QUERY);
-  const payload = await response.json();
-  if (payload.errors?.length) {
-    throw new Error(payload.errors.map((error) => error.message).join(', '));
-  }
+  const data = await adminGraphql(admin, DATA_QUERY);
+  const [consignorNodes, itemNodes] = await Promise.all([
+    everyRecord(admin, MORE_CONSIGNORS_QUERY, { first: data.consignors }),
+    everyRecord(admin, MORE_ITEMS_QUERY, { first: data.items }),
+  ]);
 
-  const { shop } = payload.data;
-  const locations = consignmentLocations(payload.data.locations?.nodes);
+  const { shop } = data;
+  const locations = consignmentLocations(data.locations?.nodes);
   const { enabledIds } = resolveEnabledIds(locations, shop.locationsSetting?.value);
   const defaultLocationId = singleLocationId(enabledIds);
   // Consignors saved before a location was picked belong to the store's
   // only location, when it has just one.
-  const consignors = payload.data.consignors.nodes
+  const consignors = consignorNodes
     .map(mapConsignor)
     .map((entry) => ({ ...entry, locationId: entry.locationId || defaultLocationId }));
-  const items = await withSellerPhotos(admin, payload.data.items.nodes.map(mapItem));
+  const items = await withSellerPhotos(admin, itemNodes.map(mapItem));
 
   return {
     shop: {
@@ -1308,28 +1325,18 @@ function withDefaultLocation(input, current) {
 }
 
 async function upsert(admin, type, handle, fields) {
-  const response = await admin.graphql(UPSERT_MUTATION, {
-    variables: {
-      handle: { type, handle },
-      metaobject: { fields: cleanFields(fields) },
-    },
+  const data = await adminGraphql(admin, UPSERT_MUTATION, {
+    handle: { type, handle },
+    metaobject: { fields: cleanFields(fields) },
   });
-  const payload = await response.json();
-  if (payload.errors?.length) {
-    throw new Error(payload.errors.map((error) => error.message).join(', '));
-  }
-  assertNoErrors(payload.data.metaobjectUpsert, 'Could not save Shopify data');
-  return payload.data.metaobjectUpsert.metaobject;
+  assertNoErrors(data.metaobjectUpsert, 'Could not save Shopify data');
+  return data.metaobjectUpsert.metaobject;
 }
 
 async function remove(admin, id) {
-  const response = await admin.graphql(DELETE_MUTATION, { variables: { id } });
-  const payload = await response.json();
-  if (payload.errors?.length) {
-    throw new Error(payload.errors.map((error) => error.message).join(', '));
-  }
-  assertNoErrors(payload.data.metaobjectDelete, 'Could not delete Shopify data');
-  return payload.data.metaobjectDelete.deletedId;
+  const data = await adminGraphql(admin, DELETE_MUTATION, { id });
+  assertNoErrors(data.metaobjectDelete, 'Could not delete Shopify data');
+  return data.metaobjectDelete.deletedId;
 }
 
 // Marks sales paid, on the item and on its Shopify product.
@@ -2056,10 +2063,7 @@ async function act(request, admin, session) {
       }
       if (body.withItems) {
         for (const type of ['jci_offer', 'jci_question']) {
-          const found = await adminGraphql(admin, `query Linked($type: String!) { metaobjects(type: $type, first: 250) { nodes { id field(key: "consignor") { value } } } }`, { type });
-          for (const node of found.metaobjects?.nodes || []) {
-            if (node.field?.value === consignor.id) await remove(admin, node.id);
-          }
+          for (const id of await consignorRecordIds(admin, type, consignor.id)) await remove(admin, id);
         }
       }
       await remove(admin, consignor.id);

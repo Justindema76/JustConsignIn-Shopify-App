@@ -1,6 +1,7 @@
 // Works out who can be paid: reads each unpaid sale's order in Shopify for
 // refunds, returns and delivery, then applies the rules in lib/payoutRules.js.
 
+import { askShopify } from './all-records.server.js';
 import { dateIn } from './store-day.server.js';
 import { itemEarnings } from './lib/earnings.js';
 import { isSold } from './lib/consignmentHelpers.js';
@@ -28,12 +29,7 @@ const DELIVERY_QUERY = `#graphql
   }
 `;
 
-async function run(admin, query, variables) {
-  const response = await admin.graphql(query, { variables });
-  const payload = await response.json();
-  if (payload.errors?.length) throw new Error(payload.errors.map((error) => error.message).join(', '));
-  return payload.data;
-}
+const run = askShopify;
 
 async function loadDeliveries(admin, orderIds) {
   const ids = [...new Set(orderIds.filter((id) => /^gid:\/\/shopify\/Order\/\d+$/.test(String(id))))];

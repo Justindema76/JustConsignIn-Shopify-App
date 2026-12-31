@@ -1,7 +1,7 @@
 // Works out what the product page block shows for one product and shopper.
 
 import { hasMarketplace } from './billing.server.js';
-import { findSellerByCustomer, loadSellerPortal } from './seller-portal.server.js';
+import { findSellerByCustomer, loadPortalForViewing } from './seller-portal.server.js';
 import { buttonsFor, getStoreButtons, productKind } from './store-buttons.server.js';
 import { publicQuestions } from './questions.server.js';
 import { customerNumber, getWatchedIds, productGid } from './watchlist.server.js';
@@ -17,7 +17,7 @@ export async function productButtons(admin, { productId, customerId, shop }) {
   if (!id || !(await hasMarketplace(admin, shop))) return OFF;
   const shopper = customerNumber(customerId);
   const [portal, chosen, product, watched, questions] = await Promise.all([
-    loadSellerPortal(admin),
+    loadPortalForViewing(admin, shop),
     getStoreButtons(admin),
     admin.graphql(PRODUCT, { variables: { id } }).then((response) => response.json()).then((payload) => payload.data?.product || null),
     shopper ? getWatchedIds(admin, shopper, shop).catch(() => []) : [],

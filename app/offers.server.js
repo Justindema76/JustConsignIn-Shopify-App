@@ -6,6 +6,7 @@
 // price, holds the item for the buyer, and Shopify emails them a checkout
 // link. Offers are kept in the app's own records (one metaobject each).
 
+import { askShopify, everyRecord } from './all-records.server.js';
 import { loadSellerPortal, findSellerByCustomer } from './seller-portal.server.js';
 import { hasMarketplace } from './billing.server.js';
 import { buttonsFor, getStoreButtons, productKind } from './store-buttons.server.js';
@@ -51,8 +52,9 @@ const CREATE_DEFINITION = `#graphql
   }
 `;
 const LIST_QUERY = `#graphql
-  query Offers { metaobjects(type: "jci_offer", first: 250, sortKey: "updated_at", reverse: true) {
+  query Offers($after: String) { metaobjects(type: "jci_offer", first: 250, after: $after, sortKey: "updated_at", reverse: true) {
     nodes { id handle fields { key value } product: field(key: "product") { reference { ... on Product { title handle featuredMedia { preview { image { url } } } } } } }
+    pageInfo { hasNextPage endCursor }
   } }
 `;
 const UPSERT = `#graphql
@@ -89,12 +91,7 @@ const DRAFT_SEND = `#graphql
   }
 `;
 
-async function graphql(admin, query, variables = {}) {
-  const response = await admin.graphql(query, { variables });
-  const payload = await response.json();
-  if (payload.errors?.length) throw new Error(payload.errors.map((error) => error.message).join(', '));
-  return payload.data;
-}
+const graphql = askShopify;
 
 const ready = new Set();
 async function ensureDefinition(admin, shop) {
@@ -158,8 +155,7 @@ function mapOffer(node) {
 
 async function listOffers(admin, shop) {
   await ensureDefinition(admin, shop);
-  const data = await graphql(admin, LIST_QUERY);
-  return (data.metaobjects?.nodes || []).map(mapOffer);
+  return (await everyRecord(admin, LIST_QUERY)).map(mapOffer);
 }
 
 async function saveOffer(admin, handle, values) {

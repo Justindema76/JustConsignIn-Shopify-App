@@ -7,6 +7,7 @@
 // Everything a seller does is checked here against the signed-in customer:
 // a seller only ever sees and changes their own record and items.
 
+import { askShopify, everyRecord } from './all-records.server.js';
 import { storeToday } from './store-day.server.js';
 import { cleanShopHandle, ensureSellerStore, sellerStoreHandle, sellerStorePath, shopHandleProblem } from './seller-store.server.js';
 import { setSellerProductFields } from './seller-metafields.server.js';
@@ -45,6 +46,20 @@ const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 const CONDITIONS = ['New with tags', 'New without tags', 'Like new', 'Good', 'Fair'];
 const MIN_DESCRIPTION = 30;
 
+const PORTAL_ITEM_FIELDS = `
+  id
+  handle
+  fields {
+    key
+    jsonValue
+    reference {
+      ... on MediaImage { id image { url } }
+      ... on Product { id status handle totalInventory }
+    }
+  }
+`;
+
+// Page one of everything; the two below fetch the rest for bigger stores.
 const PORTAL_QUERY = `#graphql
   query SellerPortal {
     shop {
@@ -56,20 +71,29 @@ const PORTAL_QUERY = `#graphql
     }
     consignors: metaobjects(type: "consignor", first: 250) {
       nodes { id handle fields { key jsonValue } }
+      pageInfo { hasNextPage endCursor }
     }
     items: metaobjects(type: "consignment_item", first: 250) {
-      nodes {
-        id
-        handle
-        fields {
-          key
-          jsonValue
-          reference {
-            ... on MediaImage { id image { url } }
-            ... on Product { id status handle totalInventory }
-          }
-        }
-      }
+      nodes { ${PORTAL_ITEM_FIELDS} }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+`;
+
+const MORE_CONSIGNORS_QUERY = `#graphql
+  query MoreSellerPortalConsignors($after: String) {
+    metaobjects(type: "consignor", first: 250, after: $after) {
+      nodes { id handle fields { key jsonValue } }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+`;
+
+const MORE_ITEMS_QUERY = `#graphql
+  query MoreSellerPortalItems($after: String) {
+    metaobjects(type: "consignment_item", first: 250, after: $after) {
+      nodes { ${PORTAL_ITEM_FIELDS} }
+      pageInfo { hasNextPage endCursor }
     }
   }
 `;
@@ -117,14 +141,7 @@ export class SellerError extends Error {
   }
 }
 
-async function graphql(admin, query, variables = {}) {
-  const response = await admin.graphql(query, { variables });
-  const payload = await response.json();
-  if (payload.errors?.length) {
-    throw new Error(payload.errors.map((error) => error.message).join(', '));
-  }
-  return payload.data;
-}
+const graphql = askShopify;
 
 function assertNoErrors(result, operation) {
   const errors = result?.userErrors || [];
@@ -293,14 +310,19 @@ async function withShipping(admin, items, program, sellers) {
 
 async function loadPortal(admin) {
   const data = await graphql(admin, PORTAL_QUERY);
+  const [consignorNodes, itemNodes] = await Promise.all([
+    everyRecord(admin, MORE_CONSIGNORS_QUERY, { first: data.consignors }),
+    everyRecord(admin, MORE_ITEMS_QUERY, { first: data.items }),
+  ]);
   const program = parseSellerProgram(data.shop.sellerProgramSetting?.value);
   // Sell with us is part of the Marketplace plan.
   if (program.enabled && !(await hasMarketplace(admin, data.shop.myshopifyDomain))) program.enabled = false;
   return {
     shop: data.shop,
     program,
-    consignors: data.consignors.nodes.map(mapConsignor),
-    items: data.items.nodes.map(mapItem),
+    consignors: consignorNodes.map(mapConsignor),
+    items: itemNodes.map(mapItem),
+    severalPages: Boolean(data.consignors.pageInfo?.hasNextPage || data.items.pageInfo?.hasNextPage),
   };
 }
 
@@ -1116,4 +1138,23 @@ export async function withdrawItem(admin, customerId, handle) {
 
 // For offers: the same view of consignors and items the seller page uses.
 export const loadSellerPortal = loadPortal;
+
+// For showing the product page buttons only. Every product page view asks, so
+// a store with several pages of records reuses them for a minute instead of
+// reading them all for each shopper. Offers and questions themselves are
+// always checked against fresh records.
+const VIEW_MS = 60 * 1000;
+const views = new Map(); // shop -> { at, portal }
+
+export function loadPortalForViewing(admin, shop) {
+  const saved = views.get(shop);
+  if (shop && saved && Date.now() - saved.at < VIEW_MS) return saved.portal;
+  const entry = { at: Date.now(), portal: loadPortal(admin) };
+  if (shop) {
+    views.set(shop, entry);
+    const forget = () => { if (views.get(shop) === entry) views.delete(shop); };
+    entry.portal.then((portal) => { if (!portal.severalPages) forget(); }, forget);
+  }
+  return entry.portal;
+}
 export const findSellerByCustomer = findSeller;

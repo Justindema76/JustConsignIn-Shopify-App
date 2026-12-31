@@ -8,6 +8,7 @@
 //    unsold consignment item and records them, in case a webhook was missed
 //    (for example while the server was asleep).
 
+import { askShopify } from './all-records.server.js';
 import { recordSoldItem } from './order-sales.server.js';
 
 const checkedShops = new Set();
@@ -52,12 +53,7 @@ const PAID_ORDERS_QUERY = `#graphql
   }
 `;
 
-async function run(admin, query, variables) {
-  const response = await admin.graphql(query, { variables });
-  const payload = await response.json();
-  if (payload.errors?.length) throw new Error(payload.errors.map((error) => error.message).join(', '));
-  return payload.data;
-}
+const run = askShopify;
 
 export function orderWebhookUri(appUrl = process.env.SHOPIFY_APP_URL) {
   const base = String(appUrl || '').replace(/\/+$/, '');

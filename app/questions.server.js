@@ -9,6 +9,7 @@
 // ones about price or meeting up. The store can hide any public answer.
 // Questions are kept in the app's own records (one metaobject each).
 
+import { askShopify, everyRecord } from './all-records.server.js';
 import { loadSellerPortal, findSellerByCustomer } from './seller-portal.server.js';
 import { hasMarketplace } from './billing.server.js';
 import { buttonsFor, getStoreButtons, productKind } from './store-buttons.server.js';
@@ -54,8 +55,9 @@ const CREATE_DEFINITION = `#graphql
   }
 `;
 const LIST_QUERY = `#graphql
-  query Questions { metaobjects(type: "jci_question", first: 250, sortKey: "updated_at", reverse: true) {
+  query Questions($after: String) { metaobjects(type: "jci_question", first: 250, after: $after, sortKey: "updated_at", reverse: true) {
     nodes { id handle fields { key value } product: field(key: "product") { reference { ... on Product { title handle featuredMedia { preview { image { url } } } } } } }
+    pageInfo { hasNextPage endCursor }
   } }
 `;
 const UPSERT = `#graphql
@@ -70,12 +72,7 @@ const PRODUCT_QUERY = `#graphql
   query QuestionProduct($id: ID!) { product(id: $id) { id title handle status } }
 `;
 
-async function graphql(admin, query, variables = {}) {
-  const response = await admin.graphql(query, { variables });
-  const payload = await response.json();
-  if (payload.errors?.length) throw new Error(payload.errors.map((error) => error.message).join(', '));
-  return payload.data;
-}
+const graphql = askShopify;
 
 const ready = new Set();
 async function ensureDefinition(admin, shop) {
@@ -156,8 +153,7 @@ function mapQuestion(node) {
 
 async function listQuestions(admin, shop) {
   await ensureDefinition(admin, shop);
-  const data = await graphql(admin, LIST_QUERY);
-  return (data.metaobjects?.nodes || []).map(mapQuestion);
+  return (await everyRecord(admin, LIST_QUERY)).map(mapQuestion);
 }
 
 async function saveQuestion(admin, handle, values) {
