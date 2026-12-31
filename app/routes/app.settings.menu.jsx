@@ -5,8 +5,9 @@ import { authenticate } from '../shopify.server';
 import { lockedReply, pageLock } from '../plan-gate.server';
 import PlanLocked from '../components/consignment/PlanLocked';
 import Header from '../components/consignment/Header';
+import { MenuPictureButton, MenuPicturePanel } from '../components/consignment/MenuPicture';
 import { getSellerProgram } from '../seller-program.server';
-import { MenuError, defaultMenu, ensureStoreMenu, saveStoreMenu, syncCategories } from '../store-menu.server';
+import { MenuError, defaultMenu, ensureStoreMenu, keepPictures, loadStoreMenu, saveStoreMenu, syncCategories } from '../store-menu.server';
 import '../styles/consignment-global.css';
 import '../styles/consignment-approvals.css';
 import '../styles/consignment-forms.css';
@@ -55,7 +56,7 @@ export const action = async ({ request }) => {
     const intent = form.get('intent');
     const categories = (await getSellerProgram(admin)).settings.categories || [];
     if (intent === 'reset') {
-      const items = await saveStoreMenu(admin, defaultMenu(categories), session.shop);
+      const items = await saveStoreMenu(admin, keepPictures(defaultMenu(categories), (await loadStoreMenu(admin, session.shop)).items), session.shop);
       return { ok: true, items, message: 'Menu rebuilt from your categories.' };
     }
     let items = JSON.parse(String(form.get('items') || '[]'));
@@ -81,19 +82,23 @@ function move(list, index, by) {
 }
 
 function LinkFields({ link, onChange, onRemove, onUp, onDown, listId }) {
+  const [picking, setPicking] = useState(false);
   return (
     <div style={row}>
+      <MenuPictureButton link={link} open={picking} onClick={() => setPicking(!picking)} />
       <input className="consignment-input" style={{ flex: '1 1 160px' }} aria-label="Link name" value={link.title} onChange={(event) => onChange({ ...link, title: event.target.value })} />
       <input className="consignment-input" style={{ flex: '2 1 240px' }} aria-label="Link goes to" list={listId} value={link.url} onChange={(event) => onChange({ ...link, url: event.target.value })} />
       <button className="consignment-btn secondary" type="button" onClick={onUp} aria-label="Move up">↑</button>
       <button className="consignment-btn secondary" type="button" onClick={onDown} aria-label="Move down">↓</button>
       <button className="consignment-btn secondary" type="button" onClick={onRemove}>Remove</button>
+      {picking && <MenuPicturePanel link={link} onChange={onChange} onClose={() => setPicking(false)} />}
     </div>
   );
 }
 
 function ItemEditor({ item, index, count, onChange, onMove, onRemove, listId }) {
   const [open, setOpen] = useState(!item.title);
+  const [picking, setPicking] = useState(false);
   const groups = item.children || [];
   const setGroups = (next) => onChange({ ...item, children: next });
   const where = !item.inDrawer ? 'Hidden' : groups.length ? 'In the ☰ menu' : "Won't show: add sub-links";
@@ -112,19 +117,21 @@ function ItemEditor({ item, index, count, onChange, onMove, onRemove, listId }) 
       </div>
       {open && (
         <>
-          <div style={row}>
+          <div style={{ ...row, alignItems: 'flex-end' }}>
+            <MenuPictureButton link={item} open={picking} onClick={() => setPicking(!picking)} />
             <label style={{ flex: '1 1 180px' }}>Name
               <input className="consignment-input" value={item.title} onChange={(event) => onChange({ ...item, title: event.target.value })} />
             </label>
             <label style={{ flex: '2 1 260px' }}>Goes to
               <input className="consignment-input" list={listId} value={item.url} onChange={(event) => onChange({ ...item, url: event.target.value })} />
             </label>
+            {picking && <MenuPicturePanel link={item} onChange={onChange} onClose={() => setPicking(false)} />}
           </div>
           <div style={row}>
             <label style={row}><input type="checkbox" checked={item.inDrawer} onChange={(event) => onChange({ ...item, inDrawer: event.target.checked })} /> Show in the ☰ menu (needs sub-links)</label>
           </div>
           {item.collection && (
-            <p className="consignment-approval-meta">Collection: {item.collection}. Its sub-links also make the drop-down under the top-bar link to /collections/{item.collection} on desktop. Hidden on the store while the collection has no items.</p>
+            <p className="consignment-approval-meta">Collection: {item.collection}. Hidden on the store while the collection has no items.</p>
           )}
           <strong>Sub-links</strong>
           {groups.map((group, groupIndex) => (
@@ -189,7 +196,10 @@ function StoreMenuRoutePage() {
       <Header eyebrow="Your store" title="Store menu" onBack={() => navigate('/app')} />
       <div className="consignment-body" style={{ display: 'grid', gap: 12 }}>
         <p className="consignment-approval-meta">
-          These are the categories in the ☰ All categories menu and the drop-down panels under each top-bar category on desktop. Change the order with the arrows and add sub-links under any category. Adding a category in Settings adds it here too. A category needs sub-links to show; one without them is marked "Won't show". The links across the top of your store, and the coloured strip above the logo (How it works, FAQ, Sell with us), are Shopify menus: Content, then Menus, "Top bar" and "Top links".
+          These are the categories in the ☰ All categories menu. Change the order with the arrows and add sub-links under any category. Adding a category in Settings adds it here too. A category needs sub-links to show; one without them is marked "Won't show". The links across the top of your store, and the coloured strip above the logo (How it works, FAQ, Sell with us), are Shopify menus: Content, then Menus, "Top bar" and "Top links".
+        </p>
+        <p className="consignment-approval-meta">
+          Every category and sub-link can have its own picture. Open a category, then press the square beside a link to upload a picture, choose one from your store, or have none.
         </p>
         <p className="consignment-approval-meta">
           The Type links are your products' own Shopify product types. A new type is added here by itself once a product in that category has it. For the links to narrow the list, your store needs the filters turned on: in Shopify's free Search & Discovery app, open Filters, choose Add filter, and add Product type.

@@ -93,10 +93,35 @@ export function cleanUrl(value) {
   return '';
 }
 
+// The picture on a link. image: one the owner picked (from the store's own
+// Files). noImage: they want none. Neither: the theme shows a photo of one
+// of the store's items.
+function cleanPicture(link) {
+  const image = text(link?.image, 500);
+  if (/^https:\/\/cdn\.shopify\.com\/[^\s"'<>]+$/.test(image)) return { image };
+  return link?.noImage === true ? { noImage: true } : {};
+}
+
 function cleanLink(link) {
   const title = text(link?.title, 80);
   const url = cleanUrl(link?.url);
-  return title && url ? { title, url } : null;
+  return title && url ? { title, url, ...cleanPicture(link) } : null;
+}
+
+// Starting the menu over keeps the pictures the owner picked.
+export function keepPictures(items, before = []) {
+  const picked = new Map();
+  const note = (link) => {
+    const picture = cleanPicture(link);
+    if (link?.url && Object.keys(picture).length) picked.set(link.url, picture);
+  };
+  before.forEach((item) => { (item.children || []).forEach((group) => (group.links || []).forEach(note)); });
+  const own = new Map(before.filter((item) => item?.url).map((item) => [item.url, cleanPicture(item)]));
+  return items.map((item) => ({
+    ...item,
+    ...own.get(item.url),
+    children: (item.children || []).map((group) => ({ ...group, links: group.links.map((link) => ({ ...link, ...picked.get(link.url) })) })),
+  }));
 }
 
 export function cleanMenu(items) {
@@ -120,6 +145,7 @@ export function cleanMenu(items) {
       inDrawer: raw?.inDrawer !== false,
       highlight: raw?.highlight === true,
       style: raw?.style === 'button' ? 'button' : 'link',
+      ...cleanPicture(raw),
       children,
     };
     const collection = text(raw?.collection, 120).toLowerCase();

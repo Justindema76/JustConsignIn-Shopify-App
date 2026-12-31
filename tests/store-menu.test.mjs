@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanMenu, cleanUrl, defaultMenu, syncCategories, MenuError } from '../app/store-menu.server.js';
+import { addMenuTypes, cleanMenu, cleanUrl, defaultMenu, keepPictures, syncCategories, MenuError } from '../app/store-menu.server.js';
 
 test('links must be store paths or web addresses', () => {
   assert.equal(cleanUrl('/collections/shoes'), '/collections/shoes');
@@ -40,4 +40,30 @@ test('broken items are refused or tidied', () => {
   const [item] = cleanMenu([{ title: ' Art ', url: '/collections/art', children: [{ heading: 'Type', links: [{ title: 'Prints', url: 'bad' }, { title: 'Paintings', url: '/collections/art?x=1' }] }] }]);
   assert.equal(item.title, 'Art');
   assert.equal(item.children[0].links.length, 1);
+});
+
+test('a picked picture is kept, and only from the store\'s own files', () => {
+  const image = 'https://cdn.shopify.com/s/files/1/a.jpg?v=1';
+  const [item] = cleanMenu([{ title: 'Shoes', url: '/collections/shoes', image, children: [{ heading: 'For', links: [
+    { title: 'Men', url: '/m', image },
+    { title: 'Women', url: '/w', noImage: true },
+    { title: 'Kids', url: '/k', image: 'https://example.com/a.jpg' },
+    { title: 'Boots', url: '/b', image: 'https://cdn.shopify.com/a.jpg" onload="x' },
+  ] }] }]);
+  assert.equal(item.image, image);
+  assert.deepEqual(item.children[0].links, [{ title: 'Men', url: '/m', image }, { title: 'Women', url: '/w', noImage: true }, { title: 'Kids', url: '/k' }, { title: 'Boots', url: '/b' }]);
+});
+
+test('starting over and adding types keep the pictures', () => {
+  const image = 'https://cdn.shopify.com/s/files/1/a.jpg';
+  const before = defaultMenu(['Clothing']);
+  before[1].image = image;
+  before[1].children[0].links[0].image = image;
+  before[1].children[0].links[1].noImage = true;
+  const after = cleanMenu(keepPictures(defaultMenu(['Clothing', 'Shoes']), before));
+  assert.equal(after[1].image, image);
+  assert.equal(after[1].children[0].links[0].image, image);
+  assert.equal(after[1].children[0].links[1].noImage, true);
+  assert.equal(after[2].image, undefined);
+  assert.equal(addMenuTypes(after, [{ handle: 'clothing', type: 'Capes' }])[1].children[0].links[0].image, image);
 });
