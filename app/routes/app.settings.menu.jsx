@@ -46,7 +46,7 @@ export const loader = async ({ request }) => {
   const program = await getSellerProgram(admin);
   const pages = await loadPages(admin);
   const items = await ensureStoreMenu(admin, program.settings.categories || [], session.shop);
-  return { items, pages: pages.choices };
+  return { items, label: (await loadStoreMenu(admin, session.shop)).label, pages: pages.choices };
 };
 
 export const action = async ({ request }) => {
@@ -65,8 +65,8 @@ export const action = async ({ request }) => {
     let items = JSON.parse(String(form.get('items') || '[]'));
     if (intent === 'add-categories') items = syncCategories(items, categories);
     const before = (await loadStoreMenu(admin, session.shop)).items;
-    let saved = await saveStoreMenu(admin, items, session.shop);
-    // "Show the newest items" or "Show brands" was changed: fill it in now.
+    let saved = await saveStoreMenu(admin, items, session.shop, form.has('label') ? String(form.get('label')) : undefined);
+    // "Show your collections" or "Show brands" was changed: fill it in now.
     const boxes = (list) => JSON.stringify(list.map((item) => [item.url, item.stock, item.brands]).filter(([, stock, brands]) => stock !== undefined || brands !== undefined).sort());
     if (boxes(before) !== boxes(saved)) {
       await keepProductTypes(admin, categories, session.shop, await sellerShopNames(admin), true);
@@ -141,16 +141,16 @@ function ItemEditor({ item, index, count, onChange, onMove, onRemove, listId }) 
           </div>
           <div style={row}>
             <label style={row}><input type="checkbox" checked={item.inDrawer} onChange={(event) => onChange({ ...item, inDrawer: event.target.checked })} /> Show in the ☰ menu (needs sub-links)</label>
-            {shopAll && <label style={row}><input type="checkbox" checked={item.stock !== false} onChange={(event) => onChange({ ...item, stock: event.target.checked })} /> Show the newest items in stock, with their pictures</label>}
+            {shopAll && <label style={row}><input type="checkbox" checked={item.stock !== false} onChange={(event) => onChange({ ...item, stock: event.target.checked })} /> Show your collections, with pictures</label>}
             {item.collection && <label style={row}><input type="checkbox" checked={brands} onChange={(event) => onChange({ ...item, brands: event.target.checked })} /> Show brands</label>}
           </div>
           {item.collection && (
             <p className="consignment-approval-meta">Collection: {item.collection}. Hidden on the store while the collection has no items.</p>
           )}
           <strong>Sub-links</strong>
-          {groups.map((group, groupIndex) => (group.auto === 'stock' ? (
+          {groups.map((group, groupIndex) => (group.auto === 'collections' ? (
             <p key={groupIndex} className="consignment-approval-meta" style={{ ...box, background: '#fafafa', margin: 0 }}>
-              {`${group.heading}: ${group.links.map((link) => link.title).join(', ')}. The app fills this in by itself: new items go on, sold ones come off.`}
+              {`${group.heading}: ${group.links.map((link) => link.title).join(', ')}. The app fills this in by itself: every category in this menu with something in stock, in the same order.`}
             </p>
           ) : (
             <div key={groupIndex} style={{ ...box, background: '#fafafa' }}>
@@ -193,6 +193,7 @@ function StoreMenuRoutePage() {
   const data = useLoaderData();
   const fetcher = useFetcher();
   const [items, setItems] = useState(data.items);
+  const [label, setLabel] = useState(data.label || '');
   const [changed, setChanged] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const busy = fetcher.state !== 'idle';
@@ -206,7 +207,7 @@ function StoreMenuRoutePage() {
       ...item,
       children: (item.children || []).map((group) => ({ ...group, links: group.links.filter((link) => link.title.trim() || link.url.trim()) })).filter((group) => group.links.length),
     }));
-    fetcher.submit({ intent, items: JSON.stringify(clean) }, { method: 'post' });
+    fetcher.submit({ intent, label, items: JSON.stringify(clean) }, { method: 'post' });
   };
   const listId = 'store-menu-pages';
   return (
@@ -243,6 +244,9 @@ function StoreMenuRoutePage() {
             <button className="consignment-btn secondary" type="button" disabled={busy} onClick={() => setConfirmReset(true)}>Start over</button>
           )}
         </div>
+        <label style={{ display: 'grid', gap: 4, maxWidth: 360 }}>Name of the ☰ menu button (empty: All categories)
+          <input className="consignment-input" maxLength={40} value={label} onChange={(event) => { setLabel(event.target.value); setChanged(true); }} />
+        </label>
         {items.map((item, index) => (
           <ItemEditor
             key={index}

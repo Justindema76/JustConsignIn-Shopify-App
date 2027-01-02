@@ -4,7 +4,7 @@
 // Shopify's vendors, go into the menu the same way.
 import { typeName, sameText } from './lib/recordDetails.js';
 import { categoryHandle } from './category-collections.server.js';
-import { STOCK_ITEMS, addMenuBrands, addMenuTypes, dropFromMenu, fillStock, loadStoreMenu, saveStoreMenu } from './store-menu.server.js';
+import { addMenuBrands, addMenuTypes, fillCollections, loadStoreMenu, saveStoreMenu } from './store-menu.server.js';
 
 const MARK = { namespace: 'jci_app', key: 'product_types_copied', value: 'v1' };
 const CHECK_QUERY = `#graphql
@@ -26,11 +26,7 @@ const PRODUCTS_QUERY = `#graphql
     products(first: 100, after: $after) {
       nodes {
         id
-        title
-        handle
         createdAt
-        publishedAt
-        isGiftCard
         featuredMedia { preview { image { url } } }
         productType
         vendor
@@ -156,7 +152,7 @@ export async function keepProductTypes(admin, categories = [], shop, sellers = [
     }
     const found = new Map();
     const brands = new Map();
-    let newest = [];
+    const pictures = new Map();
     let changed = 0;
     let failed = 0;
     const complete = await pages(admin, PRODUCTS_QUERY, 'products', async (nodes) => {
@@ -171,7 +167,14 @@ export async function keepProductTypes(admin, categories = [], shop, sellers = [
         // Only brands shoppers can buy now; the store can't check big categories.
         const forSale = (product.status || 'ACTIVE') === 'ACTIVE' && (product.tracksInventory === false || (product.totalInventory ?? 1) > 0);
         const image = product.featuredMedia?.preview?.image?.url || '';
-        if (forSale && product.publishedAt && product.handle && !product.isGiftCard) newest.push({ id: product.id, title: product.title, handle: product.handle, image, at: product.createdAt || '' });
+// The newest item in each category lends it its picture.
+        for (const { name } of forSale ? categories : []) {
+          if (!(product.tags || []).some((tag) => sameText(tag, name))) continue;
+          const handle = categoryHandle(name);
+          const now = pictures.get(handle);
+          const at = product.createdAt || '';
+          if (!now || (image && (!now.image || at > now.at))) pictures.set(handle, { image, at });
+        }
         const brand = forSale && shopifyBrand(product.vendor, [check.shop?.name, String(shop || '').split('.')[0], ...sellers]);
         for (const { name } of brand ? categories : []) {
           if (!(product.tags || []).some((tag) => sameText(tag, name))) continue;
@@ -188,7 +191,6 @@ export async function keepProductTypes(admin, categories = [], shop, sellers = [
           found.set(`${handle}|${type.toLowerCase()}`, { handle, type });
         }
       }
-      newest = newest.sort((a, b) => b.at.localeCompare(a.at)).slice(0, STOCK_ITEMS);
     }, 200);
     if (!copied && complete && !failed) {
       await graphql(admin, MARK_MUTATION, {
@@ -200,7 +202,7 @@ export async function keepProductTypes(admin, categories = [], shop, sellers = [
       const typed = addMenuTypes(current.items, [...found.values()]);
       const ranked = [...brands.values()].sort((a, b) => b.count - a.count || a.brand.localeCompare(b.brand));
       const branded = addMenuBrands(typed || current.items, ranked) || typed;
-      const items = fillStock(branded || current.items, newest) || branded;
+      const items = fillCollections(branded || current.items, new Map([...pictures].map(([handle, entry]) => [handle, entry.image])), categories.map((entry) => categoryHandle(entry.name))) || branded;
       if (items || current.outdated) await saveStoreMenu(admin, items || current.items, shop);
     }
     if (changed) console.log(`Product types copied to ${changed} products`);
@@ -208,23 +210,5 @@ export async function keepProductTypes(admin, categories = [], shop, sellers = [
   } catch (error) {
     console.warn('Could not bring product types up to date', error?.message);
     return { error: error?.message };
-  }
-}
-
-const STOCK_QUERY = `#graphql
-  query SoldOut($ids: [ID!]!) { nodes(ids: $ids) { ... on Product { id status tracksInventory totalInventory } } }
-`;
-
-// After an order: items that sold out leave the store menu.
-export async function takeSoldOutOfMenu(admin, shop, productIds) {
-  const ids = [...new Set(productIds.filter(Boolean).map((id) => `gid://shopify/Product/${id}`))];
-  if (!ids.length) return;
-  try {
-    const data = await graphql(admin, STOCK_QUERY, { ids });
-    const left = new Set((data.nodes || []).filter((node) => node?.status === 'ACTIVE' && (node.tracksInventory === false || node.totalInventory > 0)).map((node) => node.id));
-    const gone = ids.filter((id) => !left.has(id));
-    if (gone.length) await dropFromMenu(admin, shop, gone);
-  } catch (error) {
-    console.warn('Could not take sold items out of the store menu', error?.message);
   }
 }

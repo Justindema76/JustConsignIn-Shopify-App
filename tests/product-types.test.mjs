@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { productTypeFor, typeName } from '../app/lib/recordDetails.js';
-import { fillStock, addMenuBrands, defaultMenu, addMenuTypes, categoryGroups, categoryItem, cleanMenu, updateTypeLinks } from '../app/store-menu.server.js';
-import { keepProductTypes, takeSoldOutOfMenu, storeBrands, storeProductTypes, typeToCopy } from '../app/product-types.server.js';
+import { fillCollections, addMenuBrands, defaultMenu, loadStoreMenu, saveStoreMenu, addMenuTypes, categoryGroups, categoryItem, cleanMenu, updateTypeLinks } from '../app/store-menu.server.js';
+import { keepProductTypes, storeBrands, storeProductTypes, typeToCopy } from '../app/product-types.server.js';
 
 const categories = [{ name: 'Clothing', kind: 'clothing' }, { name: 'Books', kind: 'books' }];
 const product = (productType, itemType, category) => ({ productType, itemType: itemType && { value: itemType }, category: category && { value: category } });
@@ -68,12 +68,12 @@ function fakeStore({ productTypes, menu, smart = [], refuse = false }) {
       store.products.find((entry) => entry.id === variables.product.id).productType = variables.product.productType;
       return reply({ productUpdate: { userErrors: [] } });
     }
-    if (query.includes('SoldOut(')) return reply({ nodes: store.products.filter((entry) => variables.ids.includes(entry.id)) });
     if (query.includes('StoreBrands')) return reply({ shop: { name: 'My shop' }, productVendors: { nodes: store.products.map((entry) => entry.vendor || '') } });
     if (query.includes('StoreProductTypes')) return reply({ productTypes: { nodes: store.products.map((entry) => entry.productType) } });
-    if (query.includes('MenuDefinition(')) return reply({ metaobjectDefinitionByType: { id: 'd', access: { storefront: 'PUBLIC_READ' } } });
-    if (query.includes('StoreMenu(') && query.includes('metaobjectByHandle')) return reply({ metaobjectByHandle: { id: 'm', field: { value: JSON.stringify(store.menu) } } });
-    if (query.includes('SaveStoreMenu')) { store.menu = JSON.parse(variables.metaobject.fields[0].value); return reply({ metaobjectUpsert: { userErrors: [] } }); }
+    if (query.includes('query MenuDefinition(')) return reply({ metaobjectDefinitionByType: { id: 'd', access: { storefront: 'PUBLIC_READ' }, fieldDefinitions: [{ key: 'items' }, ...(store.hasLabel ? [{ key: 'button_label' }] : [])] } });
+    if (query.includes('OpenMenuDefinition')) { store.hasLabel = variables.definition.fieldDefinitions[0].create.key === 'button_label'; return reply({ metaobjectDefinitionUpdate: { userErrors: [] } }); }
+    if (query.includes('StoreMenu(') && query.includes('metaobjectByHandle')) return reply({ metaobjectByHandle: { id: 'm', field: { value: JSON.stringify(store.menu) }, label: store.label ? { value: store.label } : null } });
+    if (query.includes('SaveStoreMenu')) { store.menu = JSON.parse(variables.metaobject.fields[0].value); if (variables.metaobject.fields[1]) store.label = variables.metaobject.fields[1].value; return reply({ metaobjectUpsert: { userErrors: [] } }); }
     throw new Error(`Unexpected ${query}`);
   };
   return store;
@@ -133,19 +133,23 @@ test('books show no brands until the owner turns them on', () => {
   assert.equal(addMenuBrands([mine], brands), null, 'a picture the owner picked stays');
 });
 
-test('Shop all shows the newest items in stock with pictures, and sold ones come off', async () => {
-  const entry = (n, more) => ({ id: `gid://shopify/Product/${n}`, title: `Item ${n}`, handle: `item-${n}`, createdAt: `2026-01-${String(n).padStart(2, '0')}`, publishedAt: 'x', status: 'ACTIVE', tracksInventory: true, totalInventory: 1, tags: [], vendor: '', productType: '', featuredMedia: { preview: { image: { url: `https://cdn.shopify.com/${n}.jpg` } } }, ...more });
-  const store = fakeStore({ productTypes: [...Array.from({ length: 14 }, (_, n) => entry(n + 1)), entry(20, { totalInventory: 0 }), entry(21, { status: 'DRAFT' }), entry(22, { publishedAt: null })], menu: cleanMenu(defaultMenu(['Clothing'])) });
+test('Shop all shows the collections with something in stock, with pictures', async () => {
+  const entry = (n, tag, more) => ({ id: String(n), createdAt: `2026-01-0${n}`, status: 'ACTIVE', tracksInventory: true, totalInventory: 1, tags: [tag], vendor: '', productType: '', featuredMedia: { preview: { image: { url: `https://cdn.shopify.com/${n}.jpg` } } }, ...more });
+  const store = fakeStore({ productTypes: [entry(1, 'Clothing'), entry(2, 'Clothing'), entry(3, 'Clothing', { totalInventory: 0 }), entry(4, 'Books', { totalInventory: 0 })], menu: cleanMenu(defaultMenu(['Clothing', 'Books'])) });
   await keepProductTypes(store, categories, 'stock');
-  const [group, ...rest] = store.menu[0].children;
-  assert.equal(rest.length, 0);
-  assert.equal(group.links.length, 12);
-  assert.deepEqual(group.links[0], { title: 'Item 14', url: '/products/item-14', image: 'https://cdn.shopify.com/14.jpg', autoImage: true, product: 'gid://shopify/Product/14' });
-  assert.deepEqual(store.menu.slice(1).filter((item) => item.stock !== undefined), []);
-  store.products[13].totalInventory = 0;
-  await takeSoldOutOfMenu(store, 'stock', [14, 13]);
-  assert.equal(store.menu[0].children[0].links[0].title, 'Item 13');
-  const off = fillStock(store.menu.map((item, index) => (index ? item : { ...item, stock: false })), []);
+  assert.deepEqual(store.menu[0].children, [{ heading: 'Collections', auto: 'collections', links: [{ title: 'Clothing', url: '/collections/clothing', image: 'https://cdn.shopify.com/2.jpg', autoImage: true }] }]);
+  const before = JSON.stringify(store.menu);
+  await keepProductTypes(store, categories, 'stock', [], true);
+  assert.equal(JSON.stringify(store.menu), before);
+  const off = fillCollections(store.menu.map((item, index) => (index ? item : { ...item, stock: false })));
   assert.equal(off[0].children[0].links[0].title, 'All items');
-  assert.equal(fillStock(off, [{ id: 'gid://shopify/Product/1', title: 'A', handle: 'a' }]), null);
+  assert.equal(fillCollections(off), null);
+});
+
+test('the menu button name is saved once its field exists, and kept by other saves', async () => {
+  const store = fakeStore({ productTypes: [], menu: [categoryItem('Books')] });
+  await saveStoreMenu(store, store.menu, 'label', ' Consignment  items ');
+  assert.equal(store.hasLabel, true);
+  await saveStoreMenu(store, store.menu, 'label');
+  assert.equal((await loadStoreMenu(store, 'label')).label, 'Consignment items');
 });

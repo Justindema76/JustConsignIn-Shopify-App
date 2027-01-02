@@ -17,7 +17,7 @@ const MAX_LINKS = 40;
 export class MenuError extends Error {}
 
 const DEFINITION_QUERY = `#graphql
-  query MenuDefinition($type: String!) { metaobjectDefinitionByType(type: $type) { id access { storefront } } }
+  query MenuDefinition($type: String!) { metaobjectDefinitionByType(type: $type) { id access { storefront } fieldDefinitions { key } } }
 `;
 const CREATE_DEFINITION = `#graphql
   mutation CreateMenuDefinition($definition: MetaobjectDefinitionCreateInput!) {
@@ -37,7 +37,7 @@ const UPDATE_DEFINITION = `#graphql
 `;
 const READ_QUERY = `#graphql
   query StoreMenu($handle: MetaobjectHandleInput!) {
-    metaobjectByHandle(handle: $handle) { id updatedAt field(key: "items") { value } }
+    metaobjectByHandle(handle: $handle) { id updatedAt field(key: "items") { value } label: field(key: "button_label") { value } }
   }
 `;
 const UPSERT = `#graphql
@@ -56,6 +56,8 @@ async function graphql(admin, query, variables = {}) {
   return payload.data;
 }
 
+// What the button that opens the menu says; empty: the theme's own words.
+const LABEL_FIELD = { key: 'button_label', name: 'Menu button name', type: 'single_line_text_field' };
 const ready = new Set();
 async function ensureDefinition(admin, shop) {
   const key = shop || 'shop';
@@ -67,13 +69,21 @@ async function ensureDefinition(admin, shop) {
         type: TYPE,
         name: 'Store menu',
         access: { storefront: 'PUBLIC_READ' },
-        fieldDefinitions: [{ key: 'items', name: 'Menu items', type: 'json' }],
+        fieldDefinitions: [{ key: 'items', name: 'Menu items', type: 'json' }, LABEL_FIELD],
       },
     });
     const errors = (data.metaobjectDefinitionCreate?.userErrors || []).filter((error) => error.code !== 'TAKEN');
     if (errors.length) throw new Error(errors.map((error) => error.message).join(', '));
-  } else if (found.access?.storefront !== 'PUBLIC_READ') {
-    await graphql(admin, UPDATE_DEFINITION, { id: found.id, definition: { access: { storefront: 'PUBLIC_READ' } } });
+  } else {
+    const definition = {
+      ...(found.access?.storefront !== 'PUBLIC_READ' ? { access: { storefront: 'PUBLIC_READ' } } : {}),
+      ...(found.fieldDefinitions && !found.fieldDefinitions.some((field) => field.key === LABEL_FIELD.key) ? { fieldDefinitions: [{ create: LABEL_FIELD }] } : {}),
+    };
+    if (Object.keys(definition).length) {
+      const data = await graphql(admin, UPDATE_DEFINITION, { id: found.id, definition });
+      const errors = (data.metaobjectDefinitionUpdate?.userErrors || []).filter((error) => error.code !== 'TAKEN');
+      if (errors.length) throw new Error(errors.map((error) => error.message).join(', '));
+    }
   }
   ready.add(key);
 }
@@ -105,8 +115,7 @@ function cleanPicture(link) {
 function cleanLink(link) {
   const title = text(link?.title, 80);
   const url = cleanUrl(link?.url);
-  const product = /^gid:\/\/shopify\/Product\/\d+$/.test(link?.product || '') ? { product: link.product } : {};
-  return title && url ? { title, url, ...cleanPicture(link), ...product } : null;
+  return title && url ? { title, url, ...cleanPicture(link) } : null;
 }
 
 // Starting the menu over keeps the pictures the owner picked.
@@ -135,7 +144,7 @@ export function cleanMenu(items) {
     const children = (Array.isArray(raw?.children) ? raw.children : []).slice(0, MAX_GROUPS)
       .map((group) => ({
         heading: text(group?.heading, 60),
-        ...(group?.auto === 'stock' ? { auto: 'stock' } : {}),
+        ...(group?.auto === 'collections' ? { auto: 'collections' } : {}),
         links: (Array.isArray(group?.links) ? group.links : []).slice(0, MAX_LINKS).map(cleanLink).filter(Boolean),
       }))
       .filter((group) => group.links.length);
@@ -284,27 +293,26 @@ export function addMenuBrands(items, brands = []) {
   return changed ? next : null;
 }
 
-// "Shop all" shows the newest items in stock with their photos, kept up to
-// date by the app ([{ id, title, handle, image }], newest first), until the
-// owner unticks the box. It takes the place of the plain links it used to
-// have. Null when nothing changes.
-export const STOCK_ITEMS = 12;
+// "Shop all" shows the store's collections: every category in the menu with
+// something in stock, each with a picture, kept up to date by the app until
+// the owner unticks the box. It takes the place of the plain links it used to
+// have. inStock: Map of category collection -> picture of an item in it;
+// known: the store's own categories (handles) that may have nothing left.
+// Null when nothing changes.
 const PLAIN_SHOP_ALL = ['all items', 'new arrivals', 'under $250', 'under $500', 'like new'];
 export const isShopAll = (item) => item?.url === '/collections/all' && (item.children?.length > 0 || typeof item.stock === 'boolean');
 
-export function fillStock(items, products = []) {
+export function fillCollections(items, inStock = new Map(), known = []) {
   const at = items.findIndex(isShopAll);
   if (at === -1) return null;
   const item = items[at];
-  const links = products.slice(0, STOCK_ITEMS).map((product) => {
-    const title = text(product.title, 200);
-    return {
-      title: title.length > 48 ? `${title.slice(0, 47).trim()}…` : title,
-      url: `/products/${product.handle}`,
-      ...(product.image ? { image: product.image, autoImage: true } : {}),
-      product: product.id,
-    };
-  });
+  const links = items
+    .filter((entry) => entry.collection && entry.inDrawer !== false && (inStock.has(entry.collection) || !known.includes(entry.collection)))
+    .map((entry) => {
+      const own = cleanPicture(entry);
+      const image = inStock.get(entry.collection);
+      return { title: entry.title, url: entry.url || `/collections/${entry.collection}`, ...(own.image || own.noImage ? own : image ? { image, autoImage: true } : {}) };
+    });
   let children = item.children || [];
   let stock = item.stock;
   if (stock === undefined) {
@@ -312,31 +320,13 @@ export function fillStock(items, products = []) {
     stock = true;
     children = children.filter((group) => !group.links.every((link) => PLAIN_SHOP_ALL.includes(link.title.toLowerCase()) && link.url.startsWith('/collections/all')));
   }
-  const place = Math.max(0, children.findIndex((group) => group.auto === 'stock'));
-  children = children.filter((group) => group.auto !== 'stock');
-  if (stock && links.length) children.splice(place, 0, { heading: 'In stock now', auto: 'stock', links });
-  // With the box off and nothing else left, the plain links come back.
-  if (!stock && !children.length) children = defaultMenu()[0].children;
+  const place = Math.max(0, children.findIndex((group) => group.auto === 'collections'));
+  children = children.filter((group) => group.auto !== 'collections');
+  if (stock && links.length) children.splice(place, 0, { heading: 'Collections', auto: 'collections', links });
+  // With nothing else left, the plain links come back.
+  if (!children.length) children = defaultMenu()[0].children;
   const next = cleanMenu(items.map((entry, index) => (index === at ? { ...item, stock, children } : entry)));
   return JSON.stringify(next) === JSON.stringify(cleanMenu(items)) ? null : next;
-}
-
-// Takes products that just sold out off "Shop all" right away.
-export async function dropFromMenu(admin, shop, productIds) {
-  const current = await loadStoreMenu(admin, shop);
-  const gone = new Set(productIds);
-  let dropped = false;
-  const items = current.items.map((item) => ({
-    ...item,
-    children: (item.children || []).map((group) => {
-      if (group.auto !== 'stock') return group;
-      const links = group.links.filter((link) => !gone.has(link.product));
-      if (links.length !== group.links.length) dropped = true;
-      return { ...group, links };
-    }),
-  }));
-  if (dropped) await saveStoreMenu(admin, items, shop);
-  return dropped;
 }
 
 function filterGroup(heading, base, field, values) {
@@ -445,19 +435,20 @@ export async function loadStoreMenu(admin, shop) {
   await ensureDefinition(admin, shop);
   const data = await graphql(admin, READ_QUERY, { handle: { type: TYPE, handle: HANDLE } });
   const record = data.metaobjectByHandle;
-  if (!record) return { exists: false, items: [] };
+  if (!record) return { exists: false, items: [], label: '' };
   let items = [];
   try { items = JSON.parse(record.field?.value || '[]'); } catch { items = []; }
   const current = updateTypeLinks(items);
-  return { exists: true, items: current.items, outdated: current.outdated, updatedAt: record.updatedAt };
+  return { exists: true, items: current.items, outdated: current.outdated, label: record.label?.value || '', updatedAt: record.updatedAt };
 }
 
-export async function saveStoreMenu(admin, items, shop) {
+// label: leave it out to keep the one saved.
+export async function saveStoreMenu(admin, items, shop, label) {
   await ensureDefinition(admin, shop);
   const clean = cleanMenu(items);
   const data = await graphql(admin, UPSERT, {
     handle: { type: TYPE, handle: HANDLE },
-    metaobject: { fields: [{ key: 'items', value: JSON.stringify(clean) }] },
+    metaobject: { fields: [{ key: 'items', value: JSON.stringify(clean) }, ...(label === undefined ? [] : [{ key: LABEL_FIELD.key, value: text(label, 40) }])] },
   });
   const errors = data.metaobjectUpsert?.userErrors || [];
   if (errors.length) throw new Error(errors.map((error) => error.message).join(', '));
