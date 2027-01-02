@@ -103,7 +103,7 @@
         var note = el('textarea');
         note.rows = 2; note.maxLength = 500;
         field(form, 'Note (optional)', note);
-        form.appendChild(el('p', '', 'If your offer is accepted, we email you a checkout link at your price.'));
+        form.appendChild(el('p', '', 'If your offer is accepted, we email you a checkout link at your price. Shipping will be determined at checkout.'));
         return { path: 'offer', send: 'Send offer', body: function () {
           return { productId: id, amount: amount.value, note: note.value, email: box.dataset.email, name: box.dataset.name };
         } };

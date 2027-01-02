@@ -371,7 +371,8 @@ export async function decideOffer(admin, { offerId, accept, by, customerId }, sh
     id: draft.id,
     email: {
       to: offer.email,
-      customMessage: 'Your offer was accepted. Shipping is not in this total yet: you pick it at checkout, after you enter your address.',
+      subject: 'Your offer was accepted. Shipping will be determined at checkout.',
+      customMessage: 'Your offer was accepted. SHIPPING WILL BE DETERMINED AT CHECKOUT: it is not in the total below. You see the cost and choose it once you enter your address.',
     },
   });
   const sendErrors = sent.draftOrderInvoiceSend?.userErrors || [];

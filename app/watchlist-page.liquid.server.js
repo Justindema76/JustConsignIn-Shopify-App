@@ -64,7 +64,8 @@ export const WATCHLIST_PAGE_LIQUID = String.raw`
             h('b', { text: o.title || 'Item' }),
             h('span', { class: 'jci-watch-price', text: 'You offered ' + money(o.amount) }),
             h('small', { text: OFFER_STATUS[o.status] || o.status }),
-            o.checkoutUrl ? h('a', { class: 'jci-watch-btn', href: o.checkoutUrl, text: 'Check out at your price' }) : null
+            o.checkoutUrl ? h('a', { class: 'jci-watch-btn', href: o.checkoutUrl, text: 'Check out at your price' }) : null,
+            o.checkoutUrl ? h('small', { text: 'Shipping will be determined at checkout.' }) : null
           ]);
         })));
       })

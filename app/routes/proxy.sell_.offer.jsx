@@ -39,7 +39,7 @@ export async function action({ request }) {
     await makeOffer(admin, customerId, body, session?.shop);
     return Response.json({
       ok: true,
-      message: 'Offer sent. If it is accepted, we email you a checkout link at your price.',
+      message: 'Offer sent. If it is accepted, we email you a checkout link at your price. Shipping will be determined at checkout.',
     }, { headers: NO_STORE });
   } catch (error) {
     return errorResponse(error);
