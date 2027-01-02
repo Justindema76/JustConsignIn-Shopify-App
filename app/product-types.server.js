@@ -167,7 +167,7 @@ export async function keepProductTypes(admin, categories = [], shop, sellers = [
         // Only brands shoppers can buy now; the store can't check big categories.
         const forSale = (product.status || 'ACTIVE') === 'ACTIVE' && (product.tracksInventory === false || (product.totalInventory ?? 1) > 0);
         const image = product.featuredMedia?.preview?.image?.url || '';
-// The newest item in each category lends it its picture.
+        // The newest item in each category lends it its picture.
         for (const { name } of forSale ? categories : []) {
           if (!(product.tags || []).some((tag) => sameText(tag, name))) continue;
           const handle = categoryHandle(name);
