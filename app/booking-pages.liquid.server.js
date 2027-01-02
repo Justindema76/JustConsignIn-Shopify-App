@@ -8,6 +8,7 @@ const SHARED = String.raw`
   .jci-book { max-width: 620px; margin: 0 auto; padding: 32px 18px 64px; color: #262a24; font-size: 16px; line-height: 1.5; text-align: left; }
   .jci-book * { box-sizing: border-box; }
   .jci-book h1 { margin: 0 0 8px; color: inherit; font-size: 36px; line-height: 1.15; text-align: left; }
+  .jci-book.big h1 { font-family: var(--f-big, var(--f-head)); font-weight: var(--big-weight, var(--h-weight)); }
   .jci-book h2 { margin: 28px 0 0; padding-top: 18px; border-top: 1px solid #cfcabd; color: inherit; font-size: 21px; line-height: 1.3; text-align: left; }
   .jci-book p { margin: 0 0 8px; }
   .jci-book label.f { display: block; margin: 14px 0 0; font-size: 14px; font-weight: 600; }
@@ -37,6 +38,8 @@ const SHARED = String.raw`
 <script>
 window.JCIBook = (function () {
   var root = document.getElementById('jci-book');
+  // Our own theme has a font for big headings. Other themes keep theirs.
+  if (getComputedStyle(root).getPropertyValue('--f-head').trim()) root.classList.add('big');
   var base = window.location.pathname;
   function h(tag, attrs, children) {
     var el = document.createElement(tag);
