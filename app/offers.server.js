@@ -84,8 +84,8 @@ const DRAFT_CREATE = `#graphql
   }
 `;
 const DRAFT_SEND = `#graphql
-  mutation OfferInvoice($id: ID!) {
-    draftOrderInvoiceSend(id: $id) {
+  mutation OfferInvoice($id: ID!, $email: EmailInput) {
+    draftOrderInvoiceSend(id: $id, email: $email) {
       draftOrder { id }
       userErrors { field message }
     }
@@ -365,7 +365,15 @@ export async function decideOffer(admin, { offerId, accept, by, customerId }, sh
   const createErrors = created.draftOrderCreate?.userErrors || [];
   if (createErrors.length) throw new Error(createErrors.map((error) => error.message).join(', '));
   const draft = created.draftOrderCreate.draftOrder;
-  const sent = await graphql(admin, DRAFT_SEND, { id: draft.id });
+  // The invoice goes out before the buyer gave an address, so Shopify prints
+  // $0.00 shipping on it. Say what really happens.
+  const sent = await graphql(admin, DRAFT_SEND, {
+    id: draft.id,
+    email: {
+      to: offer.email,
+      customMessage: 'Your offer was accepted. Shipping is not in this total yet: you pick it at checkout, after you enter your address.',
+    },
+  });
   const sendErrors = sent.draftOrderInvoiceSend?.userErrors || [];
   await saveOffer(admin, offer.id, {
     status: 'accepted',
