@@ -54,7 +54,7 @@ test('takes offers: sellers choose, store items always do', async () => {
   assert.equal(itemProductValues({ takeOffers: false }).accepts_offers, 'No');
 });
 
-test('editing a listed item sends For, Age, condition and size to the product, and clears empty ones', async () => {
+test('editing a listed item sends only the changed details to the product', async () => {
   const { setItemDetailFields } = await import('../app/item-metafields.server.js');
   const sent = { set: {}, cleared: [] };
   const admin = { graphql: async (query, { variables }) => {
@@ -62,7 +62,7 @@ test('editing a listed item sends For, Age, condition and size to the product, a
     if (query.includes('mutation ClearItemFields')) sent.cleared.push(...variables.metafields.map((field) => field.key));
     return { json: async () => ({ data: { metafieldDefinitionCreate: {}, metafieldsSet: {}, metafieldsDelete: {} } }) };
   } };
-  await setItemDetailFields(admin, 'gid://shopify/Product/1', { condition: 'Good', size: '', specifics: { department: 'Kids', ageGroup: 'Pre-teens (10-12)' } }, 'details-test');
-  assert.deepEqual(sent.set, { department: 'Kids', age_group: 'Pre-teens (10-12)', condition: 'Good' });
+  await setItemDetailFields(admin, 'gid://shopify/Product/1', { condition: 'Good', size: 'M', specifics: {} }, { condition: 'Good', size: '', specifics: { department: 'Kids', ageGroup: 'Pre-teens (10-12)' } }, 'details-test');
+  assert.deepEqual(sent.set, { department: 'Kids', age_group: 'Pre-teens (10-12)' });
   assert.deepEqual(sent.cleared, ['size']);
 });

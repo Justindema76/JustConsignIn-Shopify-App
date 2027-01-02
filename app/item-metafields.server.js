@@ -211,14 +211,18 @@ export async function setItemTypeField(admin, productId, type, shop) {
   }
 }
 
-// The store edited one listed item: what the store page and its filters show
-// about it follows.
-export async function setItemDetailFields(admin, productId, item, shop) {
+// The store edited one listed item: the details that changed follow on the
+// product. The rest stay, as the store may have worded them its own way there.
+export async function setItemDetailFields(admin, productId, before, after, shop) {
   if (!String(productId || '').startsWith('gid://shopify/Product/')) return;
+  const was = itemProductValues(before);
+  const now = itemProductValues(after);
+  const changed = Object.fromEntries(['department', 'age_group', 'condition', 'size']
+    .filter((key) => now[key] !== was[key]).map((key) => [key, now[key]]));
+  if (!Object.keys(changed).length) return;
   try {
     await ensureItemDefinitions(admin, shop);
-    const { department, age_group: age, condition, size } = itemProductValues(item);
-    await writeValues(admin, productId, NAMESPACE, ITEM_PRODUCT_FIELDS, { department, age_group: age, condition, size });
+    await writeValues(admin, productId, NAMESPACE, ITEM_PRODUCT_FIELDS, changed);
   } catch (error) {
     console.warn('Could not save item details on the product', error?.message);
   }

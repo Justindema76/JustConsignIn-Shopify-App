@@ -2430,7 +2430,7 @@ async function act(request, admin, session) {
 
       // For, Age, condition and size are fields on the product too: the
       // store's tiles and filters read them there.
-      if (existing.shopifyProductId) await setItemDetailFields(admin, existing.shopifyProductId, mapItem(saved), session?.shop);
+      if (existing.shopifyProductId) await setItemDetailFields(admin, existing.shopifyProductId, existing, mapItem(saved), session?.shop);
 
       // Its type is Shopify's Product type, so a new one goes there too.
       const newType = input.itemType === undefined ? undefined : typeName(String(input.itemType).trim().slice(0, 100), input.category);
