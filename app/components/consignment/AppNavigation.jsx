@@ -2,6 +2,7 @@
 import {
   BadgeCheck,
   BadgeDollarSign,
+  CalendarDays,
   HandCoins,
   LayoutDashboard,
   Megaphone,
@@ -32,6 +33,7 @@ export const NAV_GROUPS = [
     { key: 'sellerOrders', label: 'Seller orders', icon: Truck, route: '/app/seller-orders', hint: 'Orders sellers ship themselves' },
     { key: 'offers', label: 'Offers', icon: HandCoins, route: '/app/offers', hint: 'Price offers from shoppers' },
     { key: 'questions', label: 'Questions', icon: MessageCircleQuestion, route: '/app/questions', hint: 'Questions shoppers asked about items' },
+    { key: 'appointments', label: 'Appointments', icon: CalendarDays, route: '/app/appointments', hint: 'People who want to bring items in' },
   ] },
   { key: 'stock', label: 'Stock', icon: PackageSearch, pages: [
     { key: 'items', label: 'Items', icon: PackageSearch, hint: 'Every item, in store and online' },

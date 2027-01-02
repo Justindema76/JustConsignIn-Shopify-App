@@ -1,8 +1,9 @@
 // Erases a shopper from the app's records in the store when Shopify asks
-// (customers/redact): their watch list is deleted, and their name, email,
+// (customers/redact): their watch list and appointment requests are deleted, and their name, email,
 // login and own words are taken off their offers and questions. The amounts,
 // dates and items stay, because those are the store's sales records.
 
+import { forgetBookings } from './booking.server.js';
 import { forgetCustomer } from './consignor-portal.server.js';
 
 const DEFINITION = `#graphql
@@ -59,10 +60,12 @@ async function theirRecords(admin, type, customerId) {
 
 // Returns how many records were changed. Throws if any could not be, so
 // Shopify sends the request again.
-export async function forgetShopper(admin, customerIdValue) {
+export async function forgetShopper(admin, customerIdValue, email = '') {
   const customerId = String(customerIdValue || '');
-  if (!/^\d{1,20}$/.test(customerId)) return 0;
-  let count = await forgetCustomer(admin, customerId);
+  // Bookings are made without signing in, so those are found by email.
+  const bookings = await forgetBookings(admin, email);
+  if (!/^\d{1,20}$/.test(customerId)) return bookings;
+  let count = bookings + await forgetCustomer(admin, customerId);
   for (const { type, remove, blank } of RECORDS) {
     for (const record of await theirRecords(admin, type, customerId)) {
       if (remove) await run(admin, DELETE, { id: record.id });

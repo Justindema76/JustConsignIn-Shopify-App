@@ -14,6 +14,7 @@ const ROUTE_VIEWS = {
   "/app/seller-orders": "sellerOrders",
   "/app/offers": "offers",
   "/app/questions": "questions",
+  "/app/appointments": "appointments",
   "/app/settings": "settings",
   "/app/settings/plans": "settings",
   "/app/settings/menu": "settings",
@@ -104,6 +105,7 @@ export default function App() {
         <s-link href="/app/seller-orders">Seller orders</s-link>
         <s-link href="/app/offers">Offers</s-link>
         <s-link href="/app/questions">Questions</s-link>
+        <s-link href="/app/appointments">Appointments</s-link>
         <s-link href="/app/settings">Settings</s-link>
       </s-app-nav>
 

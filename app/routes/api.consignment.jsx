@@ -520,6 +520,7 @@ function mapConsignor(node) {
     sellerAppliedAt: details.sellerAppliedAt || '',
     portalCustomerId: details.portalCustomerId || '',
     portalInvite: details.portalInvite || null,
+    agreement: details.agreement || null,
     sellerApplication: details.sellerApplication,
   };
 }
@@ -1653,6 +1654,7 @@ async function act(request, admin, session) {
           sellerAppliedAt: existing.sellerAppliedAt,
           portalCustomerId: existing.portalCustomerId,
           portalInvite: existing.portalInvite,
+          agreement: existing.agreement,
           sellerApplication: existing.sellerApplication,
         })),
       ]);
@@ -1789,6 +1791,7 @@ async function act(request, admin, session) {
             sellerAppliedAt: existing?.sellerAppliedAt || '',
             portalCustomerId: existing?.portalCustomerId || '',
             portalInvite: existing?.portalInvite || null,
+            agreement: existing?.agreement || null,
             sellerApplication: existing?.sellerApplication,
           };
           // seller_shop_name makes them an approved online seller with their

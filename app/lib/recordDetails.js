@@ -598,6 +598,8 @@ export function parseConsignorDetails(rawValue) {
     // An in-store consignor's own login (see consignor-portal.server.js).
     portalCustomerId: '',
     portalInvite: null,
+    // The consignment terms they agreed to when signing up online.
+    agreement: null,
     sellerApplication: cleanSellerApplication(null),
   };
   if (!rawValue) return fallback;
@@ -632,6 +634,7 @@ export function consignorDetails(value) {
     sellerAppliedAt: value.sellerAppliedAt || '',
     portalCustomerId: value.portalCustomerId || '',
     portalInvite: value.portalInvite?.hash ? value.portalInvite : null,
+    agreement: value.agreement?.at ? value.agreement : null,
     sellerApplication: cleanSellerApplication(value.sellerApplication),
   });
 }

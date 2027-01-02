@@ -1,0 +1,23 @@
+/* Appointments: people who asked to bring items in. */
+.consignment h2.jc-appt-title { margin: 18px 0 10px; font-size: 18px; }
+.jc-appt-form { display: grid; gap: 10px; }
+.jc-appt-form label { font-size: 14px; font-weight: 600; }
+.jc-appt-form .consignment-input { margin-top: 5px; font-weight: 400; }
+.jc-appt-form fieldset { margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; }
+.jc-appt-form legend { padding: 0 4px; font-size: 14px; font-weight: 600; }
+.jc-appt-check { display: flex; gap: 9px; align-items: center; min-height: 36px; font-weight: 400; }
+.jc-appt-check input { flex: none; width: 20px; height: 20px; margin: 0; }
+.jc-appt-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.jc-appt-item { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.jc-appt-item > div:not(.jc-appt-yn) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.jc-appt-item small { display: block; color: var(--muted, #616161); font-size: 13px; }
+.jc-appt-item img { display: block; width: 64px; height: 64px; border-radius: 6px; object-fit: cover; }
+.jc-appt-yn { display: flex; flex: none; overflow: hidden; border: 1px solid #5b2fd6; border-radius: 7px; }
+.jc-appt-yn button { min-width: 48px; min-height: 40px; border: 0; background: #fff; color: #5b2fd6; font: inherit; font-weight: 600; cursor: pointer; }
+.jc-appt-yn button.on { background: #5b2fd6; color: #fff; }
+.jc-appt-badge { padding: 4px 10px; border-radius: 6px; font-size: 13px; font-weight: 700; }
+.jc-appt-badge.wait { background: #fff4d6; color: #7a4b00; }
+.jc-appt-badge.good, .jc-appt-note.good { background: #dcfce7; color: #14532d; }
+.jc-appt-badge.off { background: #e5e7eb; color: #1f2937; }
+.jc-appt-note { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 12px; padding: 10px 12px; border-radius: 6px; font-size: 14px; }
+.jc-appt-note.bad { background: #fee2e2; color: #991b1b; }

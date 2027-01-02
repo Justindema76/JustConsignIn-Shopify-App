@@ -51,7 +51,7 @@ function DashboardHub({ activePlan, approvalsCount, onNavigate }) {
   // Waiting counts for the other pages come in after the Dashboard shows.
   const countsFetcher = useFetcher();
   useEffect(() => {
-    if (activePlan === 'MARKETPLACE' && countsFetcher.state === 'idle' && !countsFetcher.data) countsFetcher.load('/app/hub-counts');
+    if (activePlan && countsFetcher.state === 'idle' && !countsFetcher.data) countsFetcher.load('/app/hub-counts');
   }, [activePlan]); // eslint-disable-line react-hooks/exhaustive-deps
   const waiting = { ...(countsFetcher.data?.counts || {}), approvals: approvalsCount };
   return (

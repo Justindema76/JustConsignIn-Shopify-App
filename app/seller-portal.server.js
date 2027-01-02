@@ -795,7 +795,7 @@ export async function updateProfile(admin, customerId, form) {
   }
 }
 
-async function uploadPhoto(admin, file, alt) {
+export async function uploadPhoto(admin, file, alt) {
   const filename = `${safeHandle(alt) || 'seller-item'}-${Date.now()}.jpg`;
   const staged = await graphql(admin, STAGED_UPLOAD_MUTATION, {
     input: [{
