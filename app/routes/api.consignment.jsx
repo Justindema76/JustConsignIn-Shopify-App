@@ -8,14 +8,14 @@ import { ensureMetaobjectsInstalled } from '../metaobjects.server';
 import { getActivePlan, hasMarketplace, itemLimit, planAllows, requireTier2 } from '../billing.server';
 import { consignmentLocations, resolveEnabledIds } from '../locations.server';
 import { toCountryCode } from '../lib/addressFormats';
-import { isSold } from '../lib/consignmentHelpers';
+import { canUndoSale, isSold } from '../lib/consignmentHelpers';
 import { NOT_SELLER_ITEM_TAGS, SELLER_ITEM_TAGS, sellerListing, sellerSeo } from '../lib/itemFields';
 import { cleanShopHandle, ensureSellerStore } from '../seller-store.server';
 import { setSellerProductFields } from '../seller-metafields.server';
 import { keepProductTypes, shopifyBrand, showTypeInMenu, storeBrands, storeProductTypes } from '../product-types.server';
 import { setItemDetailFields, setItemProductFields, setItemTypeField, fillAllItemFieldsOnce } from '../item-metafields.server';
 import { ensureCategoryCollection, categoryTag } from '../category-collections.server';
-import { clearProductStock, moveSellerStock } from '../seller-stock.server';
+import { clearProductStock, moveSellerStock, restoreProductStock } from '../seller-stock.server';
 import { setPackedDimensions } from '../packed-dimensions.server';
 import {
   DECLINED,
@@ -635,6 +635,7 @@ function mapItem(node) {
     quantity: savedDetails.quantity || 1,
     unitsSold: savedDetails.unitsSold || 1,
     soldFrom: savedDetails.soldFrom || '',
+    stockTaken: savedDetails.stockTaken || [],
   };
 }
 
@@ -2500,6 +2501,28 @@ async function act(request, admin, session) {
       // Sold outside Shopify (Facebook, in person…) while still listed on
       // Shopify: take it off sale there first, so it can't sell twice.
       const wasSold = existing.status === 'Sold' || Boolean(existing.dateSold);
+      let stockTaken = sold ? existing.stockTaken : [];
+      if (!sold && wasSold) {
+        if (!canUndoSale(existing)) {
+          return Response.json(
+            { error: existing.paidOut
+              ? 'The consignor was already paid for this sale, so it cannot be undone.'
+              : 'This was sold through a Shopify order. Refund or cancel the order in Shopify instead.' },
+            { status: 400 },
+          );
+        }
+        if (existing.shopifyProductId) {
+          const put = await restoreProductStock(admin, existing.shopifyProductId, {
+            taken: existing.stockTaken, quantity: existing.quantity, locationId: existing.locationId,
+          });
+          if (!put.restored) {
+            return Response.json(
+              { error: `Could not put it back on sale in Shopify, so the sale was not undone: ${put.reason}` },
+              { status: 502 },
+            );
+          }
+        }
+      }
       if (sold && !wasSold && existing.shopifyProductId && !existing.orderId) {
         const cleared = await clearProductStock(admin, existing.shopifyProductId);
         if (!cleared.cleared) {
@@ -2508,13 +2531,14 @@ async function act(request, admin, session) {
             { status: 502 },
           );
         }
+        stockTaken = cleared.taken || [];
       }
 
       const saved = await upsert(
         admin,
         'consignment_item',
         existing.handle,
-        itemFields(existing, {
+        [...itemFields(existing, {
           status: sold ? 'Sold' : 'Available',
           salePrice,
           dateSold,
@@ -2530,7 +2554,10 @@ async function act(request, admin, session) {
           payoutAmount,
           payoutTotal: payoutAmount,
           payoutAdjustment: 0,
+          stockTaken,
         }),
+        // Empty fields are left out above, which keeps their old value.
+        ...(sold ? [] : ['sale_price', 'date_sold'].map((key) => ({ key, value: '' })))],
       );
       return Response.json(mapItem(saved));
     }

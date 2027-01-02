@@ -365,6 +365,7 @@ export default function EditItemScreen({
               onMarkSold={(itemId, details) =>
                 onUpdateStatus(itemId, 'Sold', details)
               }
+              onUndoSale={(itemId) => onUpdateStatus(itemId, 'Available')}
               money={money}
               onStartPayout={onStartPayout}
               onOpenPayoutReceipt={onOpenPayoutReceipt}

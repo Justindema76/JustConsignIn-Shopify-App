@@ -198,7 +198,7 @@ export async function clearProductStock(admin, productId) {
     const item = data.product?.variants?.nodes?.[0]?.inventoryItem;
     if (!item) return { cleared: false, reason: 'no product' };
     const stocked = item.inventoryLevels.nodes.filter((level) => quantity(level, 'available') !== 0);
-    if (!stocked.length) return { cleared: true };
+    if (!stocked.length) return { cleared: true, taken: [] };
     const set = await graphql(admin, SET_MUTATION, {
       input: {
         name: 'available',
@@ -214,9 +214,55 @@ export async function clearProductStock(admin, productId) {
     });
     const errors = set.inventorySetQuantities?.userErrors || [];
     if (errors.length) throw new Error(errors.map((error) => error.message).join(', '));
-    return { cleared: true };
+    return {
+      cleared: true,
+      // What to put back if the sale is undone.
+      taken: stocked
+        .filter((level) => quantity(level, 'available') > 0)
+        .map((level) => ({ locationId: level.location.id, quantity: quantity(level, 'available') })),
+    };
   } catch (error) {
     console.warn('Could not clear stock for an item sold elsewhere', productId, error?.message);
     return { cleared: false, reason: error?.message || 'error' };
+  }
+}
+
+// A sale marked by mistake: put back what clearProductStock took. Without a
+// record of that, puts the item's own quantity at one place it is stocked.
+// Leaves it alone if some is for sale already. Never throws.
+export async function restoreProductStock(admin, productId, { taken = [], quantity: count = 1, locationId = '' } = {}) {
+  if (!productId) return { restored: false, reason: 'no product' };
+  try {
+    const data = await graphql(admin, LEVELS_QUERY, { id: productId });
+    const item = data.product?.variants?.nodes?.[0]?.inventoryItem;
+    if (!item) return { restored: false, reason: 'the product is no longer in Shopify' };
+    const levels = item.inventoryLevels.nodes;
+    if (levels.some((level) => quantity(level, 'available') > 0)) return { restored: true };
+    const at = (id) => levels.find((level) => level.location.id === id);
+    let back = taken.filter((entry) => at(entry.locationId) && Number(entry.quantity) > 0);
+    if (!back.length) {
+      const level = at(locationId) || levels[0];
+      if (!level) return { restored: false, reason: 'it is not stocked at any location' };
+      back = [{ locationId: level.location.id, quantity: Math.max(1, Math.floor(Number(count)) || 1) }];
+    }
+    const set = await graphql(admin, SET_MUTATION, {
+      input: {
+        name: 'available',
+        reason: 'correction',
+        quantities: back.map((entry) => ({
+          inventoryItemId: item.id,
+          locationId: entry.locationId,
+          quantity: Number(entry.quantity),
+          changeFromQuantity: quantity(at(entry.locationId), 'available'),
+        })),
+      },
+      key: randomUUID(),
+    });
+    const errors = set.inventorySetQuantities?.userErrors || [];
+    if (errors.length) throw new Error(errors.map((error) => error.message).join(', '));
+    return { restored: true };
+  } catch (error) {
+    console.warn('Could not put stock back', productId, error?.message);
+    return { restored: false, reason: error?.message || 'error' };
   }
 }

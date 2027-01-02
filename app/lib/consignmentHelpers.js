@@ -65,6 +65,13 @@ export function saleSourceLabel(value) {
   return { text: 'Unknown', className: 'draft' };
 }
 
+// A sale marked by hand can be undone until the consignor is paid. Orders
+// from Shopify are real sales: those are refunded in Shopify instead.
+export function canUndoSale(item) {
+  const sold = item?.status === 'Sold' || Boolean(item?.dateSold);
+  return sold && !item.orderId && !item.soldFrom && !item.paidOut && saleSourceForItem(item) === 'Manual';
+}
+
 export function saleSourceForItem(item) {
   const recordedSource = normalizeSaleSource(item?.saleSource);
 

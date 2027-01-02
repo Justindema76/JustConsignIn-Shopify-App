@@ -675,6 +675,7 @@ export function parseItemDetails(rawValue) {
     quantity: 1,
     unitsSold: 1,
     soldFrom: '',
+    stockTaken: [],
   };
   if (!rawValue) return fallback;
   try {
@@ -690,6 +691,7 @@ export function parseItemDetails(rawValue) {
       notes: parsed.notes || '',
       quantity: cleanQuantity(parsed.quantity),
       unitsSold: cleanQuantity(parsed.unitsSold),
+      stockTaken: Array.isArray(parsed.stockTaken) ? parsed.stockTaken : [],
     };
   } catch {
     return fallback;
@@ -752,5 +754,8 @@ export function itemDetails(value) {
     // that order bought, and the listing it came from.
     unitsSold: cleanQuantity(value.unitsSold),
     soldFrom: value.soldFrom || '',
+    // Stock taken out of Shopify when it was marked sold by hand, so the
+    // sale can be undone: [{ locationId, quantity }].
+    stockTaken: Array.isArray(value.stockTaken) ? value.stockTaken : [],
   });
 }
