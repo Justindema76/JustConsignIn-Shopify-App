@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { productTypeFor, typeName } from '../app/lib/recordDetails.js';
-import { addMenuBrands, addMenuTypes, categoryGroups, categoryItem, cleanMenu, updateTypeLinks } from '../app/store-menu.server.js';
-import { keepProductTypes, storeBrands, storeProductTypes, typeToCopy } from '../app/product-types.server.js';
+import { fillStock, addMenuBrands, defaultMenu, addMenuTypes, categoryGroups, categoryItem, cleanMenu, updateTypeLinks } from '../app/store-menu.server.js';
+import { keepProductTypes, takeSoldOutOfMenu, storeBrands, storeProductTypes, typeToCopy } from '../app/product-types.server.js';
 
 const categories = [{ name: 'Clothing', kind: 'clothing' }, { name: 'Books', kind: 'books' }];
 const product = (productType, itemType, category) => ({ productType, itemType: itemType && { value: itemType }, category: category && { value: category } });
@@ -68,6 +68,7 @@ function fakeStore({ productTypes, menu, smart = [], refuse = false }) {
       store.products.find((entry) => entry.id === variables.product.id).productType = variables.product.productType;
       return reply({ productUpdate: { userErrors: [] } });
     }
+    if (query.includes('SoldOut(')) return reply({ nodes: store.products.filter((entry) => variables.ids.includes(entry.id)) });
     if (query.includes('StoreBrands')) return reply({ shop: { name: 'My shop' }, productVendors: { nodes: store.products.map((entry) => entry.vendor || '') } });
     if (query.includes('StoreProductTypes')) return reply({ productTypes: { nodes: store.products.map((entry) => entry.productType) } });
     if (query.includes('MenuDefinition(')) return reply({ metaobjectDefinitionByType: { id: 'd', access: { storefront: 'PUBLIC_READ' } } });
@@ -101,20 +102,50 @@ test('a refused change is tried again next time', async () => {
 });
 
 test('brands saved in Shopify go into the menu, most items first', async () => {
-  const item = (id, vendor) => ({ id, tags: ['Books'], vendor, ...product('Books', '', 'Books') });
-  const store = fakeStore({ productTypes: [item('1', 'Aldus'), item('2', 'Penguin'), item('3', 'penguin'), item('4', 'My Shop'), item('5', "Jo's finds"), item('6', 'Consignment'), { ...item('7', 'Ikea'), tags: [] }, { ...item('8', 'Sold Out'), tracksInventory: true, totalInventory: 0 }, { ...item('9', 'Hidden'), status: 'DRAFT' }], menu: [categoryItem('Books')] });
+  const item = (id, vendor) => ({ id, tags: ['Clothing'], vendor, ...product('Clothing', '', 'Clothing') });
+  const store = fakeStore({ productTypes: [item('1', 'Aldus'), item('2', 'Penguin'), item('3', 'penguin'), item('4', 'My Shop'), item('5', "Jo's finds"), item('6', 'Consignment'), { ...item('7', 'Ikea'), tags: [] }, { ...item('8', 'Sold Out'), tracksInventory: true, totalInventory: 0 }, { ...item('9', 'Hidden'), status: 'DRAFT' }], menu: [categoryItem('Clothing')] });
   await keepProductTypes(store, categories, 'brands', ["Jo's Finds"]);
   const groups = store.menu[0].children;
-  assert.deepEqual(groups.map((group) => group.heading), ['Type', 'Brands', 'Shop by']);
-  assert.deepEqual(groups[1].links.map((link) => link.title), ['Penguin', 'Aldus']);
-  assert.equal(groups[1].links[0].url, '/collections/books?filter.p.vendor=Penguin');
+  assert.deepEqual(groups.map((group) => group.heading), ['Type', 'Age', 'For', 'Brands', 'Shop by']);
+  assert.deepEqual(groups[3].links.map((link) => link.title), ['Penguin', 'Aldus']);
+  assert.equal(groups[3].links[0].url, '/collections/clothing?filter.p.vendor=Penguin');
   assert.deepEqual(await storeBrands(store), ['Aldus', 'Hidden', 'Ikea', "Jo's finds", 'penguin', 'Penguin', 'Sold Out'].sort((a, b) => a.localeCompare(b)));
 });
 
 test('a brand taken out of the menu stays out', () => {
-  const brands = [{ handle: 'books', brand: 'Penguin' }];
-  const [menu] = cleanMenu(addMenuBrands([categoryItem('Books')], brands));
+  const brands = [{ handle: 'clothing', brand: 'Penguin' }];
+  const [menu] = cleanMenu(addMenuBrands([categoryItem('Clothing')], brands));
   assert.equal(addMenuBrands([menu], brands), null);
   menu.children = menu.children.filter((group) => group.heading !== 'Brands');
   assert.equal(addMenuBrands(cleanMenu([menu]), brands), null);
+});
+
+test('books show no brands until the owner turns them on', () => {
+  const brands = [{ handle: 'books', brand: 'Penguin', image: 'https://cdn.shopify.com/a.jpg' }];
+  const old = { ...categoryItem('Books'), seenBrands: ['penguin'] };
+  old.children.splice(1, 0, { heading: 'Brands', links: [{ title: 'Penguin', url: '/collections/books?filter.p.vendor=Penguin' }] });
+  const [off] = cleanMenu(addMenuBrands([old], brands));
+  assert.deepEqual(off.children.map((group) => group.heading), ['Type', 'Shop by']);
+  assert.equal(addMenuBrands([off], brands), null);
+  const [on] = cleanMenu(addMenuBrands([{ ...off, brands: true }], brands));
+  assert.deepEqual(on.children[1].links, [{ title: 'Penguin', url: '/collections/books?filter.p.vendor=Penguin', image: 'https://cdn.shopify.com/a.jpg', autoImage: true }]);
+  const mine = { ...on, children: on.children.map((group) => ({ ...group, links: group.links.map((link) => (link.image ? { ...link, image: 'https://cdn.shopify.com/mine.jpg', autoImage: undefined } : link)) })) };
+  assert.equal(addMenuBrands([mine], brands), null, 'a picture the owner picked stays');
+});
+
+test('Shop all shows the newest items in stock with pictures, and sold ones come off', async () => {
+  const entry = (n, more) => ({ id: `gid://shopify/Product/${n}`, title: `Item ${n}`, handle: `item-${n}`, createdAt: `2026-01-${String(n).padStart(2, '0')}`, publishedAt: 'x', status: 'ACTIVE', tracksInventory: true, totalInventory: 1, tags: [], vendor: '', productType: '', featuredMedia: { preview: { image: { url: `https://cdn.shopify.com/${n}.jpg` } } }, ...more });
+  const store = fakeStore({ productTypes: [...Array.from({ length: 14 }, (_, n) => entry(n + 1)), entry(20, { totalInventory: 0 }), entry(21, { status: 'DRAFT' }), entry(22, { publishedAt: null })], menu: cleanMenu(defaultMenu(['Clothing'])) });
+  await keepProductTypes(store, categories, 'stock');
+  const [group, ...rest] = store.menu[0].children;
+  assert.equal(rest.length, 0);
+  assert.equal(group.links.length, 12);
+  assert.deepEqual(group.links[0], { title: 'Item 14', url: '/products/item-14', image: 'https://cdn.shopify.com/14.jpg', autoImage: true, product: 'gid://shopify/Product/14' });
+  assert.deepEqual(store.menu.slice(1).filter((item) => item.stock !== undefined), []);
+  store.products[13].totalInventory = 0;
+  await takeSoldOutOfMenu(store, 'stock', [14, 13]);
+  assert.equal(store.menu[0].children[0].links[0].title, 'Item 13');
+  const off = fillStock(store.menu.map((item, index) => (index ? item : { ...item, stock: false })), []);
+  assert.equal(off[0].children[0].links[0].title, 'All items');
+  assert.equal(fillStock(off, [{ id: 'gid://shopify/Product/1', title: 'A', handle: 'a' }]), null);
 });

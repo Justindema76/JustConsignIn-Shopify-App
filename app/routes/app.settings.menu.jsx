@@ -7,6 +7,8 @@ import PlanLocked from '../components/consignment/PlanLocked';
 import Header from '../components/consignment/Header';
 import { MenuPictureButton, MenuPicturePanel } from '../components/consignment/MenuPicture';
 import { getSellerProgram } from '../seller-program.server';
+import { keepProductTypes } from '../product-types.server';
+import { sellerShopNames } from '../seller-portal.server';
 import { MenuError, defaultMenu, ensureStoreMenu, keepPictures, loadStoreMenu, saveStoreMenu, syncCategories } from '../store-menu.server';
 import '../styles/consignment-global.css';
 import '../styles/consignment-approvals.css';
@@ -56,12 +58,20 @@ export const action = async ({ request }) => {
     const intent = form.get('intent');
     const categories = (await getSellerProgram(admin)).settings.categories || [];
     if (intent === 'reset') {
-      const items = await saveStoreMenu(admin, keepPictures(defaultMenu(categories), (await loadStoreMenu(admin, session.shop)).items), session.shop);
-      return { ok: true, items, message: 'Menu rebuilt from your categories.' };
+      await saveStoreMenu(admin, keepPictures(defaultMenu(categories), (await loadStoreMenu(admin, session.shop)).items), session.shop);
+      await keepProductTypes(admin, categories, session.shop, await sellerShopNames(admin), true);
+      return { ok: true, items: (await loadStoreMenu(admin, session.shop)).items, message: 'Menu rebuilt from your categories.' };
     }
     let items = JSON.parse(String(form.get('items') || '[]'));
     if (intent === 'add-categories') items = syncCategories(items, categories);
-    const saved = await saveStoreMenu(admin, items, session.shop);
+    const before = (await loadStoreMenu(admin, session.shop)).items;
+    let saved = await saveStoreMenu(admin, items, session.shop);
+    // "Show the newest items" or "Show brands" was changed: fill it in now.
+    const boxes = (list) => JSON.stringify(list.map((item) => [item.url, item.stock, item.brands]).filter(([, stock, brands]) => stock !== undefined || brands !== undefined).sort());
+    if (boxes(before) !== boxes(saved)) {
+      await keepProductTypes(admin, categories, session.shop, await sellerShopNames(admin), true);
+      saved = (await loadStoreMenu(admin, session.shop)).items;
+    }
     return { ok: true, items: saved, message: 'Menu saved. Your store shows it now.' };
   } catch (error) {
     if (error instanceof MenuError) return { ok: false, message: error.message };
@@ -100,6 +110,8 @@ function ItemEditor({ item, index, count, onChange, onMove, onRemove, listId }) 
   const [open, setOpen] = useState(!item.title);
   const [picking, setPicking] = useState(false);
   const groups = item.children || [];
+  const shopAll = item.url === '/collections/all' && (groups.length > 0 || typeof item.stock === 'boolean');
+  const brands = item.brands ?? !/\bbooks?\b/i.test(item.title);
   const setGroups = (next) => onChange({ ...item, children: next });
   const where = !item.inDrawer ? 'Hidden' : groups.length ? 'In the ☰ menu' : "Won't show: add sub-links";
   return (
@@ -129,12 +141,18 @@ function ItemEditor({ item, index, count, onChange, onMove, onRemove, listId }) 
           </div>
           <div style={row}>
             <label style={row}><input type="checkbox" checked={item.inDrawer} onChange={(event) => onChange({ ...item, inDrawer: event.target.checked })} /> Show in the ☰ menu (needs sub-links)</label>
+            {shopAll && <label style={row}><input type="checkbox" checked={item.stock !== false} onChange={(event) => onChange({ ...item, stock: event.target.checked })} /> Show the newest items in stock, with their pictures</label>}
+            {item.collection && <label style={row}><input type="checkbox" checked={brands} onChange={(event) => onChange({ ...item, brands: event.target.checked })} /> Show brands</label>}
           </div>
           {item.collection && (
             <p className="consignment-approval-meta">Collection: {item.collection}. Hidden on the store while the collection has no items.</p>
           )}
           <strong>Sub-links</strong>
-          {groups.map((group, groupIndex) => (
+          {groups.map((group, groupIndex) => (group.auto === 'stock' ? (
+            <p key={groupIndex} className="consignment-approval-meta" style={{ ...box, background: '#fafafa', margin: 0 }}>
+              {`${group.heading}: ${group.links.map((link) => link.title).join(', ')}. The app fills this in by itself: new items go on, sold ones come off.`}
+            </p>
+          ) : (
             <div key={groupIndex} style={{ ...box, background: '#fafafa' }}>
               <div style={row}>
                 <label style={{ flex: '1 1 200px' }}>Heading (leave empty for a plain list)
@@ -159,7 +177,7 @@ function ItemEditor({ item, index, count, onChange, onMove, onRemove, listId }) 
                 <button className="consignment-btn secondary" type="button" onClick={() => setGroups(groups.map((entry, at) => (at === groupIndex ? { ...entry, links: [...entry.links, { title: '', url: '' }] } : entry)))}>Add link</button>
               </div>
             </div>
-          ))}
+          )))}
           <div style={row}>
             <button className="consignment-btn secondary" type="button" onClick={() => setGroups([...groups, { heading: '', links: [{ title: '', url: '' }] }])}>Add group of sub-links</button>
             <button className="consignment-btn secondary" type="button" onClick={onRemove}>Remove from menu</button>
@@ -203,7 +221,7 @@ function StoreMenuRoutePage() {
         </p>
         <p className="consignment-approval-meta">
           The Type links are your products' own Shopify product types. A new type is added here by itself once a product in that category has it. For the links to narrow the list, your store needs the filters turned on: in Shopify's free Search & Discovery app, open Filters, choose Add filter, and add Product type.
-          Brands come from Shopify the same way: they are your products' vendors, and need the Vendor filter.
+          Brands come from Shopify the same way: they are your products' vendors, and need the Vendor filter. Each category has a Show brands box; it starts off for books.
         </p>
         <datalist id={listId}>
           {data.pages.map((page) => <option key={page.url} value={page.url}>{page.title}</option>)}

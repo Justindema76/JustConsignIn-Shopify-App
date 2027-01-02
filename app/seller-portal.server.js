@@ -411,6 +411,12 @@ function summarizeSeller(seller, own) {
 }
 
 // Every seller's dashboard, for the store owner.
+// The shop names of online sellers.
+export async function sellerShopNames(admin) {
+  const portal = await loadPortal(admin);
+  return portal.consignors.map((consignor) => consignor.details?.sellerApplication?.shopName).filter(Boolean);
+}
+
 export async function getSellerDashboards(admin) {
   const portal = await loadPortal(admin);
   const sellers = portal.consignors.filter((entry) => entry.details.customerId);

@@ -51,7 +51,7 @@ async function upload(file, title) {
 }
 
 export function pictureLabel(link) {
-  if (link.image) return 'Your picture';
+  if (link.image && !link.autoImage) return 'Your picture';
   return link.noImage ? 'No picture' : 'Automatic';
 }
 
@@ -80,6 +80,7 @@ export function MenuPicturePanel({ link, onChange, onClose }) {
   const set = (image, noImage) => {
     const rest = { ...link };
     delete rest.image;
+    delete rest.autoImage;
     delete rest.noImage;
     onChange({ ...rest, ...(image ? { image } : {}), ...(noImage ? { noImage: true } : {}) });
   };
@@ -108,7 +109,7 @@ export function MenuPicturePanel({ link, onChange, onClose }) {
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         <button className="consignment-btn primary" type="button" disabled={Boolean(busy)} onClick={() => input.current?.click()}>Upload a picture</button>
         <button className="consignment-btn secondary" type="button" disabled={Boolean(busy)} onClick={() => load()}>Choose from your store</button>
-        {(link.image || link.noImage) && <button className="consignment-btn secondary" type="button" disabled={Boolean(busy)} onClick={() => set()}>Use automatic</button>}
+        {((link.image && !link.autoImage) || link.noImage) && <button className="consignment-btn secondary" type="button" disabled={Boolean(busy)} onClick={() => set()}>Use automatic</button>}
         {!link.noImage && <button className="consignment-btn secondary" type="button" disabled={Boolean(busy)} onClick={() => set('', true)}>No picture</button>}
         <button className="consignment-btn secondary" type="button" onClick={onClose}>Close</button>
         <input ref={input} type="file" accept="image/*" hidden onChange={send} />

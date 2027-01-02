@@ -94,18 +94,19 @@ export function cleanUrl(value) {
 }
 
 // The picture on a link. image: one the owner picked (from the store's own
-// Files). noImage: they want none. Neither: the theme shows a photo of one
+// Files), or with autoImage one the app filled in. noImage: they want none. Neither: the theme shows a photo of one
 // of the store's items.
 function cleanPicture(link) {
   const image = text(link?.image, 500);
-  if (/^https:\/\/cdn\.shopify\.com\/[^\s"'<>]+$/.test(image)) return { image };
+  if (/^https:\/\/cdn\.shopify\.com\/[^\s"'<>]+$/.test(image)) return { image, ...(link?.autoImage === true ? { autoImage: true } : {}) };
   return link?.noImage === true ? { noImage: true } : {};
 }
 
 function cleanLink(link) {
   const title = text(link?.title, 80);
   const url = cleanUrl(link?.url);
-  return title && url ? { title, url, ...cleanPicture(link) } : null;
+  const product = /^gid:\/\/shopify\/Product\/\d+$/.test(link?.product || '') ? { product: link.product } : {};
+  return title && url ? { title, url, ...cleanPicture(link), ...product } : null;
 }
 
 // Starting the menu over keeps the pictures the owner picked.
@@ -134,6 +135,7 @@ export function cleanMenu(items) {
     const children = (Array.isArray(raw?.children) ? raw.children : []).slice(0, MAX_GROUPS)
       .map((group) => ({
         heading: text(group?.heading, 60),
+        ...(group?.auto === 'stock' ? { auto: 'stock' } : {}),
         links: (Array.isArray(group?.links) ? group.links : []).slice(0, MAX_LINKS).map(cleanLink).filter(Boolean),
       }))
       .filter((group) => group.links.length);
@@ -152,6 +154,8 @@ export function cleanMenu(items) {
     if (/^[a-z0-9][a-z0-9-]*$/.test(collection)) item.collection = collection;
     const allLabel = text(raw?.allLabel, 60);
     if (allLabel) item.allLabel = allLabel;
+    if (typeof raw?.stock === 'boolean') item.stock = raw.stock;
+    if (typeof raw?.brands === 'boolean') item.brands = raw.brands;
     if (raw?.source === 'category') item.source = 'category';
     if (Array.isArray(raw?.seenBrands)) item.seenBrands = raw.seenBrands.map((brand) => text(brand, 80).toLowerCase()).filter(Boolean).slice(0, 500);
     if (Array.isArray(raw?.seenTypes)) item.seenTypes = raw.seenTypes.map((type) => text(type, 80).toLowerCase()).filter(Boolean).slice(0, 500);
@@ -227,12 +231,26 @@ export function addMenuTypes(items, types = []) {
 }
 
 // The same for brands, Shopify's vendors ([{ handle, brand }], most items
-// first): their own group in each category, above "Shop by".
+// first, with a photo of one): their own group in each category, above "Shop
+// by". A category's "Show brands" box turns them off; on books, where the
+// brand is only the publisher, they are off until the owner turns them on.
 const BRAND_FILTER = 'filter.p.vendor=';
+export function showsBrands(item) {
+  return item?.brands ?? guessKind(item?.title) !== 'books';
+}
+const onlyBrands = (group) => group.links?.length > 0 && group.links.every((link) => link.url.includes(BRAND_FILTER));
 export function addMenuBrands(items, brands = []) {
   let changed = false;
   const next = items.map((item) => {
     if (!item.collection) return item;
+    if (!showsBrands(item)) {
+      const children = (item.children || []).filter((group) => !onlyBrands(group));
+      if (children.length === (item.children || []).length && !item.seenBrands) return item;
+      changed = true;
+      const rest = { ...item, children };
+      delete rest.seenBrands;
+      return rest;
+    }
     const base = (item.url || `/collections/${item.collection}`).split('?')[0];
     const groups = (item.children || []).map((group) => ({ ...group, links: [...group.links] }));
     let group = groups.find((entry) => entry.links.some((link) => link.url.includes(BRAND_FILTER)));
@@ -240,7 +258,14 @@ export function addMenuBrands(items, brands = []) {
     let added = false;
     for (const entry of brands) {
       const brand = text(entry.brand, 80);
-      if (entry.handle !== item.collection || !brand || seen.has(brand.toLowerCase())) continue;
+      if (entry.handle !== item.collection || !brand) continue;
+      const at = group ? group.links.findIndex((link) => link.url.includes(BRAND_FILTER) && link.title.toLowerCase() === brand.toLowerCase()) : -1;
+      const now = group?.links[at];
+      if (now && entry.image && !now.noImage && (!now.image || now.autoImage) && now.image !== entry.image) {
+        group.links[at] = { ...now, image: entry.image, autoImage: true };
+        added = true;
+      }
+      if (seen.has(brand.toLowerCase())) continue;
       if (!group) {
         if (groups.length >= MAX_GROUPS) break;
         group = { heading: 'Brands', links: [] };
@@ -248,7 +273,7 @@ export function addMenuBrands(items, brands = []) {
         groups.splice(at === -1 ? groups.length : at, 0, group);
       }
       if (group.links.length >= MAX_LINKS) break;
-      group.links.push({ title: brand, url: `${base}?${BRAND_FILTER}${q(brand)}` });
+      group.links.push({ title: brand, url: `${base}?${BRAND_FILTER}${q(brand)}`, ...(entry.image ? { image: entry.image, autoImage: true } : {}) });
       seen.add(brand.toLowerCase());
       added = true;
     }
@@ -257,6 +282,61 @@ export function addMenuBrands(items, brands = []) {
     return { ...item, children: groups, seenBrands: [...seen] };
   });
   return changed ? next : null;
+}
+
+// "Shop all" shows the newest items in stock with their photos, kept up to
+// date by the app ([{ id, title, handle, image }], newest first), until the
+// owner unticks the box. It takes the place of the plain links it used to
+// have. Null when nothing changes.
+export const STOCK_ITEMS = 12;
+const PLAIN_SHOP_ALL = ['all items', 'new arrivals', 'under $250', 'under $500', 'like new'];
+export const isShopAll = (item) => item?.url === '/collections/all' && (item.children?.length > 0 || typeof item.stock === 'boolean');
+
+export function fillStock(items, products = []) {
+  const at = items.findIndex(isShopAll);
+  if (at === -1) return null;
+  const item = items[at];
+  const links = products.slice(0, STOCK_ITEMS).map((product) => {
+    const title = text(product.title, 200);
+    return {
+      title: title.length > 48 ? `${title.slice(0, 47).trim()}…` : title,
+      url: `/products/${product.handle}`,
+      ...(product.image ? { image: product.image, autoImage: true } : {}),
+      product: product.id,
+    };
+  });
+  let children = item.children || [];
+  let stock = item.stock;
+  if (stock === undefined) {
+    if (!links.length) return null;
+    stock = true;
+    children = children.filter((group) => !group.links.every((link) => PLAIN_SHOP_ALL.includes(link.title.toLowerCase()) && link.url.startsWith('/collections/all')));
+  }
+  const place = Math.max(0, children.findIndex((group) => group.auto === 'stock'));
+  children = children.filter((group) => group.auto !== 'stock');
+  if (stock && links.length) children.splice(place, 0, { heading: 'In stock now', auto: 'stock', links });
+  // With the box off and nothing else left, the plain links come back.
+  if (!stock && !children.length) children = defaultMenu()[0].children;
+  const next = cleanMenu(items.map((entry, index) => (index === at ? { ...item, stock, children } : entry)));
+  return JSON.stringify(next) === JSON.stringify(cleanMenu(items)) ? null : next;
+}
+
+// Takes products that just sold out off "Shop all" right away.
+export async function dropFromMenu(admin, shop, productIds) {
+  const current = await loadStoreMenu(admin, shop);
+  const gone = new Set(productIds);
+  let dropped = false;
+  const items = current.items.map((item) => ({
+    ...item,
+    children: (item.children || []).map((group) => {
+      if (group.auto !== 'stock') return group;
+      const links = group.links.filter((link) => !gone.has(link.product));
+      if (links.length !== group.links.length) dropped = true;
+      return { ...group, links };
+    }),
+  }));
+  if (dropped) await saveStoreMenu(admin, items, shop);
+  return dropped;
 }
 
 function filterGroup(heading, base, field, values) {
