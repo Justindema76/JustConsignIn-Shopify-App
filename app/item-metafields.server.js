@@ -211,6 +211,19 @@ export async function setItemTypeField(admin, productId, type, shop) {
   }
 }
 
+// The store edited one listed item: what the store page and its filters show
+// about it follows.
+export async function setItemDetailFields(admin, productId, item, shop) {
+  if (!String(productId || '').startsWith('gid://shopify/Product/')) return;
+  try {
+    await ensureItemDefinitions(admin, shop);
+    const { department, age_group: age, condition, size } = itemProductValues(item);
+    await writeValues(admin, productId, NAMESPACE, ITEM_PRODUCT_FIELDS, { department, age_group: age, condition, size });
+  } catch (error) {
+    console.warn('Could not save item details on the product', error?.message);
+  }
+}
+
 const LINK_KINDS = ['instagram', 'facebook', 'tiktok', 'youtube', 'x', 'website'];
 
 const policyLink = (value) => (/^https?:\/\/\S+$/i.test(String(value || '')) ? String(value) : '');

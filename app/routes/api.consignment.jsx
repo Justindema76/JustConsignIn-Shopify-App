@@ -13,7 +13,7 @@ import { NOT_SELLER_ITEM_TAGS, SELLER_ITEM_TAGS, sellerListing, sellerSeo } from
 import { cleanShopHandle, ensureSellerStore } from '../seller-store.server';
 import { setSellerProductFields } from '../seller-metafields.server';
 import { keepProductTypes, shopifyBrand, showTypeInMenu, storeBrands, storeProductTypes } from '../product-types.server';
-import { setItemProductFields, setItemTypeField, fillAllItemFieldsOnce } from '../item-metafields.server';
+import { setItemDetailFields, setItemProductFields, setItemTypeField, fillAllItemFieldsOnce } from '../item-metafields.server';
 import { ensureCategoryCollection, categoryTag } from '../category-collections.server';
 import { clearProductStock, moveSellerStock } from '../seller-stock.server';
 import { setPackedDimensions } from '../packed-dimensions.server';
@@ -2427,6 +2427,10 @@ async function act(request, admin, session) {
           type: '',
         }),
       );
+
+      // For, Age, condition and size are fields on the product too: the
+      // store's tiles and filters read them there.
+      if (existing.shopifyProductId) await setItemDetailFields(admin, existing.shopifyProductId, mapItem(saved), session?.shop);
 
       // Its type is Shopify's Product type, so a new one goes there too.
       const newType = input.itemType === undefined ? undefined : typeName(String(input.itemType).trim().slice(0, 100), input.category);

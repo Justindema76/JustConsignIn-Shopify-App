@@ -402,7 +402,7 @@ export default function EditItemScreen({
                       saveDisabled={!canSave || isSold}
                       saveLabel="Save manual changes"
                       showItemNumber
-                      helperText="Updates the consignment item. Its Type and Brand are also changed in Shopify; the other Shopify product details are on the Shopify listing tab."
+                      helperText="Updates the consignment item. Its Type, Brand, For, Age, Size and Condition are also changed in Shopify; the other Shopify product details are on the Shopify listing tab."
                     />
                   </fieldset>
                 </>
