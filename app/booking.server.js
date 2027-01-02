@@ -1,21 +1,21 @@
 // Consignment appointments.
 //
-//   1. Someone books on the store's page (/apps/sell/book): who they are and
-//      up to five items.
-//   2. The store says yes or no to each item and sets the time (Appointments).
-//   3. They get an email with the time and a private link to sign up
-//      (/apps/sell/signup), already filled in from the booking.
-//   4. Signing up makes them a consignor, and adds the items the store said
-//      yes to as drafts under their name. Nothing goes on the store.
+//   1. Someone fills in one form on the store's page (/apps/sell/book): who
+//      they are, up to five items, and the consignment terms.
+//   2. The store sets the time (Appointments) and they get an email.
+//   3. They come in and go through the items together. The store says yes or
+//      no to each and approves.
+//   4. Approving makes them a consignor, with those items as drafts under
+//      their name. Nothing goes on the store.
 //
 // Each booking is one of the app's own records in the store.
 
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { askShopify, everyRecord } from './all-records.server.js';
 import { isEmail } from './email-address.js';
 import { emailReady, sendEmail } from './email.server.js';
 import { getActivePlan, itemLimit } from './billing.server.js';
-import { BookingError, cleanApproval, cleanBooking, cleanBookingSettings, cleanSignUp, kindsTaken, niceClock, niceDay, parseBookingSettings, termsText } from './lib/booking.js';
+import { BookingError, cleanAccepted, cleanBooking, cleanBookingSettings, cleanVisit, kindsTaken, niceClock, niceDay, parseBookingSettings, termsText } from './lib/booking.js';
 import { consignorDetails, itemDetails, parseConsignorDetails } from './lib/recordDetails.js';
 import { ensureMetaobjectsInstalled } from './metaobjects.server.js';
 import { categoryNames, parseSellerProgram } from './seller-program.server.js';
@@ -25,17 +25,14 @@ import { storeToday } from './store-day.server.js';
 
 const TYPE = 'jci_booking';
 const SETTINGS = { namespace: 'justconsignin', key: 'bookings' };
-const LINK_DAYS = 30;
 const MAX_WAITING_EACH = 2; // requests one email address can have waiting
 const MAX_WAITING = 100; // and the whole store, so the page can't be flooded
-const DAY = 24 * 60 * 60 * 1000;
 
 const FIELDS = [
   { key: 'name', name: 'Name', type: 'single_line_text_field' },
   { key: 'email', name: 'Email', type: 'single_line_text_field' },
   { key: 'status', name: 'Status', type: 'single_line_text_field' },
   { key: 'details', name: 'Details', type: 'multi_line_text_field' },
-  { key: 'link', name: 'Sign-up link', type: 'single_line_text_field' },
   { key: 'created_at', name: 'Requested', type: 'date_time' },
 ];
 
@@ -92,7 +89,6 @@ const PICTURES = `#graphql
   query BookingPictures($ids: [ID!]!) { nodes(ids: $ids) { id ... on MediaImage { image { url(transform: { maxWidth: 400, maxHeight: 400 }) } } } }
 `;
 
-const hashOf = (token) => createHash('sha256').update(String(token || '')).digest('hex');
 const noErrors = (result) => {
   if (result?.userErrors?.length) throw new Error(result.userErrors.map((error) => error.message).join(', '));
 };
@@ -116,7 +112,7 @@ function mapBooking(node) {
   const field = fieldsOf(node);
   let details = {};
   try { details = JSON.parse(field.details || '{}'); } catch { /* shown as empty */ }
-  return { ...details, items: details.items || [], id: node.handle, recordId: node.id, email: field.email || '', status: field.status || 'waiting', link: field.link || '', createdAt: field.created_at || '' };
+  return { ...details, items: details.items || [], id: node.handle, recordId: node.id, email: field.email || '', status: field.status || 'waiting', createdAt: field.created_at || '' };
 }
 
 async function save(admin, type, handle, values) {
@@ -127,8 +123,8 @@ async function save(admin, type, handle, values) {
 }
 
 function saveBooking(admin, booking, changes = {}) {
-  const { id, email, status, link, createdAt, ...details } = { ...booking, ...changes, recordId: undefined };
-  return save(admin, TYPE, id, { name: `${details.firstName} ${details.lastName}`, email, status, link, created_at: createdAt, details: JSON.stringify(details) });
+  const { id, email, status, createdAt, ...details } = { ...booking, ...changes, recordId: undefined };
+  return save(admin, TYPE, id, { name: `${details.firstName} ${details.lastName}`, email, status, created_at: createdAt, details: JSON.stringify(details) });
 }
 
 async function allBookings(admin, shop) {
@@ -166,7 +162,7 @@ async function send(shop, message, sender = sendEmail) {
 
 export async function bookingPage(admin) {
   const { shop, settings, kinds } = await loadShop(admin);
-  return { open: settings.open, storeName: shop.name, kinds, today: storeToday() };
+  return { open: settings.open, storeName: shop.name, kinds, today: storeToday(), share: settings.share, terms: termsText(settings) };
 }
 
 // photos: one file (or nothing) for each item, in the same order.
@@ -191,7 +187,7 @@ export async function requestBooking(admin, shopDomain, input, photos, { upload,
     if (photos[index] && upload) item.photoId = await upload(admin, photos[index], `Appointment ${item.title}`);
   }));
   const id = `booking-${Date.now()}-${randomBytes(4).toString('hex')}`;
-  await saveBooking(admin, { ...booking, id, status: 'waiting', link: '', createdAt: new Date().toISOString() });
+  await saveBooking(admin, { ...booking, id, status: 'waiting', createdAt: new Date().toISOString(), agreement: { at: new Date().toISOString(), share: settings.share, terms: termsText(settings) } });
 
   const notify = parseStoreButtons(shop.buttons?.value);
   await send(shop, {
@@ -202,7 +198,7 @@ export async function requestBooking(admin, shopDomain, input, photos, { upload,
       storeName: shop.name,
       heading: `${booking.firstName} ${booking.lastName} wants to bring in ${booking.items.length} item${booking.items.length === 1 ? '' : 's'}`,
       lines: [`Wants: ${niceDay(booking.day)}, ${booking.time.toLowerCase()}`, ...booking.items.map((item) => [item.title, item.brand, item.size && `size ${item.size}`, item.condition].filter(Boolean).join(', '))],
-      button: { label: 'Approve or decline', url: `https://admin.shopify.com/store/${shop.myshopifyDomain.replace('.myshopify.com', '')}/apps/justconsignin/app/appointments` },
+      button: { label: 'Set the time', url: `https://admin.shopify.com/store/${shop.myshopifyDomain.replace('.myshopify.com', '')}/apps/justconsignin/app/appointments` },
       footer: 'To change or stop these emails, open JustConsignIn in Shopify, then Settings, Sell with us.',
     }),
   }, sender);
@@ -225,7 +221,7 @@ export async function listBookings(admin, shopDomain) {
     emails: emailReady(),
     bookUrl: storePage(shop, '/apps/sell/book'),
     today: storeToday(),
-    bookings: bookings.map((entry) => ({ ...entry, link: undefined, recordId: undefined, items: entry.items.map((item) => ({ ...item, photo: urls.get(item.photoId) || '' })) })),
+    bookings: bookings.map((entry) => ({ ...entry, recordId: undefined, items: entry.items.map((item) => ({ ...item, photo: urls.get(item.photoId) || '' })) })),
   };
 }
 
@@ -241,50 +237,41 @@ export async function saveBookingSettings(admin, input) {
   return settings;
 }
 
-// Approves (or, for one already approved, changes the time and sends a new
-// link, which turns the old one off).
-export async function approveBooking(admin, shopDomain, input, { sender } = {}) {
+// Sets the time and emails them. Used again to change the time.
+export async function confirmBooking(admin, shopDomain, input, { sender } = {}) {
   const booking = await oneBooking(admin, shopDomain, input.id);
-  if (!['waiting', 'approved'].includes(booking.status)) throw new BookingError('This appointment was already dealt with.');
-  const answer = cleanApproval(input, booking, storeToday());
+  if (!['waiting', 'booked'].includes(booking.status)) throw new BookingError('This appointment was already dealt with.');
+  const visit = cleanVisit(input, storeToday());
   const { shop } = await loadShop(admin);
-  const token = randomBytes(24).toString('base64url');
-  const url = storePage(shop, `/apps/sell/signup?link=${token}`);
-  const approved = {
-    ...booking,
-    status: 'approved',
-    link: hashOf(token),
-    linkUntil: new Date(Date.now() + LINK_DAYS * DAY).toISOString(),
-    items: booking.items.map((item, index) => ({ ...item, accepted: answer.accepted[index] })),
-    visitDay: answer.day,
-    visitClock: answer.clock,
-    visitNote: answer.note,
-  };
-  await saveBooking(admin, approved);
-  const yes = approved.items.filter((item) => item.accepted).map((item) => item.title);
-  const no = approved.items.filter((item) => !item.accepted).map((item) => item.title);
+  await saveBooking(admin, booking, { ...visit, status: 'booked' });
+  const moved = booking.status === 'booked';
   const sent = await send(shop, {
     to: booking.email,
     replyTo: shop.contactEmail || shop.email,
-    subject: `Your appointment at ${shop.name} is confirmed`,
+    subject: moved ? `Your appointment at ${shop.name} has a new time` : `Your appointment at ${shop.name} is confirmed`,
     ...layout({
       storeName: shop.name,
-      heading: 'Your appointment is confirmed',
+      heading: moved ? 'Your appointment has a new time' : 'Your appointment is confirmed',
       lines: [
         `Hi ${booking.firstName},`,
-        `We'd like to meet you on ${niceDay(answer.day)} at ${niceClock(answer.clock)}.`,
-        `Please bring: ${yes.join(', ')}.`,
-        ...(no.length ? [`Please leave at home: ${no.join(', ')}.`] : []),
-        "Before you come in, please finish signing up. We've filled in your details already.",
+        `We'll see you on ${niceDay(visit.visitDay)} at ${niceClock(visit.visitClock)}.`,
+        `Please bring: ${booking.items.map((item) => item.title).join(', ')}.`,
+        "We'll go through your items together when you're here. There's nothing else to fill in.",
       ],
-      quote: answer.note,
-      quoteBy: answer.note ? shop.name : '',
-      button: { label: 'Finish signing up', url },
-      footer: `This link is just for you and works for ${LINK_DAYS} days. You're getting this because you asked for an appointment at ${shop.name}.`,
+      quote: visit.visitNote,
+      quoteBy: visit.visitNote ? shop.name : '',
+      button: { label: 'Visit our store', url: storePage(shop, '/') },
+      footer: `Can't make it? Reply to this email. You're getting this because you asked for an appointment at ${shop.name}.`,
     }),
   }, sender);
-  // The link is shown once in the app, to text or copy if the email fails.
-  return { sent, url };
+  return { sent };
+}
+
+// They came in, but nothing was taken. No email: they were there.
+export async function closeBooking(admin, shopDomain, input) {
+  const booking = await oneBooking(admin, shopDomain, input.id);
+  if (booking.status !== 'booked') throw new BookingError('This appointment was already dealt with.');
+  await saveBooking(admin, booking, { status: 'closed' });
 }
 
 export async function declineBooking(admin, shopDomain, input, { sender } = {}) {
@@ -292,7 +279,7 @@ export async function declineBooking(admin, shopDomain, input, { sender } = {}) 
   if (booking.status !== 'waiting') throw new BookingError('This appointment was already dealt with.');
   const { shop } = await loadShop(admin);
   const note = String(input.note || '').trim().slice(0, 500);
-  await saveBooking(admin, booking, { status: 'declined', link: '' });
+  await saveBooking(admin, booking, { status: 'declined' });
   const sent = await send(shop, {
     to: booking.email,
     replyTo: shop.contactEmail || shop.email,
@@ -315,7 +302,7 @@ export async function deleteBooking(admin, shopDomain, id) {
   noErrors((await askShopify(admin, DELETE, { id: booking.recordId })).metaobjectDelete);
 }
 
-/* ---------- Signing up ---------- */
+/* ---------- Approving at the appointment ---------- */
 
 async function everyConsignor(admin) {
   return (await everyRecord(admin, PEOPLE)).map((node) => {
@@ -329,34 +316,7 @@ async function everyConsignor(admin) {
 const samePerson = (people, booking) => people.find((entry) => entry.details.importKey === booking.id)
   || people.find((entry) => !entry.details.customerId && entry.email.trim().toLowerCase() === booking.email.trim().toLowerCase());
 
-async function bookingFor(admin, shopDomain, token) {
-  const hash = hashOf(token);
-  const booking = token ? (await allBookings(admin, shopDomain)).find((entry) => entry.link && entry.link === hash) : null;
-  if (!booking || !['approved', 'signed'].includes(booking.status) || Date.parse(booking.linkUntil) < Date.now()) {
-    throw new BookingError('This link no longer works. Please ask the store for a new one.', 404);
-  }
-  return booking;
-}
-
-export async function signUpPage(admin, shopDomain, token) {
-  const booking = await bookingFor(admin, shopDomain, token);
-  const { shop, settings } = await loadShop(admin);
-  const visit = `${niceDay(booking.visitDay)} at ${niceClock(booking.visitClock)}`;
-  if (booking.status !== 'approved') return { done: true, storeName: shop.name, visit };
-  const known = samePerson(await everyConsignor(admin), booking);
-  const share = known ? known.commissionPct : settings.share;
-  const { firstName, lastName, phone, email, address, city, province, postalCode } = booking;
-  return {
-    storeName: shop.name,
-    visit,
-    person: { firstName, lastName, phone, email, address, city, province, postalCode },
-    items: booking.items.filter((item) => item.accepted).map((item) => item.title),
-    share,
-    terms: termsText(settings, share),
-  };
-}
-
-const busy = new Map(); // one sign-up at a time for each booking
+const busy = new Map(); // one approval at a time for each booking
 async function oneAtATime(key, work) {
   while (busy.has(key)) await busy.get(key).catch(() => null);
   const running = work();
@@ -364,47 +324,46 @@ async function oneAtATime(key, work) {
   try { return await running; } finally { busy.delete(key); }
 }
 
-export function signUp(admin, shopDomain, token, input) {
-  return oneAtATime(hashOf(token), async () => {
-    const booking = await bookingFor(admin, shopDomain, token);
-    if (booking.status !== 'approved') return { ok: true };
-    const person = cleanSignUp(input);
-    const { shop, settings } = await loadShop(admin);
-    const setup = await ensureMetaobjectsInstalled(admin, shopDomain);
-    if (!setup.ok) throw new Error(setup.errors.map((error) => error.message).join(', '));
-    const people = await everyConsignor(admin);
-    const known = samePerson(people, booking);
-    const share = known ? known.commissionPct : settings.share;
-    const agreement = { at: new Date().toISOString(), share, terms: termsText(settings, share) };
-    let saved = known;
-    if (known) {
-      await save(admin, 'consignor', known.handle, {
-        phone: person.phone,
-        notes: consignorDetails({ ...known.details, ...person, province: person.province || known.details.province, agreement }),
-      });
-    } else {
-      const number = Math.max(0, ...people.map((entry) => entry.number)) + 1;
-      saved = await save(admin, 'consignor', `consignor-${number}-${booking.id}`, {
-        number,
-        first_name: person.firstName,
-        last_name: person.lastName,
-        phone: person.phone,
-        email: booking.email,
-        date_joined: storeToday(),
-        commission_pct: share,
-        notes: consignorDetails({ ...person, province: person.province || shop.shopAddress?.province || '', country: shop.shopAddress?.countryCodeV2 || '', importKey: booking.id, agreement }),
-      });
+// Makes them a consignor and adds the items the store said yes to. Safe to
+// run again: if adding the items stopped part way, it adds only the rest.
+export function approveBooking(admin, shopDomain, input) {
+  return oneAtATime(String(input.id), async () => {
+    let booking = await oneBooking(admin, shopDomain, input.id);
+    if (!['booked', 'approved'].includes(booking.status)) throw new BookingError('Set the time of the appointment first.');
+    if (booking.status === 'booked') {
+      const accepted = cleanAccepted(input, booking);
+      const { shop } = await loadShop(admin);
+      const setup = await ensureMetaobjectsInstalled(admin, shopDomain);
+      if (!setup.ok) throw new Error(setup.errors.map((error) => error.message).join(', '));
+      const people = await everyConsignor(admin);
+      const known = samePerson(people, booking);
+      const { address, city, postalCode, unsoldPreference, agreement } = booking;
+      const contact = { address, city, postalCode, unsoldPreference };
+      let saved = known;
+      if (known) {
+        await save(admin, 'consignor', known.handle, { phone: booking.phone, notes: consignorDetails({ ...known.details, ...contact }) });
+      } else {
+        const number = Math.max(0, ...people.map((entry) => entry.number)) + 1;
+        saved = await save(admin, 'consignor', `consignor-${number}-${booking.id}`, {
+          number,
+          first_name: booking.firstName,
+          last_name: booking.lastName,
+          phone: booking.phone,
+          email: booking.email,
+          date_joined: storeToday(),
+          commission_pct: agreement.share, // what they agreed to
+          notes: consignorDetails({ ...contact, province: booking.province || shop.shopAddress?.province || '', country: shop.shopAddress?.countryCodeV2 || '', importKey: booking.id, agreement }),
+        });
+      }
+      booking = { ...booking, status: 'approved', consignorId: saved.id, items: booking.items.map((item, index) => ({ ...item, accepted: accepted[index] })) };
+      await saveBooking(admin, booking);
     }
-    const signed = { ...booking, ...person, status: 'signed', consignorId: saved.id };
-    await saveBooking(admin, signed);
-    // They are signed up either way. If the items could not be added, the
-    // Appointments page has a button to try again.
     try {
-      await addItems(admin, signed);
+      return { added: await addItems(admin, booking) };
     } catch (error) {
-      console.error('Could not add the items from a booking', error?.message);
+      if (!(error instanceof BookingError)) console.error('Could not add the items from a booking', error?.message);
+      return { added: 0, problem: `They're a consignor now, but their items couldn't be added. ${error instanceof BookingError ? error.message : 'Press Add their items to try again.'}` };
     }
-    return { ok: true };
   });
 }
 
@@ -431,7 +390,7 @@ async function addItems(admin, booking) {
     const values = {
       item_number: itemNumber,
       consignor: consignor.id,
-      date_received: booking.visitDay,
+      date_received: storeToday(),
       category: item.kind,
       description: item.title,
       size: item.size,
@@ -449,15 +408,6 @@ async function addItems(admin, booking) {
     await saveBooking(admin, booking, { items });
   }
   return left;
-}
-
-export async function addBookingItems(admin, shopDomain, id) {
-  const first = await oneBooking(admin, shopDomain, id);
-  return oneAtATime(first.link || first.id, async () => {
-    const booking = await oneBooking(admin, shopDomain, id);
-    if (booking.status !== 'signed') throw new BookingError('They need to finish signing up first.');
-    return { added: await addItems(admin, booking) };
-  });
 }
 
 // Shopify asked to erase a shopper: their bookings go, found by email.

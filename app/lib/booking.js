@@ -25,7 +25,7 @@ export const DEFAULT_TERMS = `1. Your items. You own what you bring in and have 
 
 4. Still yours. An item belongs to you until it sells.
 
-5. Unsold items. If something doesn't sell, we do what you chose when you signed up.`;
+5. Unsold items. If something doesn't sell, we do what you chose on this form.`;
 
 const line = (value, max) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 
@@ -110,29 +110,27 @@ export function cleanBooking(input, { kinds, today }) {
   if (day < today) throw new BookingError('Choose a day that has not passed.');
   const time = TIMES.includes(input.time) ? input.time : '';
   if (!time) throw new BookingError('Choose the best time of day.');
-  return { ...person, email, items, day, time };
+  const unsoldPreference = UNSOLD.includes(input.unsoldPreference) ? input.unsoldPreference : '';
+  if (!unsoldPreference) throw new BookingError("Choose what happens if something doesn't sell.");
+  if (input.agree !== true) throw new BookingError('Please read and agree to the consignment terms.');
+  return { ...person, email, items, day, time, unsoldPreference };
 }
 
-// What the store decided: a yes or no for each item, and when to come in.
-export function cleanApproval(input, booking, today) {
-  const accepted = booking.items.map((item, index) => (input.accepted || []).map(Number).includes(index));
-  if (!accepted.some(Boolean)) throw new BookingError('Say yes to at least one item, or say no thanks to the whole request.');
+// When the store wants them to come in.
+export function cleanVisit(input, today) {
   const day = line(input.day, 10);
   const clock = line(input.clock, 5);
   if (!realDay(day)) throw new BookingError('Choose the day of the appointment.');
   if (day < today) throw new BookingError('Choose a day that has not passed.');
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(clock)) throw new BookingError('Choose the time of the appointment.');
-  return { accepted, day, clock, note: String(input.note || '').trim().slice(0, 500) };
+  return { visitDay: day, visitClock: clock, visitNote: String(input.note || '').trim().slice(0, 500) };
 }
 
-// The sign-up form. The email can't be changed there: the private link was
-// sent to it, so it is the one thing known to be theirs.
-export function cleanSignUp(input) {
-  const person = cleanPerson(input);
-  const unsoldPreference = UNSOLD.includes(input.unsoldPreference) ? input.unsoldPreference : '';
-  if (!unsoldPreference) throw new BookingError("Choose what happens if something doesn't sell.");
-  if (input.agree !== true) throw new BookingError('Please read and agree to the consignment terms.');
-  return { ...person, unsoldPreference };
+// The yes or no for each item, decided together at the appointment.
+export function cleanAccepted(input, booking) {
+  const accepted = booking.items.map((item, index) => (input.accepted || []).map(Number).includes(index));
+  if (!accepted.some(Boolean)) throw new BookingError('Say yes to at least one item.');
+  return accepted;
 }
 
 export function niceDay(day) {

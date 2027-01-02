@@ -1,7 +1,6 @@
-// The two pages people see on the store: booking an appointment
-// (/apps/sell/book) and signing up from the email (/apps/sell/signup).
-// Returned through the app proxy, so they sit inside the store's theme and
-// use its fonts. Everything typed by a person is put on the page with
+// The page people see on the store to book an appointment and sign up to
+// consign, in one form (/apps/sell/book). Returned through the app proxy, so
+// it sits inside the store's theme and uses its fonts. Everything typed by a person is put on the page with
 // textContent or as a value, never as HTML.
 
 const SHARED = String.raw`
@@ -14,7 +13,6 @@ const SHARED = String.raw`
   .jci-book label.f { display: block; margin: 14px 0 0; font-size: 14px; font-weight: 600; }
   .jci-book label.f small { font-weight: 400; color: #55584f; }
   .jci-book input:not([type=checkbox]):not([type=file]), .jci-book select { display: block; width: 100%; height: 46px; margin: 5px 0 0; padding: 0 12px; border: 1px solid #8f8d83; border-radius: 7px; background-color: #fff; color: #262a24; font-weight: 400; font-size: 16px; font-family: inherit; }
-  .jci-book input[readonly] { background-color: #e9e6df !important; }
   .jci-book .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
   .jci-book .item { margin: 14px 0 0; padding: 14px; border: 1px solid #cfcabd; border-radius: 10px; background: #fff; }
   .jci-book .top { display: flex; align-items: center; justify-content: space-between; min-height: 32px; }
@@ -29,7 +27,6 @@ const SHARED = String.raw`
   .jci-book .go[disabled] { opacity: .6; }
   .jci-book .check { display: flex; gap: 10px; align-items: flex-start; margin: 16px 0 0; }
   .jci-book .check input { flex: none; width: 22px; height: 22px; margin: 1px 0 0; }
-  .jci-book .ok { margin: 12px 0 0; padding: 10px 14px; border-radius: 8px; background: #dcf5e5; color: #14532d; font-weight: 600; }
   .jci-book .bad { margin: 16px 0 0; padding: 10px 14px; border-radius: 8px; background: #fde8e8; color: #8f1414; font-weight: 600; }
   .jci-book .terms { max-height: 260px; margin: 12px 0 0; padding: 14px; overflow: auto; border: 1px solid #cfcabd; border-radius: 8px; background: #fff; font-size: 15px; white-space: pre-wrap; }
   .jci-book .hp { position: absolute; left: -9999px; }
@@ -74,10 +71,10 @@ window.JCIBook = (function () {
     return h('label', { class: 'f' }, [h('span', { text: label }), note && h('small', { text: ' ' + note }), select]);
   }
   function two(a, b) { return h('div', { class: 'two' }, [a, b]); }
-  function person(data, lockEmail) {
+  function person(data) {
     return [
       two(box(data, 'firstName', 'First Name', { required: true, maxlength: 80, autocomplete: 'given-name' }), box(data, 'lastName', 'Last Name', { required: true, maxlength: 80, autocomplete: 'family-name' })),
-      two(box(data, 'phone', 'Phone', { required: true, type: 'tel', maxlength: 40, autocomplete: 'tel' }), box(data, 'email', 'Email', { required: true, type: 'email', maxlength: 200, autocomplete: 'email', readonly: lockEmail })),
+      two(box(data, 'phone', 'Phone', { required: true, type: 'tel', maxlength: 40, autocomplete: 'tel' }), box(data, 'email', 'Email', { required: true, type: 'email', maxlength: 200, autocomplete: 'email' })),
       box(data, 'address', 'Address', { required: true, maxlength: 200, autocomplete: 'street-address' }),
       two(box(data, 'city', 'City', { required: true, maxlength: 100, autocomplete: 'address-level2' }), box(data, 'postalCode', 'Postal Code', { required: true, maxlength: 20, autocomplete: 'postal-code' }))
     ];
@@ -165,10 +162,11 @@ export const BOOKING_PAGE_LIQUID = String.raw`{% raw %}${SHARED}
     }) })));
     data.items.forEach(function (item, index) { if (item.photo) body.append('photo' + index, item.photo, 'photo.jpg'); });
     return fetch(B.base, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' }, body: body }).then(B.reply).then(function () {
-      B.message('Thank You', "We have your request. We'll look at what you're bringing and email you soon.");
+      B.message('Thank You', "We have everything we need. We'll email you soon with the time to come in.");
     });
   }
   function start() {
+    var agree = h('input', { type: 'checkbox', required: true, onchange: function () { data.agree = agree.checked; } });
     var items = h('div');
     var add = h('button', { type: 'button', class: 'add', onclick: function () {
       data.items.push({});
@@ -184,11 +182,15 @@ export const BOOKING_PAGE_LIQUID = String.raw`{% raw %}${SHARED}
     draw();
     B.show([
       h('h1', { text: 'Book a Visit' }),
-      h('p', { text: "Tell us who you are and what you'd like to bring. We'll email you to confirm." }),
+      h('p', { text: "Fill this in once. We'll email you the time, and go through your items together when you come in." }),
       B.form([h('h2', { text: 'About You' })].concat(B.person(data), [
         h('h2', { text: 'What Are You Bringing?' }), items, add,
         h('h2', { text: 'When?' }),
         B.two(B.box(data, 'day', 'Preferred Day', { type: 'date', required: true, min: page.today }), B.pick(data, 'time', 'Best Time', ['Morning', 'Afternoon', 'Evening'])),
+        h('h2', { text: 'Consignment Terms' }),
+        B.pick(data, 'unsoldPreference', "If Something Doesn't Sell", ['Please return', 'Donation okay', 'Ask me first']),
+        h('div', { class: 'terms', tabindex: '0', text: page.terms }),
+        h('label', { class: 'check' }, [agree, h('span', { text: 'I agree to the consignment terms. I get ' + page.share + '% when my item sells.' })]),
         h('div', { class: 'hp', 'aria-hidden': 'true' }, [B.box(data, 'website', 'Leave this empty', { tabindex: '-1', autocomplete: 'off' })])
       ]), 'Request an Appointment', send)
     ]);
@@ -198,38 +200,5 @@ export const BOOKING_PAGE_LIQUID = String.raw`{% raw %}${SHARED}
     if (page.open) start();
     else B.message('Book a Visit', 'This store is not taking appointments online right now.');
   }).catch(function (error) { B.message('Book a Visit', error.message); });
-}());
-</script>{% endraw %}`;
-
-export const SIGNUP_PAGE_LIQUID = String.raw`{% raw %}${SHARED}
-<script>
-(function () {
-  var B = window.JCIBook, h = B.h;
-  var link = new URLSearchParams(window.location.search).get('link') || '';
-  var data = {};
-  function done(visit) { B.message("You're Signed Up", "We'll see you " + visit + '. Nothing else to fill in.'); }
-  function start(page) {
-    data = page.person;
-    var agree = h('input', { type: 'checkbox', required: true, onchange: function () { data.agree = agree.checked; } });
-    B.show([
-      h('h1', { text: 'Become a Consignor' }),
-      h('p', { text: 'Your appointment: ' + page.visit + '.' }),
-      h('p', { text: 'Bringing: ' + page.items.join(', ') + '.' }),
-      h('div', { class: 'ok', text: '\u2713 Filled in from your booking' }),
-      B.form(B.person(data, true).concat([
-        B.pick(data, 'unsoldPreference', "If Something Doesn't Sell", ['Please return', 'Donation okay', 'Ask me first']),
-        h('h2', { text: 'Consignment Terms' }),
-        h('div', { class: 'terms', tabindex: '0', text: page.terms }),
-        h('label', { class: 'check' }, [agree, h('span', { text: 'I agree to the consignment terms. I get ' + page.share + '% when my item sells.' })])
-      ]), 'Sign Up', function () {
-        return fetch(B.base, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({}, data, { link: link })) })
-          .then(B.reply).then(function () { done(page.visit); });
-      })
-    ]);
-  }
-  fetch(B.base + '?format=json&link=' + encodeURIComponent(link), { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(B.reply).then(function (page) {
-    if (page.done) done(page.visit);
-    else start(page);
-  }).catch(function (error) { B.message('Become a Consignor', error.message); });
 }());
 </script>{% endraw %}`;

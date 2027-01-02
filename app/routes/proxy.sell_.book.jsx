@@ -1,7 +1,7 @@
-// Booking a consignment appointment, at https://<store>/apps/sell/book.
+// Booking an appointment and signing up to consign, at https://<store>/apps/sell/book.
 //
 // GET                the page, inside the store's theme
-// GET ?format=json   { open, storeName, kinds, today }
+// GET ?format=json   { open, storeName, kinds, today, share, terms }
 // POST (form)        booking: the answers as JSON; photo0 to photo4
 
 import { authenticate } from '../shopify.server';

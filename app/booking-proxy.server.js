@@ -1,10 +1,10 @@
-// What the booking and sign-up pages share: who may use them, and replies.
+// Who may use the booking page, and how it replies.
 import { activePlanCached } from './billing.server';
 import { BookingError } from './lib/booking.js';
 import { authenticate } from './shopify.server';
 import { onStoreTime } from './store-day.server';
 
-export const NO_STORE = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex' };
+const NO_STORE = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex' };
 const json = (body, status = 200) => Response.json(body, { status, headers: NO_STORE });
 
 // Runs work(admin, shop) for a store with a plan, on the store's own date.
